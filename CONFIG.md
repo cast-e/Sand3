@@ -49,8 +49,8 @@ Controls the initial placement and display state of the application window.
 | `y` | Integer | `-1` | Window Y coordinate on screen in pixels (`-1` = auto-centered by OS/SDL). |
 | `width` | Integer | `1600` | Window width in pixels. |
 | `height` | Integer | `900` | Window height in pixels. |
-| `maximized` | Boolean (`0`/`1`, `false`/`true`) | `false` | Whether the window should start maximized. |
-| `fullscreen` | Boolean (`0`/`1`, `false`/`true`) | `false` | Whether the window should start in borderless fullscreen mode. |
+| `maximized` | Boolean | `false` | Whether the window should start maximized. |
+| `fullscreen` | Boolean | `false` | Whether the window should start in borderless fullscreen mode. |
 
 ---
 
@@ -60,12 +60,12 @@ Controls simulation execution, multi-threading, frame rate targets, synchronizat
 
 | Key | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `vsync` | Boolean (`0`/`1`, `false`/`true`) | `false` | Enable or disable vertical synchronization with the display. |
+| `vsync` | Boolean | `false` | Enable or disable vertical synchronization with the display. |
 | `target_fps` | Integer | `500` | Target simulation and rendering frame rate cap (FPS). Set to 500 for Unlimited. |
 | `processing_mode` | Integer (`0` or `1`) | `0` | Simulation backend:<br>• `0`: CPU Multithreaded (SIMD/threaded)<br>• `1`: GPU Compute (Vulkan Compute Shader) |
 | `thread_count` | Integer | Auto | Number of worker threads utilized when running in CPU mode. Defaults to half the vertical chunk strips or CPU hardware concurrency. |
-| `prevent_downclock`| Boolean (`0`/`1`, `false`/`true`) | `true` | Runs a continuous background heartbeat loop during low-load frames to prevent modern GPUs from downclocking to power-saving clocks, preventing unpause frame drops. |
-| `allow_large_neighborhoods` | Boolean (`0`/`1`, `false`/`true`) | `false` | Allows rule neighborhoods to exceed 100 cells without triggering confirmation warnings. |
+| `prevent_downclock`| Boolean | `true` | Runs a continuous background heartbeat loop during low-load frames to prevent modern GPUs from downclocking to power-saving clocks, preventing unpause frame drops. |
+| `allow_large_neighborhoods` | Boolean | `false` | Allows rule neighborhoods to exceed 100 cells without triggering confirmation warnings. |
 
 ---
 
@@ -87,9 +87,9 @@ Controls layout, scaling, typography, and styling of the Dear ImGui interface.
 | `compact_width` | Integer | `280` | Width of the compact UI overlay in pixels. |
 | `compact_height`| Integer | `400` | Height of the compact UI overlay in pixels. |
 | `font_size` | Float | `16.0` | Base font size in pixels. Requires application restart to reload font atlas. |
-| `show_fps` | Boolean (`0`/`1`, `false`/`true`) | `true` | Display real-time FPS counter in the header. |
-| `show_active_cells`| Boolean (`0`/`1`, `false`/`true`)| `true` | Display active simulated cells count in the header. |
-| `show_simulation_status`| Boolean (`0`/`1`, `false`/`true`)| `true` | Display PAUSED or UNPAUSED status indicator in the header. |
+| `show_fps` | Boolean | `true` | Display real-time FPS counter in the header. |
+| `show_active_cells`| Boolean| `true` | Display active simulated cells count in the header. |
+| `show_simulation_status`| Boolean| `true` | Display PAUSED or UNPAUSED status indicator in the header. |
 | `base_spacing` | Float | `6.0` | Master base spacing in pixels. Changing this scales all derived UI spacings and paddings. |
 | `window_padding_x` | Float | `12.0` | Horizontal window padding in pixels (Base + 6.0). |
 | `window_padding_y` | Float | `12.0` | Vertical window padding in pixels (Base + 6.0). |
@@ -121,6 +121,8 @@ Controls layout, scaling, typography, and styling of the Dear ImGui interface.
 | `background_color` | Color Hex (`#RRGGBB` / `#RRGGBBAA`) | `#000000FF` | Color of the canvas viewport outside of the simulation grid. |
 | `selection_box_color`| Color Hex | `#4B9CD3FF` | Border outline color for the selection box. |
 | `selection_box_fill` | Color Hex | `#4B9CD333` | Translucent fill color inside the selection box. |
+| `tutorial_highlight_color` | Color Hex | `#E05252FF` | Highlight marking border color for the ReShade-style tutorial. |
+| `tutorial_completed` | Boolean | `false` | Whether the interactive onboarding tutorial modal has been completed or dismissed. |
 
 ---
 
@@ -171,6 +173,7 @@ Key combinations can include zero or more modifiers separated by `+`, followed b
 | `rotate_ccw` | `E` | Tools & Selection | Rotate active selection 90° counter-clockwise |
 | `toggle_transparent` | `Alt+T` | Tools & Selection | Toggle selection transparency mode |
 | `brush_shape` | `T` | Brush | Cycle brush shape (Square / Circle) |
+| `toggle_brush_option` | `O` | Brush / Tools | Toggle Overwrite setting on Brush tool / Switch between Add and Set modes on Attribute tool |
 
 ---
 
@@ -180,7 +183,7 @@ These controls operate directly on the simulation canvas, viewport, and floating
 
 | Control | Action | Description |
 | :--- | :--- | :--- |
-| `Left Mouse Button` | Paint / Select / Apply Attribute | • **Brush**: Paint with active material<br>• **Select**: Create or drag selection box<br>• **Attribute Tool**: +Delta or Apply Target Value |
+| `Left Mouse Button` | Paint / Select / Apply Attribute | • **Brush**: Paint with active material<br>• **Select**: Create or drag selection box<br>• **Attribute Tool**: +Delta or Apply Target Value (single-stroke or continuous accumulation if enabled) |
 | `Right Mouse Button` | Erase / Deselect / Subtract Attribute | • **Brush**: Erase cells (draw empty material)<br>• **Select**: Deselect current selection<br>• **Attribute Tool**: -Delta or Reset to default value |
 | `Middle Mouse Drag` | Pan Camera | Drag to pan the camera viewport across the grid |
 | `Middle Mouse Click` | Eyedropper | Sample material from the cell under cursor |
@@ -237,6 +240,7 @@ Colors can be written in either `#RRGGBB` or `#RRGGBBAA` hex notation (e.g. `#1A
 | `ScrollbarGrab` | Dividers & Scrollbars | Scrollbar thumb handle color |
 | `ScrollbarGrabHovered`| Dividers & Scrollbars | Scrollbar thumb when hovered |
 | `ScrollbarGrabActive` | Dividers & Scrollbars | Scrollbar thumb when actively dragged |
+| `TutorialHighlight`   | Modals & Highlights   | Bounding box marking border color for the ReShade-style tutorial |
 
 ---
 

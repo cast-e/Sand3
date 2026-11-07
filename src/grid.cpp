@@ -5,11 +5,11 @@
 #include <cstring>
 #include <thread>
 
-#include "const.hpp"
 #include "material_manager.hpp"
 #include "set_manager.hpp"
 #include "vulkan.hpp"
 #include "window.hpp"
+
 
 thread_local uint32_t xorshift32_state = 123456789;
 
@@ -393,8 +393,8 @@ bool Grid::apply_compiled_rules(const std::vector<CompiledRule>& rules, const ui
 }
 
 void Grid::update_strip_1d(const uint32_t sy, const bool reverse_x, const bool reverse_y, uint32_t& local_changed) {
-	const uint32_t y_start = sy * STRIP_HEIGHT;
-	const uint32_t y_end = std::min(Grid::get_height(), y_start + STRIP_HEIGHT);
+	const uint32_t y_start = sy * 16;
+	const uint32_t y_end = std::min(Grid::get_height(), y_start + 16);
 
 	for (uint32_t y = 0; y < (y_end - y_start); ++y) {
 		for (uint32_t x = 0; x < Grid::get_width(); ++x) {

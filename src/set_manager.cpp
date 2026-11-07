@@ -37,9 +37,9 @@ static bool is_valid_or_non_empty_set(const fs::path& dir_path) {
 std::vector<std::string> SetManager::get_sets() {
 	std::vector<std::string> sets;
 	std::error_code ec;
-	fs::create_directories(SETS_DIRECTORY, ec);
+	fs::create_directories("./sets/", ec);
 
-	for (const auto& entry : fs::directory_iterator(SETS_DIRECTORY, ec)) {
+	for (const auto& entry : fs::directory_iterator("./sets/", ec)) {
 		if (entry.is_directory(ec)) {
 			std::string name = entry.path().filename().string();
 			if (!is_valid_or_non_empty_set(entry.path()) && name != current_set_name) {
@@ -78,7 +78,7 @@ SetMetadata SetManager::load_set_metadata(const std::string& name) {
 		meta.is_online = online_set_cache[name];
 	}
 
-	std::string cfg_path = SETS_DIRECTORY + name + "/set_config.ini";
+	std::string cfg_path = "./sets/" + name + "/set_config.ini";
 	std::ifstream file(cfg_path);
 	if (!file.is_open()) {
 		return meta;
@@ -203,7 +203,7 @@ SetMetadata SetManager::load_set_metadata(const std::string& name) {
 					} else if (key == "processing_mode") {
 						meta.processing_mode = std::stoi(val);
 					} else if (key == "prevent_downclock") {
-						meta.prevent_downclock = (val == "true" || val == "1");
+						meta.prevent_downclock = (val == "true");
 					}
 				} catch (...) {}
 			}
@@ -246,7 +246,7 @@ SetMetadata SetManager::load_set_metadata(const std::string& name) {
 }
 
 void SetManager::save_set_metadata(const std::string& name, const SetMetadata& metadata) {
-	std::string set_dir = SETS_DIRECTORY + name;
+	std::string set_dir = "./sets/" + name;
 	fs::create_directories(set_dir);
 	std::string cfg_path = set_dir + "/set_config.ini";
 
@@ -385,13 +385,16 @@ std::string SetManager::get_current_set() { return current_set_name; }
 
 const SetMetadata& SetManager::get_current_metadata() { return current_metadata; }
 
+bool SetManager::has_attributes() { return !current_metadata.attributes.empty(); }
+
 void SetManager::set_current_set(const std::string& name) {
 	Window::set_cursor_wait(true);
 	current_set_name = name;
 	current_metadata = load_set_metadata(name);
 	Grid::update_attr_layout();
-	fs::create_directories(SETS_DIRECTORY + name);
-	MaterialManager::load_all_materials(SETS_DIRECTORY + name);
+	UI::update_attribute_status();
+	fs::create_directories("./sets/" + name);
+	MaterialManager::load_all_materials("./sets/" + name);
 
 	if (current_metadata.width > 0 && current_metadata.height > 0) {
 		if (current_metadata.width != Grid::get_width() || current_metadata.height != Grid::get_height()) {
@@ -407,7 +410,7 @@ void SetManager::set_current_set(const std::string& name) {
 }
 
 void SetManager::create_new_empty_set(const std::string& name) {
-	std::string set_path = SETS_DIRECTORY + name;
+	std::string set_path = "./sets/" + name;
 	fs::create_directories(set_path);
 
 	SetMetadata meta;
@@ -424,8 +427,8 @@ void SetManager::create_new_empty_set(const std::string& name) {
 }
 
 void SetManager::copy_set(const std::string& source_name, const std::string& new_name) {
-	std::string src_path = SETS_DIRECTORY + source_name;
-	std::string dst_path = SETS_DIRECTORY + new_name;
+	std::string src_path = "./sets/" + source_name;
+	std::string dst_path = "./sets/" + new_name;
 
 	if (fs::exists(dst_path)) {
 		return;
@@ -452,8 +455,8 @@ void SetManager::copy_set(const std::string& source_name, const std::string& new
 }
 
 bool SetManager::rename_set(const std::string& old_name, const std::string& new_name) {
-	std::string old_path = SETS_DIRECTORY + old_name;
-	std::string new_path = SETS_DIRECTORY + new_name;
+	std::string old_path = "./sets/" + old_name;
+	std::string new_path = "./sets/" + new_name;
 
 	if (!fs::exists(old_path) || fs::exists(new_path)) {
 		return false;
@@ -469,7 +472,7 @@ bool SetManager::rename_set(const std::string& old_name, const std::string& new_
 		current_set_name = new_name;
 		current_metadata.name = new_name;
 		save_set_metadata(new_name, current_metadata);
-		MaterialManager::save_all_materials(SETS_DIRECTORY + new_name);
+		MaterialManager::save_all_materials("./sets/" + new_name);
 	} else {
 		SetMetadata meta = load_set_metadata(new_name);
 		meta.name = new_name;
@@ -480,7 +483,7 @@ bool SetManager::rename_set(const std::string& old_name, const std::string& new_
 }
 
 void SetManager::delete_set(const std::string& name) {
-	std::string set_path = SETS_DIRECTORY + name;
+	std::string set_path = "./sets/" + name;
 	if (fs::exists(set_path)) {
 		try {
 			fs::remove_all(set_path);
@@ -506,11 +509,12 @@ void SetManager::update_current_metadata(const SetMetadata& metadata) {
 		attr.default_val = std::clamp(attr.default_val, attr.min_val, attr.max_val);
 	}
 	Grid::update_attr_layout();
+	UI::update_attribute_status();
 	save_set_metadata(current_set_name, current_metadata);
 }
 
 std::string SetManager::compute_set_hash(const std::string& set_name) {
-	std::string set_dir = SETS_DIRECTORY + set_name;
+	std::string set_dir = "./sets/" + set_name;
 	if (!fs::exists(set_dir) || !fs::is_directory(set_dir)) {
 		return "";
 	}
@@ -593,7 +597,7 @@ void SetManager::clear_workshop_info(const std::string& set_name) {
 	if (current_set_name == set_name) {
 		current_metadata = m;
 	}
-	WorkshopCache::remove_transient(std::string(SETS_DIRECTORY) + set_name);
+	WorkshopCache::remove_transient("./sets/" + set_name);
 }
 
 std::string SetManager::get_current_material_shortcut(const std::string& mat_name) {

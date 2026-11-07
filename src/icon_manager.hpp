@@ -33,6 +33,7 @@ enum class IconID {
 	Tag,
 	Edit,
 	Update,
+	ArrowUp = Update,
 	Accept,
 	Information,
 	Warning,

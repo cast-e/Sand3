@@ -7,8 +7,10 @@
 #include "config_manager.hpp"
 #include "grid.hpp"
 #include "icon_manager.hpp"
-#include "ui.hpp"
 #include "ui_modals.hpp"
+#include "ui_onboarding.hpp"
+#include "ui_theme.hpp"
+#include "ui_tutorial.hpp"
 #include "ui_widgets.hpp"
 #include "vulkan.hpp"
 #include "window.hpp"
@@ -187,7 +189,8 @@ void UIAdvanced::render() {
 			(target_sim_w != static_cast<int>(current_w) || target_sim_h != static_cast<int>(current_h));
 		if (!size_differs)
 			ImGui::BeginDisabled();
-		if (ImGui::Button("Apply Simulation Size", ImVec2(-1, 30))) {
+		float adv_btn_h = UITheme::get_button_height(0.0f);
+		if (ImGui::Button("Apply Simulation Size", ImVec2(-1, adv_btn_h))) {
 			UIModals::open_canvas_resize(target_sim_w, target_sim_h, resize_preserve_content);
 		}
 		if (!size_differs)
@@ -209,6 +212,28 @@ void UIAdvanced::render() {
 		if (ImGui::IsItemHovered()) {
 			ImGui::SetTooltip("Allows rule neighborhoods to exceed 100 cells.\n"
 							  "Warning: Very large neighborhoods can significantly impact simulation performance.");
+		}
+
+		ImGui::Spacing();
+		ImGui::Separator();
+		ImGui::Spacing();
+
+		ImGui::Text("Onboarding & Guide");
+		if (UIWidgets::button_with_icon("Open Onboarding & Workshop Sets Menu", IconManager::get(IconID::Package),
+										ImVec2(-1, adv_btn_h))) {
+			UIOnboarding::open();
+		}
+		if (ImGui::IsItemHovered()) {
+			ImGui::SetTooltip("Open the onboarding menu with quickstart options and popular community sets.");
+		}
+
+		ImGui::Spacing();
+		if (UIWidgets::button_with_icon("Start Interactive Walkthrough Tutorial", IconManager::get(IconID::Information),
+										ImVec2(-1, adv_btn_h))) {
+			UITutorial::start();
+		}
+		if (ImGui::IsItemHovered()) {
+			ImGui::SetTooltip("Start the step-by-step interactive tutorial that highlights interface elements.");
 		}
 
 		ImGui::EndTabItem();

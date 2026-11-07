@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -18,6 +19,7 @@
 
 ImVec4 UITheme::default_colors[ImGuiCol_COUNT];
 bool UITheme::default_colors_initialized = false;
+static bool s_show_theme_preview = true;
 
 static const CuratedColor CURATED_THEME_COLORS[] = {
 	{ImGuiCol_TitleBg, "Window Title Bar", "Title Bar Normal"},
@@ -92,6 +94,7 @@ static const CuratedColor CURATED_THEME_COLORS[] = {
 	{ImGuiCol_PlotHistogram, "Modals & Highlights", "Plot Histogram"},
 	{ImGuiCol_PlotHistogramHovered, "Modals & Highlights", "Plot Histogram Hovered"},
 	{ImGuiCol_TreeLines, "Modals & Highlights", "Tree Lines"},
+	{CustomCol_TutorialHighlight, "Modals & Highlights", "Tutorial Highlight Marking"},
 };
 
 void UITheme::apply_theme_style(ImGuiStyle& style, const UIConfig& cfg) {
@@ -122,6 +125,12 @@ void UITheme::apply_theme_style(ImGuiStyle& style, const UIConfig& cfg) {
 float UITheme::get_spacing(float offset) {
 	const auto& cfg = ConfigManager::get_config();
 	return std::max(0.0f, cfg.ui.base_spacing + offset);
+}
+
+float UITheme::get_button_height(float offset) {
+	const auto& cfg = ConfigManager::get_config();
+	float base_h = (cfg.ui.button_size > 0) ? static_cast<float>(cfg.ui.button_size) : 30.0f;
+	return std::max(16.0f, base_h + offset);
 }
 
 void UITheme::init_style() {
@@ -303,8 +312,116 @@ bool UITheme::apply_theme_from_file(const std::string& theme_path, const std::st
 	}
 }
 
+void UITheme::render_theme_preview_window() {
+	if (!s_show_theme_preview)
+		return;
+
+	ImGui::SetNextWindowSize(ImVec2(350.0f, 0.0f), ImGuiCond_FirstUseEver);
+	ImGui::SetNextWindowPos(ImVec2(30.0f, 60.0f), ImGuiCond_FirstUseEver);
+
+	if (ImGui::Begin("Live Theme Preview###theme_preview", &s_show_theme_preview, ImGuiWindowFlags_AlwaysAutoResize)) {
+		const auto& style = ImGui::GetStyle();
+		float btn_h = get_button_height();
+
+		ImGui::TextDisabled("Live preview of current UI styling & palette:");
+		ImGui::Spacing();
+
+		if (ImGui::CollapsingHeader("Typography & Text", ImGuiTreeNodeFlags_DefaultOpen)) {
+			ImGui::Text("Standard Text: %s", "The quick brown fox jumps");
+			ImGui::TextDisabled("Disabled Text: Secondary details and hints");
+			ImGui::TextColored(style.Colors[ImGuiCol_TextLink], "Link / Accent: Interactive element");
+			ImGui::Separator();
+		}
+
+		if (ImGui::CollapsingHeader("Buttons & Interactive", ImGuiTreeNodeFlags_DefaultOpen)) {
+			if (UIWidgets::button("Button", ImVec2(0.0f, 0.0f))) {}
+			ImGui::SameLine(0, 4.0f);
+			if (UIWidgets::button_with_icon("Action", IconManager::get(IconID::Play), ImVec2(0.0f, 0.0f))) {}
+			ImGui::SameLine(0, 4.0f);
+			if (UIWidgets::button_with_icon("##prev_sq", IconManager::get(IconID::Save), ImVec2(btn_h, btn_h))) {}
+
+			ImGui::BeginDisabled();
+			UIWidgets::button("Disabled Button", ImVec2(0.0f, 0.0f));
+			ImGui::EndDisabled();
+		}
+
+		if (ImGui::CollapsingHeader("Inputs, Sliders & Toggles", ImGuiTreeNodeFlags_DefaultOpen)) {
+			static char sample_text[64] = "Sample text input";
+			static float sample_slider = 45.0f;
+			static int sample_int = 4;
+			static int sample_combo = 0;
+			static bool sample_chk = true;
+			static bool sample_custom_chk = true;
+
+			ImGui::SetNextItemWidth(-1.0f);
+			ImGui::InputTextWithHint("##prev_txt", "Text input...", sample_text, sizeof(sample_text));
+
+			ImGui::SetNextItemWidth(-1.0f);
+			ImGui::SliderFloat("##prev_slider", &sample_slider, 0.0f, 100.0f, "Slider: %.1f");
+
+			ImGui::SetNextItemWidth(-1.0f);
+			ImGui::InputInt("##prev_int", &sample_int, 1, 5);
+
+			const char* combo_items[] = {"Dropdown Option A", "Dropdown Option B", "Dropdown Option C"};
+			ImGui::SetNextItemWidth(-1.0f);
+			ImGui::Combo("##prev_combo", &sample_combo, combo_items, IM_ARRAYSIZE(combo_items));
+
+			ImGui::Checkbox("ImGui Checkbox", &sample_chk);
+			ImGui::SameLine(0, 10.0f);
+			UIWidgets::custom_checkbox("Toggle Button", &sample_custom_chk, IconID::Cog, "Custom checkbox widget");
+		}
+
+		if (ImGui::CollapsingHeader("Panels, Cards & Selectables", ImGuiTreeNodeFlags_DefaultOpen)) {
+			static int selected_item = 1;
+			for (int i = 0; i < 2; ++i) {
+				char sel_lbl[32];
+				std::snprintf(sel_lbl, sizeof(sel_lbl), "Selectable Row %d%s", i + 1, (selected_item == i) ? " (Selected)" : "");
+				if (ImGui::Selectable(sel_lbl, selected_item == i)) {
+					selected_item = i;
+				}
+			}
+
+			ImGui::Spacing();
+			ImGui::PushStyleColor(ImGuiCol_Border, style.Colors[ImGuiCol_Border]);
+			ImGui::PushStyleColor(ImGuiCol_ChildBg, style.Colors[ImGuiCol_ChildBg]);
+			ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, style.ChildRounding);
+			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 8.0f));
+
+			if (ImGui::BeginChild("##prev_card", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY)) {
+				ImGui::Text("Child Frame / Card Panel");
+				ImGui::TextDisabled("Child Border: %.1f px | Rounding: %.1f px", style.ChildBorderSize, style.ChildRounding);
+				ImGui::Spacing();
+
+				ImGui::Text("Grid Cells & Frame Rounding:");
+				ImDrawList* dl = ImGui::GetWindowDrawList();
+				ImVec2 cell_pos = ImGui::GetCursorScreenPos();
+				float cell_sz = 26.0f;
+				float cell_spacing = 4.0f;
+				ImU32 cell_cols[3] = {
+					ImGui::GetColorU32(ImVec4(0.85f, 0.4f, 0.2f, 1.0f)),
+					ImGui::GetColorU32(ImVec4(0.2f, 0.5f, 0.85f, 1.0f)),
+					ImGui::GetColorU32(style.Colors[ImGuiCol_FrameBg])
+				};
+				for (int c = 0; c < 3; ++c) {
+					ImVec2 p_min(cell_pos.x + c * (cell_sz + cell_spacing), cell_pos.y);
+					ImVec2 p_max(p_min.x + cell_sz, p_min.y + cell_sz);
+					dl->AddRectFilled(p_min, p_max, cell_cols[c], style.FrameRounding);
+					dl->AddRect(p_min, p_max, ImGui::GetColorU32(ImGuiCol_Border), style.FrameRounding);
+				}
+				ImGui::Dummy(ImVec2(3 * (cell_sz + cell_spacing), cell_sz));
+			}
+			ImGui::EndChild();
+			ImGui::PopStyleVar(2);
+			ImGui::PopStyleColor(2);
+		}
+	}
+	ImGui::End();
+}
+
 void UITheme::render_theme_editor() {
 	if (ImGui::BeginTabItem("Theme")) {
+		render_theme_preview_window();
+
 		ImGui::Spacing();
 
 		auto& cfg = ConfigManager::get_config();
@@ -312,8 +429,9 @@ void UITheme::render_theme_editor() {
 		ImGuiStyle& style = ImGui::GetStyle();
 
 		ImGui::Spacing();
+		float theme_btn_h = get_button_height(-6.0f);
 		if (UIWidgets::button_with_icon("Share Custom Theme to Workshop", IconManager::get(IconID::Transmit),
-										ImVec2(-1, 20))) {
+										ImVec2(-1, theme_btn_h))) {
 			UIModals::open_workshop_share_theme();
 		}
 		if (ImGui::IsItemHovered()) {
@@ -321,7 +439,7 @@ void UITheme::render_theme_editor() {
 		}
 		ImGui::Spacing();
 
-		if (ImGui::Button("Reset Style to Defaults", ImVec2(220, 26))) {
+		if (UIWidgets::button("Reset Style to Defaults", ImVec2(220, theme_btn_h))) {
 			cfg.ui.base_spacing = def_cfg.ui.base_spacing;
 			cfg.ui.window_padding_x = def_cfg.ui.window_padding_x;
 			cfg.ui.window_padding_y = def_cfg.ui.window_padding_y;
@@ -369,6 +487,8 @@ void UITheme::render_theme_editor() {
 			ConfigManager::save();
 			Window::set_background_color(cfg.ui.background_color);
 		}
+		ImGui::SameLine(0, 10.0f);
+		ImGui::Checkbox("Show Live Preview Window", &s_show_theme_preview);
 		ImGui::Spacing();
 
 		if (ImGui::CollapsingHeader("Layout & Dimensions", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -408,14 +528,14 @@ void UITheme::render_theme_editor() {
 				cfg.ui.show_fps = show_fps;
 				ConfigManager::save();
 			}
-			ImGui::SameLine(0.0f, get_spacing(0.0f));
+			ImGui::SameLine(0.0f, get_spacing());
 			bool show_cells = cfg.ui.show_active_cells;
 			if (UIWidgets::custom_checkbox("Cells##show_cells", &show_cells, IconID::Brick,
 										   "Display count of active cells in header")) {
 				cfg.ui.show_active_cells = show_cells;
 				ConfigManager::save();
 			}
-			ImGui::SameLine(0.0f, get_spacing(0.0f));
+			ImGui::SameLine(0.0f, get_spacing());
 			bool show_status = cfg.ui.show_simulation_status;
 			if (UIWidgets::custom_checkbox("Status##show_status", &show_status, IconID::Play,
 										   "Display PAUSED or RUNNING status indicator in header")) {
@@ -601,10 +721,11 @@ void UITheme::render_theme_editor() {
 
 		ImGui::Spacing();
 
-		if (ImGui::Button("Reset All Colors to Default", ImVec2(220, 26))) {
+		float clr_btn_h = get_button_height(-6.0f);
+		if (ImGui::Button("Reset All Colors to Default", ImVec2(220, clr_btn_h))) {
 			reset_theme_colors();
 		}
-		ImGui::SameLine();
+		ImGui::SameLine(0.0f, get_spacing());
 		static char color_filter_buf[64] = "";
 		ImGui::SetNextItemWidth(180);
 		ImGui::InputTextWithHint("##col_filter", "Filter colors...", color_filter_buf, sizeof(color_filter_buf));
@@ -639,6 +760,10 @@ void UITheme::render_theme_editor() {
 				col_name = "SelectionBoxFill";
 				col_ptr = &cfg.ui.selection_box_fill;
 				def_ptr = &ConfigManager::get_default_config().ui.selection_box_fill;
+			} else if (item.col == CustomCol_TutorialHighlight) {
+				col_name = "TutorialHighlight";
+				col_ptr = &cfg.ui.tutorial_highlight_color;
+				def_ptr = &ConfigManager::get_default_config().ui.tutorial_highlight_color;
 			}
 
 			if (!col_ptr)

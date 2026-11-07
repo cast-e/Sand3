@@ -276,6 +276,8 @@ void ShortcutManager::init() {
 		"[");
 	add(ShortcutAction::CycleDisplayMode, "cycle_display_mode", "Cycle Display Mode (Normal / Heatmaps)", "General",
 		"H");
+	add(ShortcutAction::ToggleBrushOption, "toggle_brush_option", "Toggle Overwrite / Attribute Mode", "Brush",
+		"O");
 
 	s_initialized = true;
 }

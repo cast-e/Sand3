@@ -2323,3 +2323,35 @@ const RuntimeMaterial& MaterialManager::get_runtime_material(uint8_t id) { retur
 uint8_t MaterialManager::get_material_count() { return static_cast<uint8_t>(materials.size()); }
 
 std::vector<MaterialDefinition>& MaterialManager::get_materials() { return materials; }
+
+void MaterialManager::on_attribute_removed(size_t removed_idx) {
+	for (auto& mat : materials) {
+		for (size_t i = removed_idx; i + 1 < mat.default_attributes.size(); ++i) {
+			mat.default_attributes[i] = mat.default_attributes[i + 1];
+			mat.attr_color_modifiers[i] = mat.attr_color_modifiers[i + 1];
+		}
+		mat.default_attributes.back() = 0.0;
+		mat.attr_color_modifiers.back() = AttributeColorModifier{};
+
+		for (auto& rule : mat.rules) {
+			for (auto& cell_conds : rule.when_attrs) {
+				auto it = std::remove_if(cell_conds.begin(), cell_conds.end(), [removed_idx](const AttributeCondition& cond) {
+					return cond.attr_index == removed_idx;
+				});
+				cell_conds.erase(it, cell_conds.end());
+				for (auto& cond : cell_conds) {
+					if (cond.attr_index > removed_idx) {
+						cond.attr_index--;
+					}
+				}
+			}
+			for (auto& ta : rule.then_actions) {
+				for (size_t i = removed_idx; i + 1 < ta.attr_exprs.size(); ++i) {
+					ta.attr_exprs[i] = std::move(ta.attr_exprs[i + 1]);
+				}
+				ta.attr_exprs.back().clear();
+			}
+		}
+	}
+	rebuild_compiled_rules();
+}

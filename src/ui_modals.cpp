@@ -12,7 +12,6 @@
 #include <vector>
 
 #include "config_manager.hpp"
-#include "const.hpp"
 #include "grid.hpp"
 #include "icon_manager.hpp"
 #include "material_manager.hpp"
@@ -323,10 +322,10 @@ void UIModals::open_fork_item(const WorkshopItemClient& item, int version) {
 				item.title + (ver > 0 && ver != item.version ? ("_v" + std::to_string(ver)) : "") + "_fork";
 			std::string fork_name = base_fork;
 			int fidx = 2;
-			while (std::filesystem::exists(std::string(SETS_DIRECTORY) + fork_name)) {
+			while (std::filesystem::exists("./sets/" + fork_name)) {
 				fork_name = base_fork + "_" + std::to_string(fidx++);
 			}
-			std::string target_dir = std::string(SETS_DIRECTORY) + fork_name;
+			std::string target_dir = "./sets/" + fork_name;
 			ZipUtil::extract_zip(zip_file, target_dir);
 			SetMetadata sm = SetManager::load_set_metadata(fork_name);
 			sm.name = fork_name;
@@ -482,29 +481,32 @@ void UIModals::render() {
 			ImGui::Separator();
 			ImGui::Spacing();
 
+			float modal_btn_h = UITheme::get_button_height(0.0f);
+			float modal_sp = UITheme::get_spacing();
+
 			std::string save_btn_lbl = "Save & Exit (" + current_set + ")";
-			if (ImGui::Button(save_btn_lbl.c_str(), ImVec2(190, 30))) {
-				MaterialManager::save_all_materials(std::string(SETS_DIRECTORY) + current_set);
+			if (ImGui::Button(save_btn_lbl.c_str(), ImVec2(190, modal_btn_h))) {
+				MaterialManager::save_all_materials("./sets/" + current_set);
 				ConfigManager::save();
 				UI::shutdown();
 				Grid::shutdown();
 				Window::shutdown();
 				exit(0);
 			}
-			ImGui::SameLine();
-			if (ImGui::Button("Save as New Set...", ImVec2(190, 30))) {
+			ImGui::SameLine(0.0f, modal_sp);
+			if (ImGui::Button("Save as New Set...", ImVec2(190, modal_btn_h))) {
 				s_exit_save_as_new_set = true;
 			}
 
-			if (ImGui::Button("Exit Without Saving", ImVec2(190, 30))) {
+			if (ImGui::Button("Exit Without Saving", ImVec2(190, modal_btn_h))) {
 				ConfigManager::save();
 				UI::shutdown();
 				Grid::shutdown();
 				Window::shutdown();
 				exit(0);
 			}
-			ImGui::SameLine();
-			if (ImGui::Button("Cancel", ImVec2(190, 30))) {
+			ImGui::SameLine(0.0f, modal_sp);
+			if (ImGui::Button("Cancel", ImVec2(190, modal_btn_h))) {
 				close_current();
 			}
 		} else {
@@ -531,7 +533,10 @@ void UIModals::render() {
 			ImGui::Separator();
 			ImGui::Spacing();
 
-			if (ImGui::Button("Save & Exit", ImVec2(120, 30))) {
+			float modal_btn_h = UITheme::get_button_height(0.0f);
+			float modal_sp = UITheme::get_spacing();
+
+			if (ImGui::Button("Save & Exit", ImVec2(120, modal_btn_h))) {
 				std::string new_set_name = sanitize_name(s_exit_new_set_name_buf);
 				if (!new_set_name.empty()) {
 					SetManager::copy_set(current_set, new_set_name);
@@ -542,8 +547,8 @@ void UIModals::render() {
 					exit(0);
 				}
 			}
-			ImGui::SameLine();
-			if (ImGui::Button("Back", ImVec2(120, 30))) {
+			ImGui::SameLine(0.0f, modal_sp);
+			if (ImGui::Button("Back", ImVec2(120, modal_btn_h))) {
 				s_exit_save_as_new_set = false;
 			}
 		}
@@ -566,18 +571,21 @@ void UIModals::render() {
 		ImGui::Separator();
 		ImGui::Spacing();
 
-		if (ImGui::Button("Save & Switch", ImVec2(120, 30))) {
-			MaterialManager::save_all_materials(std::string(SETS_DIRECTORY) + current_set);
+		float modal_btn_h = UITheme::get_button_height(0.0f);
+		float modal_sp = UITheme::get_spacing();
+
+		if (ImGui::Button("Save & Switch", ImVec2(120, modal_btn_h))) {
+			MaterialManager::save_all_materials("./sets/" + current_set);
 			should_proceed_switch = true;
 			close_current();
 		}
-		ImGui::SameLine();
-		if (ImGui::Button("Discard & Switch", ImVec2(120, 30))) {
+		ImGui::SameLine(0.0f, modal_sp);
+		if (ImGui::Button("Discard & Switch", ImVec2(120, modal_btn_h))) {
 			should_proceed_switch = true;
 			close_current();
 		}
-		ImGui::SameLine();
-		if (ImGui::Button("Cancel", ImVec2(120, 30))) {
+		ImGui::SameLine(0.0f, modal_sp);
+		if (ImGui::Button("Cancel", ImVec2(120, modal_btn_h))) {
 			s_pending_set_switch = "";
 			s_pending_save_load = "";
 			close_current();
@@ -633,7 +641,10 @@ void UIModals::render() {
 		ImGui::Separator();
 		ImGui::Spacing();
 
-		if (ImGui::Button("Confirm", ImVec2(120, 30))) {
+		float modal_btn_h = UITheme::get_button_height(0.0f);
+		float modal_sp = UITheme::get_spacing();
+
+		if (ImGui::Button("Confirm", ImVec2(120, modal_btn_h))) {
 			std::string name = sanitize_name(s_create_set_name_buf);
 			if (!name.empty()) {
 				if (s_create_set_duplicate) {
@@ -645,8 +656,8 @@ void UIModals::render() {
 				close_current();
 			}
 		}
-		ImGui::SameLine();
-		if (ImGui::Button("Cancel", ImVec2(120, 30))) {
+		ImGui::SameLine(0.0f, modal_sp);
+		if (ImGui::Button("Cancel", ImVec2(120, modal_btn_h))) {
 			close_current();
 		}
 		ImGui::EndPopup();
@@ -668,10 +679,13 @@ void UIModals::render() {
 		ImGui::Separator();
 		ImGui::Spacing();
 
+		float modal_btn_h = UITheme::get_button_height(0.0f);
+		float modal_sp = UITheme::get_spacing();
+
 		ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.5f, 0.15f, 0.15f, 1.0f));
 		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.7f, 0.2f, 0.2f, 1.0f));
 		ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.5f, 0.15f, 0.15f, 1.0f));
-		if (ImGui::Button("Delete Permanently", ImVec2(180, 30))) {
+		if (ImGui::Button("Delete Permanently", ImVec2(180, modal_btn_h))) {
 			SetManager::delete_set(current_set);
 			UI::set_selected_id(0);
 			ImGui::PopStyleColor(3);
@@ -679,8 +693,8 @@ void UIModals::render() {
 		} else {
 			ImGui::PopStyleColor(3);
 		}
-		ImGui::SameLine();
-		if (ImGui::Button("Cancel", ImVec2(120, 30))) {
+		ImGui::SameLine(0.0f, modal_sp);
+		if (ImGui::Button("Cancel", ImVec2(120, modal_btn_h))) {
 			close_current();
 		}
 		ImGui::EndPopup();
@@ -715,7 +729,10 @@ void UIModals::render() {
 		ImGui::Separator();
 		ImGui::Spacing();
 
-		if (ImGui::Button("Confirm Fork", ImVec2(120, 30))) {
+		float modal_btn_h = UITheme::get_button_height(0.0f);
+		float modal_sp = UITheme::get_spacing();
+
+		if (ImGui::Button("Confirm Fork", ImVec2(120, modal_btn_h))) {
 			std::string name = sanitize_name(s_create_set_name_buf);
 			if (!name.empty()) {
 				SetManager::fork_set(current_set, name);
@@ -724,8 +741,8 @@ void UIModals::render() {
 				close_current();
 			}
 		}
-		ImGui::SameLine();
-		if (ImGui::Button("Cancel", ImVec2(120, 30))) {
+		ImGui::SameLine(0.0f, modal_sp);
+		if (ImGui::Button("Cancel", ImVec2(120, modal_btn_h))) {
 			close_current();
 		}
 		ImGui::EndPopup();
@@ -1155,8 +1172,7 @@ void UIModals::render() {
 					std::string cur_s =
 						s_publish_target_set.empty() ? SetManager::get_current_set() : s_publish_target_set;
 					if (!s_publish_target_save.empty()) {
-						ImGui::TextDisabled("Target Save: %s (Set: %s)", s_publish_target_save.c_str(),
-											cur_s.c_str());
+						ImGui::TextDisabled("Target Save: %s (Set: %s)", s_publish_target_save.c_str(), cur_s.c_str());
 						std::string fname = s_publish_target_save;
 						if (fname.length() < 5 || fname.substr(fname.length() - 5) != ".save") {
 							fname += ".save";
@@ -1165,13 +1181,13 @@ void UIModals::render() {
 						if (!SaveManager::is_file_highest_compression(fpath)) {
 							ImGui::Spacing();
 							ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.2f, 1.0f));
-							ImGui::TextWrapped("Warning: This save does not use Highest compression. "
-											   "Highest compression is required for workshop uploads and will be enforced.");
+							ImGui::TextWrapped(
+								"Warning: This save does not use Highest compression. "
+								"Highest compression is required for workshop uploads and will be enforced.");
 							ImGui::PopStyleColor();
 						}
 					} else {
-						ImGui::TextDisabled("Target Save: [Current Simulation Grid] (Set: %s)",
-											cur_s.c_str());
+						ImGui::TextDisabled("Target Save: [Current Simulation Grid] (Set: %s)", cur_s.c_str());
 						if (ConfigManager::get_config().compression_quality != 2) {
 							ImGui::Spacing();
 							ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.2f, 1.0f));
@@ -1232,8 +1248,9 @@ void UIModals::render() {
 						if (!SaveManager::is_file_highest_compression(fpath)) {
 							ImGui::Spacing();
 							ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.2f, 1.0f));
-							ImGui::TextWrapped("Warning: This stamp does not use Highest compression. "
-											   "Highest compression is required for workshop uploads and will be enforced.");
+							ImGui::TextWrapped(
+								"Warning: This stamp does not use Highest compression. "
+								"Highest compression is required for workshop uploads and will be enforced.");
 							ImGui::PopStyleColor();
 						}
 					} else {
@@ -1338,7 +1355,7 @@ void UIModals::render() {
 								std::string base_fork = cur_set + "_fork";
 								std::string fork_name = base_fork;
 								int fidx = 2;
-								while (std::filesystem::exists(std::string(SETS_DIRECTORY) + fork_name)) {
+								while (std::filesystem::exists("./sets/" + fork_name)) {
 									fork_name = base_fork + "_" + std::to_string(fidx++);
 								}
 								SetManager::fork_set(cur_set, fork_name);
@@ -1455,9 +1472,9 @@ void UIModals::render() {
 							s_publish_forked_from_id, s_publish_forked_from_version, s_publish_is_private);
 					} else if (s_publish_type_idx == 1) {
 						if (cur_s == SetManager::get_current_set()) {
-							MaterialManager::save_all_materials(std::string(SETS_DIRECTORY) + cur_s);
+							MaterialManager::save_all_materials("./sets/" + cur_s);
 						}
-						std::string set_dir = std::string(SETS_DIRECTORY) + cur_s;
+						std::string set_dir = "./sets/" + cur_s;
 						std::vector<std::pair<std::string, std::vector<uint8_t>>> set_files;
 						std::error_code dir_ec;
 						if (std::filesystem::exists(std::filesystem::path(set_dir), dir_ec)) {

@@ -44,6 +44,7 @@ enum class ShortcutAction {
 	IncreaseAttrValue,
 	DecreaseAttrValue,
 	CycleDisplayMode,
+	ToggleBrushOption,
 	Count
 };
 

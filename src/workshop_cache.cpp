@@ -3,7 +3,6 @@
 #include <filesystem>
 #include <iostream>
 
-#include "const.hpp"
 #include "save_manager.hpp"
 #include "set_manager.hpp"
 #include "zip_util.hpp"
@@ -95,7 +94,7 @@ bool WorkshopCache::promote_to_local(const std::string& item_id, const std::stri
 		std::string cset = current_set.empty() ? SetManager::get_current_set() : current_set;
 
 		if (type == "set") {
-			std::string dest_dir = std::string(SETS_DIRECTORY) + target_name;
+			std::string dest_dir = "./sets/" + target_name;
 			if (fs::exists(dest_dir)) {
 				transient_paths.erase(dest_dir);
 			} else {

@@ -115,14 +115,14 @@ void ConfigManager::load() {
 					else if (key == "height")
 						config.window_height = std::stoi(val);
 					else if (key == "maximized")
-						config.is_maximized = (val == "true" || val == "1");
+						config.is_maximized = (val == "true");
 					else if (key == "fullscreen")
-						config.is_fullscreen = (val == "true" || val == "1");
+						config.is_fullscreen = (val == "true");
 				} catch (...) {}
 			} else if (section == "Advanced") {
 				try {
 					if (key == "vsync")
-						config.vsync = (val == "true" || val == "1");
+						config.vsync = (val == "true");
 					else if (key == "target_fps")
 						config.target_fps = std::stoi(val);
 					else if (key == "processing_mode")
@@ -130,9 +130,9 @@ void ConfigManager::load() {
 					else if (key == "thread_count")
 						config.thread_count = std::stoi(val);
 					else if (key == "prevent_downclock")
-						config.prevent_downclock = (val == "true" || val == "1");
+						config.prevent_downclock = (val == "true");
 					else if (key == "allow_large_neighborhoods")
-						config.allow_large_neighborhoods = (val == "true" || val == "1");
+						config.allow_large_neighborhoods = (val == "true");
 					else if (key == "compression_quality")
 						config.compression_quality = static_cast<uint32_t>(std::clamp(std::stoi(val), 0, 2));
 				} catch (...) {}
@@ -155,11 +155,13 @@ void ConfigManager::load() {
 					else if (key == "font_size")
 						config.ui.font_size = std::stof(val);
 					else if (key == "show_fps")
-						config.ui.show_fps = (val == "true" || val == "1");
+						config.ui.show_fps = (val == "true");
 					else if (key == "show_active_cells")
-						config.ui.show_active_cells = (val == "true" || val == "1");
+						config.ui.show_active_cells = (val == "true");
 					else if (key == "show_simulation_status")
-						config.ui.show_simulation_status = (val == "true" || val == "1");
+						config.ui.show_simulation_status = (val == "true");
+					else if (key == "tutorial_completed")
+						config.ui.tutorial_completed = (val == "true");
 					else if (key == "base_spacing")
 						config.ui.base_spacing = std::stof(val);
 					else if (key == "window_padding_x")
@@ -230,6 +232,8 @@ void ConfigManager::load() {
 						parse_color_string(val, config.ui.selection_box_color);
 					else if (key == "selection_box_fill" || key == "selection_box_bg")
 						parse_color_string(val, config.ui.selection_box_fill);
+					else if (key == "tutorial_highlight_color")
+						parse_color_string(val, config.ui.tutorial_highlight_color);
 				} catch (...) {}
 			} else if (section == "Shortcuts") {
 				ShortcutManager::load_from_config(key, val);
@@ -385,6 +389,8 @@ void ConfigManager::save() {
 	if (config.ui.show_simulation_status != default_config.ui.show_simulation_status)
 		ui_lines.push_back(std::string("show_simulation_status = ") +
 						   (config.ui.show_simulation_status ? "true" : "false"));
+	if (config.ui.tutorial_completed != default_config.ui.tutorial_completed)
+		ui_lines.push_back(std::string("tutorial_completed = ") + (config.ui.tutorial_completed ? "true" : "false"));
 	if (std::fabs(config.ui.base_spacing - default_config.ui.base_spacing) > 0.01f)
 		ui_lines.push_back("base_spacing = " + std::to_string(config.ui.base_spacing));
 	if (std::fabs(config.ui.window_padding_x - default_config.ui.window_padding_x) > 0.01f)
@@ -455,6 +461,8 @@ void ConfigManager::save() {
 		ui_lines.push_back("selection_box_color = " + color_to_hex(config.ui.selection_box_color));
 	if (color_differs(config.ui.selection_box_fill, default_config.ui.selection_box_fill))
 		ui_lines.push_back("selection_box_fill = " + color_to_hex(config.ui.selection_box_fill));
+	if (color_differs(config.ui.tutorial_highlight_color, default_config.ui.tutorial_highlight_color))
+		ui_lines.push_back("tutorial_highlight_color = " + color_to_hex(config.ui.tutorial_highlight_color));
 
 	if (!ui_lines.empty()) {
 		out << "[UI]\n";

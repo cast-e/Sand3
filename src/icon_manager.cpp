@@ -8,16 +8,14 @@
 #include "resources/icons_embedded.h"
 #include "window.hpp"
 
-namespace {
+struct EmbeddedIconEntry {
+	IconID id;
+	const char* filename;
+	const unsigned char* data;
+	unsigned int len;
+};
 
-	struct EmbeddedIconEntry {
-		IconID id;
-		const char* filename;
-		const unsigned char* data;
-		unsigned int len;
-	};
-
-	const EmbeddedIconEntry ICON_ENTRIES[] = {
+static const EmbeddedIconEntry ICON_ENTRIES[] = {
 		{IconID::Brush, "paintbrush.png", icon_brush_png, icon_brush_png_len},
 		{IconID::Select, "shape_handles.png", icon_select_png, icon_select_png_len},
 		{IconID::Copy, "page_copy.png", icon_copy_png, icon_copy_png_len},
@@ -66,10 +64,8 @@ namespace {
 		{IconID::Zoom, "zoom.png", icon_zoom_png, icon_zoom_png_len},
 		{IconID::Brick, "brick.png", icon_brick_png, icon_brick_png_len},
 		{IconID::Cog, "cog.png", icon_cog_png, icon_cog_png_len}};
+	static std::array<SDL_Texture*, static_cast<size_t>(IconID::Count)> textures{};
 
-	std::array<SDL_Texture*, static_cast<size_t>(IconID::Count)> textures{};
-
-}  // namespace
 void IconManager::init() {
 	shutdown();
 

@@ -6,8 +6,6 @@
 #include <string>
 #include <unordered_map>
 
-#include "const.hpp"
-
 struct UIConfig {
 	int sidebar_x = 0;
 	int sidebar_y = 0;
@@ -29,6 +27,7 @@ struct UIConfig {
 	ImVec4 background_color = ImVec4(0.0f, 0.0f, 0.0f, 1.0f);
 	ImVec4 selection_box_color = ImVec4(80.0f / 255.0f, 200.0f / 255.0f, 1.0f, 1.0f);
 	ImVec4 selection_box_fill = ImVec4(50.0f / 255.0f, 150.0f / 255.0f, 1.0f, 30.0f / 255.0f);
+	ImVec4 tutorial_highlight_color = ImVec4(0.88f, 0.32f, 0.32f, 1.0f);
 
 	float base_spacing = 6.0f;
 	float window_padding_x = 12.0f;
@@ -58,6 +57,8 @@ struct UIConfig {
 	float popup_border_size = 1.0f;
 	float frame_border_size = 0.0f;
 	float tab_border_size = 0.0f;
+
+	bool tutorial_completed = false;
 };
 
 struct Config {
@@ -71,7 +72,7 @@ struct Config {
 	bool vsync = false;
 	uint32_t target_fps = 500;
 	uint32_t processing_mode = 0;
-	uint32_t thread_count = (1024 + STRIP_HEIGHT - 1) / STRIP_HEIGHT / 2;
+	uint32_t thread_count = (1024 + 16 - 1) / 16 / 2;
 	bool prevent_downclock = true;
 	bool allow_large_neighborhoods = false;
 	uint32_t compression_quality = 2;

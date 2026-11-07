@@ -21,12 +21,13 @@ Fast cellular automaton with fully customizable materials and rules.
 - **Customizable Simulation Grid Size**: Dynamic canvas sizing from 128x128 up to 4096x4096 (over 16M cells) with quick presets (256x256, 512x512, 1024x1024, 1536x1536, 2048x2048) and content preservation (crop/pad).
 - **Hardware-Accelerated GPU Simulation**: Ultra-fast simulation computed with Vulkan compute shaders for high FPS on massive canvases.
 - **Optimized Multithreaded CPU Processing**: High-performance multi-threaded CPU backend when Vulkan GPU compute is not in use.
-- **Continuous Attributes & Attribute Equations**: Simulate heat, pressure, and charge with per-cell float attributes, visual heatmaps, dynamic color modifiers, and an intuitive badge-based equation editor with relative and absolute cell references.
+- **Interactive Onboarding Tutorial**: Built-in ReShade-style multi-step interactive tutorial walking new and returning users through simulation architecture, double buffering, creative tools, continuous attributes, rules, selection, planar compression, and the workshop (reopenable anytime via the `?` header button).
+- **Continuous Attributes & Attribute Equations**: Simulate heat, pressure, and charge with per-cell float attributes, visual heatmaps, dynamic color modifiers, continuous accumulation vs discrete strokes, and an intuitive badge-based equation editor with relative and absolute cell references.
 - **Material Editor**: Create up to 255 materials with full RGB colors, rule inheritance, and custom reaction behaviors.
-- **Integrated Community Workshop**: Browse, download, search, publish, and fork Sets, Saves, and Stamps with version history, ratings, and automatic set dependency resolution.
+- **Integrated Community Workshop**: Browse, download, search, publish, and fork Sets, Saves, and Stamps with version history, ratings, enforced highest planar compression, and automatic set dependency resolution.
 - **Selection & Transform Tools**: Rectangular selection to move, copy, cut, paste, resize, flip horizontally/vertically, and rotate with transparent pasting.
-- **Creative Tool Suite**: Square and circle brushes with support for straight lines, flood fill, stamps, and full multi-level undo/redo history.
-- **Compressed Storage**: Lossless BWT + RLE compression algorithm for compact `.save` and `.stamp` files.
+- **Creative Tool Suite**: Square and circle brushes with support for straight lines, flood fill, stamps, full multi-level undo/redo history, attribute overwrite toggle shortcut (`O`), and continuous attribute painting.
+- **Compressed Storage**: S3CF planar compression with configurable Low, Medium, and High compression quality for compact `.save` and `.stamp` files.
 - **Per-Set Customization**: Custom material shortcuts, recommended canvas dimensions, and metadata configured per set (`set_config.ini`).
 - **Fully Customizable Controls & Themes**: Customize all keybindings, graphics options, UI scaling, and ~55 theme color tokens with delta-only `.ini` saving.
 - **Step-by-Step Simulation**: Single-step execution for fine-grained rule inspection and debugging.

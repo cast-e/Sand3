@@ -9,7 +9,6 @@
 #include <nlohmann/json.hpp>
 
 #include "config_manager.hpp"
-#include "const.hpp"
 #include "grid.hpp"
 #include "material_manager.hpp"
 #include "save_manager.hpp"
@@ -19,78 +18,76 @@
 #include "workshop_cache.hpp"
 #include "zip_util.hpp"
 
-namespace {
-	bool s_show_edit_modal = false;
-	WorkshopItemClient s_edit_item;
-	char s_edit_title[128] = "";
-	char s_edit_desc[1024] = "";
-	bool s_edit_private = false;
-	std::string s_edit_status;
-	bool s_edit_saving = false;
-	std::function<void()> s_edit_on_success = nullptr;
+static bool s_show_edit_modal = false;
+static WorkshopItemClient s_edit_item;
+static char s_edit_title[128] = "";
+static char s_edit_desc[1024] = "";
+static bool s_edit_private = false;
+static std::string s_edit_status;
+static bool s_edit_saving = false;
+static std::function<void()> s_edit_on_success = nullptr;
 
-	bool s_show_update_modal = false;
-	WorkshopItemClient s_update_item;
-	char s_update_title[128] = "";
-	char s_update_desc[1024] = "";
-	int s_update_version = 2;
-	char s_update_changelog[512] = "";
-	bool s_update_update_thumb = true;
-	int s_update_set_idx = 0;
-	std::vector<std::string> s_update_available_sets;
-	int s_update_save_mode = 0;
-	int s_update_save_idx = 0;
-	std::vector<std::string> s_update_available_saves;
-	int s_update_stamp_idx = 0;
-	std::vector<std::string> s_update_available_stamps;
-	std::string s_update_status;
-	bool s_update_saving = false;
-	std::function<void()> s_update_on_success = nullptr;
+static bool s_show_update_modal = false;
+static WorkshopItemClient s_update_item;
+static char s_update_title[128] = "";
+static char s_update_desc[1024] = "";
+static int s_update_version = 2;
+static char s_update_changelog[512] = "";
+static bool s_update_update_thumb = true;
+static int s_update_set_idx = 0;
+static std::vector<std::string> s_update_available_sets;
+static int s_update_save_mode = 0;
+static int s_update_save_idx = 0;
+static std::vector<std::string> s_update_available_saves;
+static int s_update_stamp_idx = 0;
+static std::vector<std::string> s_update_available_stamps;
+static std::string s_update_status;
+static bool s_update_saving = false;
+static std::function<void()> s_update_on_success = nullptr;
 
-	bool s_show_delete_modal = false;
-	WorkshopItemClient s_delete_item;
-	std::string s_delete_status;
-	bool s_delete_saving = false;
-	std::function<void()> s_delete_on_success = nullptr;
+static bool s_show_delete_modal = false;
+static WorkshopItemClient s_delete_item;
+static std::string s_delete_status;
+static bool s_delete_saving = false;
+static std::function<void()> s_delete_on_success = nullptr;
 
-	void refresh_update_sources(const std::string& item_type, const std::string& item_title) {
-		if (item_type == "set") {
-			s_update_available_sets = SetManager::get_sets();
-			s_update_set_idx = 0;
-			for (size_t i = 0; i < s_update_available_sets.size(); ++i) {
-				if (s_update_available_sets[i] == item_title) {
-					s_update_set_idx = static_cast<int>(i);
-					break;
-				}
-				if (s_update_available_sets[i] == SetManager::get_current_set()) {
-					s_update_set_idx = static_cast<int>(i);
-				}
+static void refresh_update_sources(const std::string& item_type, const std::string& item_title) {
+	if (item_type == "set") {
+		s_update_available_sets = SetManager::get_sets();
+		s_update_set_idx = 0;
+		for (size_t i = 0; i < s_update_available_sets.size(); ++i) {
+			if (s_update_available_sets[i] == item_title) {
+				s_update_set_idx = static_cast<int>(i);
+				break;
 			}
-		} else if (item_type == "save") {
-			s_update_available_saves.clear();
-			std::string saves_dir = std::string(SETS_DIRECTORY) + SetManager::get_current_set() + "/saves/";
-			if (std::filesystem::exists(saves_dir)) {
-				for (const auto& entry : std::filesystem::directory_iterator(saves_dir)) {
-					if (entry.is_regular_file() && entry.path().extension() == ".save") {
-						s_update_available_saves.push_back(entry.path().filename().string());
-					}
-				}
+			if (s_update_available_sets[i] == SetManager::get_current_set()) {
+				s_update_set_idx = static_cast<int>(i);
 			}
-			s_update_save_idx = 0;
-		} else if (item_type == "stamp") {
-			s_update_available_stamps.clear();
-			std::string stamps_dir = SaveManager::get_saves_directory(SetManager::get_current_set());
-			if (std::filesystem::exists(stamps_dir)) {
-				for (const auto& entry : std::filesystem::directory_iterator(stamps_dir)) {
-					if (entry.is_regular_file() && entry.path().extension() == ".stamp") {
-						s_update_available_stamps.push_back(entry.path().filename().string());
-					}
-				}
-			}
-			s_update_stamp_idx = 0;
 		}
+	} else if (item_type == "save") {
+		s_update_available_saves.clear();
+		std::string saves_dir = "./sets/" + SetManager::get_current_set() + "/saves/";
+		if (std::filesystem::exists(saves_dir)) {
+			for (const auto& entry : std::filesystem::directory_iterator(saves_dir)) {
+				if (entry.is_regular_file() && entry.path().extension() == ".save") {
+					s_update_available_saves.push_back(entry.path().filename().string());
+				}
+			}
+		}
+		s_update_save_idx = 0;
+	} else if (item_type == "stamp") {
+		s_update_available_stamps.clear();
+		std::string stamps_dir = SaveManager::get_saves_directory(SetManager::get_current_set());
+		if (std::filesystem::exists(stamps_dir)) {
+			for (const auto& entry : std::filesystem::directory_iterator(stamps_dir)) {
+				if (entry.is_regular_file() && entry.path().extension() == ".stamp") {
+					s_update_available_stamps.push_back(entry.path().filename().string());
+				}
+			}
+		}
+		s_update_stamp_idx = 0;
 	}
-}  // namespace
+}
 void WorkshopItemEditor::open_edit_modal(const WorkshopItemClient& item, std::function<void()> on_success) {
 	if (item.id.empty())
 		return;
@@ -311,8 +308,9 @@ void WorkshopItemEditor::render_update_modal() {
 		if (s_update_item.type == "save" || s_update_item.type == "stamp") {
 			if (ConfigManager::get_config().compression_quality != 2) {
 				ImGui::Spacing();
-				ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.2f, 1.0f),
-								   "Notice: Highest compression is required and will be enforced for this workshop upload.");
+				ImGui::TextColored(
+					ImVec4(1.0f, 0.75f, 0.2f, 1.0f),
+					"Notice: Highest compression is required and will be enforced for this workshop upload.");
 			}
 		}
 
@@ -363,10 +361,10 @@ void WorkshopItemEditor::render_update_modal() {
 				if (s_update_set_idx >= 0 && s_update_set_idx < static_cast<int>(s_update_available_sets.size())) {
 					std::string chosen_set = s_update_available_sets[s_update_set_idx];
 					if (chosen_set == SetManager::get_current_set()) {
-						MaterialManager::save_all_materials(SETS_DIRECTORY + chosen_set);
+						MaterialManager::save_all_materials("./sets/" + chosen_set);
 					}
 
-					std::string set_dir = std::string(SETS_DIRECTORY) + chosen_set;
+					std::string set_dir = "./sets/" + chosen_set;
 					std::vector<std::pair<std::string, std::vector<uint8_t>>> set_files;
 					std::error_code dir_ec;
 					if (std::filesystem::exists(std::filesystem::path(set_dir), dir_ec)) {
@@ -417,8 +415,7 @@ void WorkshopItemEditor::render_update_modal() {
 					if (s_update_save_idx >= 0 &&
 						s_update_save_idx < static_cast<int>(s_update_available_saves.size())) {
 						std::string fname = s_update_available_saves[s_update_save_idx];
-						std::string fpath =
-							std::string(SETS_DIRECTORY) + SetManager::get_current_set() + "/saves/" + fname;
+						std::string fpath = "./sets/" + SetManager::get_current_set() + "/saves/" + fname;
 						std::ifstream in(std::filesystem::path(fpath), std::ios::binary);
 						if (in.is_open()) {
 							payload_bytes.assign((std::istreambuf_iterator<char>(in)),

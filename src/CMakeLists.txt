@@ -8,8 +8,6 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 set(SOURCES
-    const.hpp
-
     window.hpp
     window.cpp
 
@@ -53,6 +51,24 @@ set(SOURCES
 
     ui_workshop.hpp
     ui_workshop.cpp
+
+    ui_tutorial.hpp
+    ui_tutorial.cpp
+
+    ui_onboarding.hpp
+    ui_onboarding.cpp
+
+    ui_rule_editor.hpp
+    ui_rule_editor.cpp
+
+    ui_material_editor.hpp
+    ui_material_editor.cpp
+
+    ui_set_manager.hpp
+    ui_set_manager.cpp
+
+    ui_save_manager.hpp
+    ui_save_manager.cpp
 
     undo_manager.hpp
     undo_manager.cpp

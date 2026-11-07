@@ -8,7 +8,6 @@
 #include <iostream>
 #include <thread>
 
-#include "const.hpp"
 #include "grid.hpp"
 #include "miniz.h"
 #include "set_manager.hpp"
@@ -188,8 +187,7 @@ bool SaveManager::read_chunked_data(std::ifstream& file, uint32_t num_blocks, si
 	return true;
 }
 
-constexpr uint32_t SAVE_MAGIC = 0x53334346;	 // "S3CF"
-
+constexpr uint32_t SAVE_MAGIC = 0x53334346;
 static bool write_cells_file(const std::string& filepath, const std::string& current_set,
 							 const std::vector<Cell>& cells, uint32_t width, uint32_t height,
 							 CompressionQuality quality) {
@@ -241,7 +239,7 @@ static bool write_cells_file(const std::string& filepath, const std::string& cur
 		}
 
 		if (quality == CompressionQuality::Low) {
-			flags |= 2;	 // raw uncompressed attributes
+			flags |= 2;
 			attr_compressed = std::move(raw_attrs);
 		} else {
 			mz_ulong attr_bound = mz_compressBound(raw_attrs.size());
@@ -390,7 +388,7 @@ static bool read_cells_file(const std::string& filepath, std::string& loaded_set
 }
 
 std::string SaveManager::get_saves_directory(const std::string& current_set) {
-	return std::string(SETS_DIRECTORY) + current_set + "/saves/";
+	return "./sets/" + current_set + "/saves/";
 }
 
 bool SaveManager::save_to_file(const std::string& name, const std::string& current_set, CompressionQuality quality) {
@@ -1291,8 +1289,8 @@ bool SaveManager::fork_stamp_to_set(const std::string& src_filepath, const std::
 	return true;
 }
 
-void SaveManager::estimate_save_size(uint32_t width, uint32_t height, CompressionQuality quality,
-									 size_t& out_orig_size, size_t& out_final_size) {
+void SaveManager::estimate_save_size(uint32_t width, uint32_t height, CompressionQuality quality, size_t& out_orig_size,
+									 size_t& out_final_size) {
 	out_orig_size = static_cast<size_t>(width) * height * sizeof(Cell);
 	if (Grid::get_processing_mode() == ProcessingMode::GPU) {
 		Grid::sync_from_gpu();
@@ -1386,14 +1384,14 @@ bool SaveManager::is_buffer_highest_compression(const std::vector<uint8_t>& byte
 	}
 	if (pos >= bytes.size())
 		return false;
-	pos++; // skip '\n'
+	pos++;
 	if (pos + 7 > bytes.size())
 		return false;
 	uint32_t magic = 0;
 	std::memcpy(&magic, bytes.data() + pos, sizeof(magic));
 	if (magic != SAVE_MAGIC)
 		return false;
-	uint8_t quality_u8 = bytes[pos + 6]; // pos + 4 is version (uint16_t), pos + 6 is quality_u8 (uint8_t)
+	uint8_t quality_u8 = bytes[pos + 6];
 	return (quality_u8 == static_cast<uint8_t>(CompressionQuality::High));
 }
 
@@ -1442,4 +1440,4 @@ bool SaveManager::recompress_to_highest(std::vector<uint8_t>& in_out_bytes, cons
 	fin.close();
 	std::filesystem::remove(tmp_out, ec);
 	return true;
-}
+}

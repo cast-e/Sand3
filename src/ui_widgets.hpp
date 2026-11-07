@@ -10,6 +10,7 @@ class UIWidgets {
 public:
 	UIWidgets() = delete;
 
+	static bool button(const char* label, const ImVec2& size = ImVec2(0, 0));
 	static bool button_with_icon(const char* label, SDL_Texture* icon, const ImVec2& size = ImVec2(0, 0));
 	static bool selectable_with_color(const char* label, const ImVec4& color, bool selected,
 									  ImGuiSelectableFlags flags = 0, const ImVec2& size = ImVec2(0, 0),

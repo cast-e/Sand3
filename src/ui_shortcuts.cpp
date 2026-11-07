@@ -12,6 +12,7 @@
 #include "material_manager.hpp"
 #include "set_manager.hpp"
 #include "shortcut_manager.hpp"
+#include "ui_theme.hpp"
 
 struct MouseShortcutEntry {
 	std::string action;
@@ -134,11 +135,12 @@ std::string UIShortcuts::get_effective_material_shortcut(uint8_t id) {
 void UIShortcuts::render() {
 	if (ImGui::BeginTabItem("Shortcuts")) {
 		ImGui::Spacing();
-		if (ImGui::Button("Reset All Shortcuts to Default", ImVec2(240, 26))) {
+		float sc_btn_h = UITheme::get_button_height(-6.0f);
+		if (ImGui::Button("Reset All Shortcuts to Default", ImVec2(240, sc_btn_h))) {
 			ShortcutManager::reset_all_to_defaults();
 			ConfigManager::save();
 		}
-		ImGui::SameLine();
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		static char shortcut_filter_buf[64] = "";
 		ImGui::SetNextItemWidth(180);
 		ImGui::InputTextWithHint("##shortcut_filter", "Search shortcuts...", shortcut_filter_buf,

@@ -48,6 +48,7 @@ public:
 
 	static std::string get_current_set();
 	static const SetMetadata& get_current_metadata();
+	static bool has_attributes();
 
 	static void set_current_set(const std::string& name);
 	static void create_new_empty_set(const std::string& name);

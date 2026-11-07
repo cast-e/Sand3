@@ -14,7 +14,6 @@
 #include <vector>
 
 #include "config_manager.hpp"
-#include "const.hpp"
 #include "icon_manager.hpp"
 #include "save_manager.hpp"
 #include "set_manager.hpp"
@@ -50,24 +49,24 @@ std::unordered_set<std::string> s_item_checking_in_flight;
 
 std::string get_item_local_path(const WorkshopItemClient& item) {
 	if (item.type == "set") {
-		std::string dir = std::string(SETS_DIRECTORY) + item.title;
+		std::string dir = "./sets/" + item.title;
 		if (std::filesystem::exists(dir) && std::filesystem::is_directory(dir) && !WorkshopCache::is_transient(dir)) {
 			return dir;
 		}
 	} else if (item.type == "save") {
 		std::string parent_name =
 			!item.parent_set_title.empty() ? item.parent_set_title : SetManager::get_current_set();
-		std::string parent_dir = std::string(SETS_DIRECTORY) + parent_name;
+		std::string parent_dir = "./sets/" + parent_name;
 		if (!std::filesystem::exists(parent_dir)) {
 			return "";
 		}
-		std::string path = std::string(SETS_DIRECTORY) + parent_name + "/saves/" + item.title + ".save";
+		std::string path = "./sets/" + parent_name + "/saves/" + item.title + ".save";
 		if (std::filesystem::exists(path) && !WorkshopCache::is_transient(path)) {
 			return path;
 		}
 		for (const auto& sf : SaveManager::get_save_files(parent_name)) {
 			if (!sf.workshop_id.empty() && sf.workshop_id == item.id) {
-				std::string p = std::string(SETS_DIRECTORY) + parent_name + "/saves/" + sf.filename;
+				std::string p = "./sets/" + parent_name + "/saves/" + sf.filename;
 				if (std::filesystem::exists(p) && !WorkshopCache::is_transient(p)) {
 					return p;
 				}
@@ -76,7 +75,7 @@ std::string get_item_local_path(const WorkshopItemClient& item) {
 	} else if (item.type == "stamp") {
 		std::string parent_name =
 			!item.parent_set_title.empty() ? item.parent_set_title : SetManager::get_current_set();
-		std::string parent_dir = std::string(SETS_DIRECTORY) + parent_name;
+		std::string parent_dir = "./sets/" + parent_name;
 		if (!std::filesystem::exists(parent_dir)) {
 			return "";
 		}
@@ -98,7 +97,7 @@ std::string get_item_local_path(const WorkshopItemClient& item) {
 
 std::string get_item_cache_path(const WorkshopItemClient& item) {
 	if (item.type == "set") {
-		std::string dir = std::string(SETS_DIRECTORY) + item.title;
+		std::string dir = "./sets/" + item.title;
 		if (std::filesystem::exists(dir) && WorkshopCache::is_transient(dir)) {
 			return dir;
 		}
@@ -109,7 +108,7 @@ std::string get_item_cache_path(const WorkshopItemClient& item) {
 	} else if (item.type == "save") {
 		std::string parent_name =
 			!item.parent_set_title.empty() ? item.parent_set_title : SetManager::get_current_set();
-		std::string parent_dir = std::string(SETS_DIRECTORY) + parent_name;
+		std::string parent_dir = "./sets/" + parent_name;
 		if (std::filesystem::exists(parent_dir)) {
 			std::string path = SaveManager::get_saves_directory(parent_name) + item.title + ".save";
 			if (std::filesystem::exists(path) && WorkshopCache::is_transient(path)) {
@@ -131,7 +130,7 @@ std::string get_item_cache_path(const WorkshopItemClient& item) {
 	} else if (item.type == "stamp") {
 		std::string parent_name =
 			!item.parent_set_title.empty() ? item.parent_set_title : SetManager::get_current_set();
-		std::string parent_dir = std::string(SETS_DIRECTORY) + parent_name;
+		std::string parent_dir = "./sets/" + parent_name;
 		if (std::filesystem::exists(parent_dir)) {
 			std::string path = SaveManager::get_saves_directory(parent_name) + item.title + ".stamp";
 			if (std::filesystem::exists(path) && WorkshopCache::is_transient(path)) {
@@ -172,7 +171,7 @@ bool is_item_modified_locally(const WorkshopItemClient& item, const std::string&
 			return true;
 		}
 
-		std::string set_dir = std::string(SETS_DIRECTORY) + item.title;
+		std::string set_dir = "./sets/" + item.title;
 		std::error_code ec;
 		if (!std::filesystem::exists(std::filesystem::path(set_dir), ec) ||
 			!std::filesystem::is_directory(std::filesystem::path(set_dir), ec)) {
@@ -333,7 +332,7 @@ void UIWorkshop::check_item_existence(const std::string& item_id, const std::str
 		});
 }
 
-SDL_Texture* get_or_load_thumbnail(const WorkshopItemClient& item) {
+SDL_Texture* UIWorkshop::get_or_load_thumbnail(const WorkshopItemClient& item) {
 	if (item.thumbnail_path.empty())
 		return nullptr;
 	auto it = s_workshop_textures.find(item.id);
@@ -383,10 +382,10 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 		}
 	}
 
-	ImVec4 border_col = ImVec4(0.22f, 0.27f, 0.35f, 0.7f);
-	ImGui::PushStyleColor(ImGuiCol_Border, border_col);
-	ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.12f, 0.14f, 0.17f, 0.6f));
-	ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.0f);
+	const auto& style = ImGui::GetStyle();
+	ImGui::PushStyleColor(ImGuiCol_Border, style.Colors[ImGuiCol_Border]);
+	ImGui::PushStyleColor(ImGuiCol_ChildBg, style.Colors[ImGuiCol_ChildBg]);
+	ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, style.ChildRounding);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 8.0f));
 
 	ImGui::BeginChild(("CardChild_" + item.id).c_str(), ImVec2(0, 0),
@@ -394,15 +393,15 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 
 	float card_top_y = ImGui::GetCursorPosY();
 	ImVec2 thumb_sz(62, 62);
-	SDL_Texture* tex = get_or_load_thumbnail(item);
+	SDL_Texture* tex = UIWorkshop::get_or_load_thumbnail(item);
 	if (tex) {
 		ImGui::Image((ImTextureID)tex, thumb_sz);
 	} else {
 		ImDrawList* dl = ImGui::GetWindowDrawList();
 		ImVec2 p_min = ImGui::GetCursorScreenPos();
 		ImVec2 p_max(p_min.x + thumb_sz.x, p_min.y + thumb_sz.y);
-		dl->AddRectFilled(p_min, p_max, IM_COL32(16, 22, 30, 255), 4.0f);
-		dl->AddRect(p_min, p_max, IM_COL32(48, 54, 61, 255), 4.0f);
+		dl->AddRectFilled(p_min, p_max, ImGui::GetColorU32(ImGuiCol_FrameBg), style.FrameRounding);
+		dl->AddRect(p_min, p_max, ImGui::GetColorU32(ImGuiCol_Border), style.FrameRounding);
 
 		IconID ph_icon = IconID::Save;
 		if (item.type == "set")
@@ -458,9 +457,7 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 		}
 		ImGui::SameLine(0, 5);
 	}
-	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.98f, 0.98f, 1.0f));
 	ImGui::TextWrapped("%s", item.title.c_str());
-	ImGui::PopStyleColor();
 
 	if (is_update) {
 		ImGui::SameLine(0, 5);
@@ -529,7 +526,6 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 	}
 
 	if (!item.description.empty()) {
-		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.72f, 0.75f, 0.8f, 1.0f));
 		if (item.description.length() > 300) {
 			std::string preview = item.description.substr(0, 297) + "...";
 			ImGui::TextWrapped("%s", preview.c_str());
@@ -539,7 +535,6 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 		} else {
 			ImGui::TextWrapped("%s", item.description.c_str());
 		}
-		ImGui::PopStyleColor();
 	}
 
 	ImGui::EndGroup();
@@ -569,7 +564,7 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 	if (is_activating) {
 		ImGui::BeginDisabled();
 	}
-	if (UIWidgets::button_with_icon(try_label.c_str(), IconManager::get(btn_icon), ImVec2(0, 22))) {
+	if (UIWidgets::button_with_icon(try_label.c_str(), IconManager::get(btn_icon), ImVec2(0.0f, 0.0f))) {
 		s_items_activating.insert(item.id);
 		if (item.type == "set") {
 			if (is_local) {
@@ -578,7 +573,7 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 					UIModals::open_set_override_warning(
 						item, local_version, item.version, is_update, false, !is_update,
 						[item]() {
-							std::string target_dir = std::string(SETS_DIRECTORY) + item.title;
+							std::string target_dir = "./sets/" + item.title;
 							std::string cache_path = get_item_cache_path(item);
 							if (!cache_path.empty() && std::filesystem::exists(cache_path)) {
 								ZipUtil::extract_zip(cache_path, target_dir);
@@ -614,7 +609,7 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 				}
 
 				if (is_update) {
-					std::string target_dir = std::string(SETS_DIRECTORY) + item.title;
+					std::string target_dir = "./sets/" + item.title;
 					std::string cache_path = get_item_cache_path(item);
 					if (!cache_path.empty() && std::filesystem::exists(cache_path)) {
 						ZipUtil::extract_zip(cache_path, target_dir);
@@ -645,7 +640,7 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 					s_items_activating.erase(item.id);
 				}
 			} else {
-				std::string target_set_dir = std::string(SETS_DIRECTORY) + item.title;
+				std::string target_set_dir = "./sets/" + item.title;
 				std::string target_zip = WorkshopCache::get_cache_path(item.id, "set", "set.zip");
 				WorkshopClient::download_item(
 					item.id, target_zip, [item, target_set_dir](bool success, const std::string& path) {
@@ -667,7 +662,7 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 			auto ensure_parent_set_and_run = [item](const std::function<void()>& on_ready) {
 				if (!item.parent_set_id.empty() && !item.parent_set_title.empty()) {
 					std::string parent_name = item.parent_set_title;
-					std::string parent_dir = std::string(SETS_DIRECTORY) + parent_name;
+					std::string parent_dir = "./sets/" + parent_name;
 					if (!std::filesystem::exists(parent_dir) ||
 						!std::filesystem::exists(parent_dir + "/set_config.ini")) {
 						std::string parent_zip = WorkshopCache::get_cache_path(item.parent_set_id, "set", "set.zip");
@@ -814,7 +809,7 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 
 	if (WorkshopClient::is_logged_in()) {
 		place_btn(56.0f);
-		if (UIWidgets::button_with_icon("Fork", IconManager::get(IconID::Branch), ImVec2(0, 22))) {
+		if (UIWidgets::button_with_icon("Fork", IconManager::get(IconID::Branch), ImVec2(0.0f, 0.0f))) {
 			UIModals::open_fork_item(item, item.version);
 		}
 		if (ImGui::IsItemHovered()) {
@@ -824,7 +819,7 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 	}
 
 	place_btn(74.0f);
-	if (UIWidgets::button_with_icon("Versions", IconManager::get(IconID::Tag), ImVec2(0, 22))) {
+	if (UIWidgets::button_with_icon("Versions", IconManager::get(IconID::Tag), ImVec2(0.0f, 0.0f))) {
 		UIModals::open_workshop_versions(item);
 	}
 	if (ImGui::IsItemHovered()) {
@@ -838,7 +833,7 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.4f, 0.4f, 1.0f));
 	}
 	place_btn(64.0f);
-	if (UIWidgets::button_with_icon(like_btn_lbl, IconManager::get(IconID::Heart), ImVec2(0, 22))) {
+	if (UIWidgets::button_with_icon(like_btn_lbl, IconManager::get(IconID::Heart), ImVec2(0.0f, 0.0f))) {
 		if (!WorkshopClient::is_logged_in()) {
 			UIModals::open_workshop_auth(false);
 			ToastManager::info("Please log in to like workshop items.");
@@ -885,7 +880,7 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.85f, 0.2f, 1.0f));
 	}
 	place_btn(64.0f);
-	if (UIWidgets::button_with_icon(fav_btn_lbl, IconManager::get(IconID::Star), ImVec2(0, 22))) {
+	if (UIWidgets::button_with_icon(fav_btn_lbl, IconManager::get(IconID::Star), ImVec2(0.0f, 0.0f))) {
 		if (!WorkshopClient::is_logged_in()) {
 			UIModals::open_workshop_auth(false);
 			ToastManager::info("Please log in to favorite workshop items.");
@@ -929,8 +924,9 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 		ImGui::Spacing();
 		const char* priv_lbl = item.is_private ? "Public##priv_" : "Private##priv_";
 		std::string priv_btn_id = priv_lbl + item.id;
-		if (UIWidgets::button_with_icon(
-				priv_btn_id.c_str(), IconManager::get(item.is_private ? IconID::World : IconID::Lock), ImVec2(0, 22))) {
+		if (UIWidgets::button_with_icon(priv_btn_id.c_str(),
+										IconManager::get(item.is_private ? IconID::World : IconID::Lock),
+										ImVec2(0.0f, 0.0f))) {
 			std::string item_id = item.id;
 			WorkshopClient::toggle_private(item_id, [item_id](bool success, int is_private) {
 				if (success) {
@@ -953,7 +949,7 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 
 		place_btn(54.0f);
 		if (UIWidgets::button_with_icon(("Edit##edit_" + item.id).c_str(), IconManager::get(IconID::Edit),
-										ImVec2(0, 22))) {
+										ImVec2(0.0f, 0.0f))) {
 			WorkshopItemEditor::open_edit_modal(item, []() { UIWorkshop::refresh_workshop_items(); });
 		}
 		if (ImGui::IsItemHovered()) {
@@ -963,7 +959,7 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 		place_btn(66.0f);
 		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.4f, 0.4f, 1.0f));
 		if (UIWidgets::button_with_icon(("Delete##del_" + item.id).c_str(), IconManager::get(IconID::Delete),
-										ImVec2(0, 22))) {
+										ImVec2(0.0f, 0.0f))) {
 			WorkshopItemEditor::open_delete_modal(item, []() { UIWorkshop::refresh_workshop_items(); });
 		}
 		ImGui::PopStyleColor();
@@ -982,7 +978,7 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 		}
 	}
 	if (UIWidgets::button_with_icon(("Report##rep_" + item.id).c_str(), IconManager::get(IconID::Report),
-									ImVec2(report_btn_w, 22))) {
+									ImVec2(report_btn_w, 0.0f))) {
 		if (!WorkshopClient::is_logged_in()) {
 			UIModals::open_workshop_auth(false);
 			ToastManager::info("Please log in to report items.");
@@ -1191,7 +1187,8 @@ void UIWorkshop::render() {
 		}
 
 		ImGui::Spacing();
-		ImGui::TextColored(ImVec4(0.35f, 0.65f, 1.0f, 1.0f), "Community Workshop");
+		const auto& style = ImGui::GetStyle();
+		ImGui::Text("Community Workshop");
 		ImGui::TextDisabled("Browse, load, and share community items.");
 
 		if (WorkshopClient::is_logged_in()) {
@@ -1218,10 +1215,10 @@ void UIWorkshop::render() {
 
 			bool my_items_active = s_workshop_my_items;
 			if (my_items_active) {
-				ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.2f, 0.45f, 0.7f, 1.0f));
-				ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.25f, 0.55f, 0.8f, 1.0f));
+				ImGui::PushStyleColor(ImGuiCol_Button, style.Colors[ImGuiCol_ButtonActive]);
+				ImGui::PushStyleColor(ImGuiCol_ButtonHovered, style.Colors[ImGuiCol_ButtonHovered]);
 			}
-			if (ImGui::Button("My Items", ImVec2(half_btn_w, 22.0f))) {
+			if (UIWidgets::button("My Items", ImVec2(half_btn_w, 0.0f))) {
 				s_workshop_my_items = !s_workshop_my_items;
 				refresh_workshop_items();
 			}
@@ -1236,11 +1233,11 @@ void UIWorkshop::render() {
 
 			bool fav_active = s_workshop_favorites;
 			if (fav_active) {
-				ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.7f, 0.4f, 0.15f, 1.0f));
-				ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.8f, 0.5f, 0.2f, 1.0f));
+				ImGui::PushStyleColor(ImGuiCol_Button, style.Colors[ImGuiCol_ButtonActive]);
+				ImGui::PushStyleColor(ImGuiCol_ButtonHovered, style.Colors[ImGuiCol_ButtonHovered]);
 			}
 			if (UIWidgets::button_with_icon("Favorites##fav_filter", IconManager::get(IconID::Star),
-											ImVec2(half_btn_w, 22.0f))) {
+											ImVec2(half_btn_w, 0.0f))) {
 				s_workshop_favorites = !s_workshop_favorites;
 				refresh_workshop_items();
 			}
@@ -1251,16 +1248,18 @@ void UIWorkshop::render() {
 				ImGui::SetTooltip("Show items you have favorited");
 			}
 		} else {
-			if (UIWidgets::button_with_icon("Log in##login_guest", IconManager::get(IconID::User), ImVec2(0, 20.0f))) {
+			if (UIWidgets::button_with_icon("Log in##login_guest", IconManager::get(IconID::User),
+											ImVec2(0.0f, 0.0f))) {
 				UIModals::open_workshop_auth(false);
 			}
 			ImGui::SameLine(0, 8);
 			bool fav_active = s_workshop_favorites;
 			if (fav_active) {
-				ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.7f, 0.4f, 0.15f, 1.0f));
-				ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.8f, 0.5f, 0.2f, 1.0f));
+				ImGui::PushStyleColor(ImGuiCol_Button, style.Colors[ImGuiCol_ButtonActive]);
+				ImGui::PushStyleColor(ImGuiCol_ButtonHovered, style.Colors[ImGuiCol_ButtonHovered]);
 			}
-			if (UIWidgets::button_with_icon("Favorites##fav_guest", IconManager::get(IconID::Star), ImVec2(0, 20.0f))) {
+			if (UIWidgets::button_with_icon("Favorites##fav_guest", IconManager::get(IconID::Star),
+											ImVec2(0.0f, 0.0f))) {
 				s_workshop_favorites = !s_workshop_favorites;
 				refresh_workshop_items();
 			}
@@ -1277,13 +1276,15 @@ void UIWorkshop::render() {
 		ImGui::Spacing();
 
 		float avail_w = ImGui::GetContentRegionAvail().x;
-		ImGui::SetNextItemWidth(avail_w - 28.0f);
+		float btn_sz = UITheme::get_button_height();
+		ImGui::SetNextItemWidth(avail_w - btn_sz - 4.0f);
 		if (ImGui::InputTextWithHint("##ws_sidebar_search", "Search items...", s_workshop_search,
 									 sizeof(s_workshop_search))) {
 			refresh_workshop_items();
 		}
 		ImGui::SameLine(0, 4.0f);
-		if (UIWidgets::button_with_icon("##ws_refresh_btn", IconManager::get(IconID::Refresh), ImVec2(28, 28))) {
+		if (UIWidgets::button_with_icon("##ws_refresh_btn", IconManager::get(IconID::Refresh),
+										ImVec2(btn_sz, btn_sz))) {
 			refresh_workshop_items();
 		}
 		if (ImGui::IsItemHovered()) {
@@ -1309,7 +1310,7 @@ void UIWorkshop::render() {
 			ImGui::TextDisabled("Loading items...");
 		} else if (!s_workshop_error.empty()) {
 			ImGui::TextColored(ImVec4(0.9f, 0.4f, 0.4f, 1.0f), "%s", s_workshop_error.c_str());
-			if (ImGui::Button("Retry")) {
+			if (UIWidgets::button("Retry", ImVec2(0.0f, 0.0f))) {
 				refresh_workshop_items();
 			}
 		} else if (s_workshop_items.empty()) {

@@ -9,8 +9,8 @@
 #include <thread>
 #include <vector>
 
-#include "const.hpp"
 #include "material_manager.hpp"
+
 
 enum class AttributeLayout : uint8_t { Layout_3x16 = 0, Layout_1x32 = 1, Layout_1x32_1x16 = 2 };
 
@@ -113,7 +113,7 @@ public:
 	static uint32_t get_width() { return width; }
 	static uint32_t get_height() { return height; }
 	static uint32_t get_size() { return width * height; }
-	static uint32_t get_num_strips_y() { return (height + STRIP_HEIGHT - 1) / STRIP_HEIGHT; }
+	static uint32_t get_num_strips_y() { return (height + 16 - 1) / 16; }
 
 	static bool resize(uint32_t new_width, uint32_t new_height, bool preserve_content = true);
 

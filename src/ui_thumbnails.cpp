@@ -13,7 +13,6 @@
 #include <vector>
 
 #include "config_manager.hpp"
-#include "const.hpp"
 #include "grid.hpp"
 #include "material_manager.hpp"
 #include "save_manager.hpp"
@@ -35,7 +34,7 @@ static std::vector<SimpleMaterialInfo> get_materials_for_set(const std::string& 
 		return result;
 	}
 
-	std::string set_dir = std::string(SETS_DIRECTORY) + set_name;
+	std::string set_dir = "./sets/" + set_name;
 	if (!std::filesystem::exists(set_dir) || !std::filesystem::is_directory(set_dir)) {
 		return result;
 	}

@@ -12,6 +12,8 @@ static ImU32 to_imu32(const std::array<float, 4>& c) {
 	return ImGui::ColorConvertFloat4ToU32(ImVec4(c[0], c[1], c[2], c[3]));
 }
 
+bool UIWidgets::button(const char* label, const ImVec2& size) { return button_with_icon(label, nullptr, size); }
+
 bool UIWidgets::button_with_icon(const char* label, SDL_Texture* icon, const ImVec2& size_arg) {
 	ImGuiWindow* window = ImGui::GetCurrentWindow();
 	if (window->SkipItems)
@@ -34,8 +36,12 @@ bool UIWidgets::button_with_icon(const char* label, SDL_Texture* icon, const ImV
 	const float total_content_w = (icon ? icon_sz : 0.0f) + spacing + text_size.x;
 
 	ImVec2 pos = window->DC.CursorPos;
-	float req_w = (size_arg.x > 0.0f) ? size_arg.x
-									  : (text_size.x > 0.0f ? (total_content_w + style.FramePadding.x * 2.0f) : req_h);
+	float req_w;
+	if (size_arg.x > 0.0f) {
+		req_w = size_arg.x;
+	} else {
+		req_w = (text_size.x > 0.0f ? (total_content_w + style.FramePadding.x * 2.0f) : req_h);
+	}
 	ImVec2 size(req_w, req_h);
 
 	const ImRect bb(pos, ImVec2(pos.x + size.x, pos.y + size.y));
@@ -69,11 +75,17 @@ bool UIWidgets::button_with_icon(const char* label, SDL_Texture* icon, const ImV
 	}
 
 	if (text_size.x > 0.0f) {
-		float text_x = std::round(content_start_x + (icon ? (icon_sz + spacing) : 0.0f));
-		float text_y = std::round(bb.Min.y + (bb.GetHeight() - text_size.y) * 0.5f);
-		ImVec2 text_min(text_x, text_y);
-		ImVec2 text_max(bb.Max.x - style.FramePadding.x, bb.Max.y);
-		ImGui::RenderTextClipped(text_min, text_max, label, label_end, &text_size, ImVec2(0.0f, 0.5f), &bb);
+		if (icon) {
+			float text_x = std::round(content_start_x + icon_sz + spacing);
+			ImVec2 text_min(text_x, bb.Min.y + style.FramePadding.y);
+			ImVec2 text_max(bb.Max.x - style.FramePadding.x, bb.Max.y - style.FramePadding.y);
+			ImGui::RenderTextClipped(text_min, text_max, label, label_end, &text_size, ImVec2(0.0f, 0.5f), &bb);
+		} else {
+			ImVec2 text_min(bb.Min.x + style.FramePadding.x, bb.Min.y + style.FramePadding.y);
+			ImVec2 text_max(bb.Max.x - style.FramePadding.x, bb.Max.y - style.FramePadding.y);
+			ImGui::RenderTextClipped(text_min, text_max, label, label_end,
+									 &text_size, style.ButtonTextAlign, &bb);
+		}
 	}
 
 	return pressed;
@@ -154,18 +166,18 @@ bool UIWidgets::selectable_with_color(const char* label, const ImVec4& color, bo
 
 bool UIWidgets::custom_checkbox(const char* label, bool* val, IconID icon_id, const char* tooltip,
 								const ImVec2& size_arg) {
+	const auto& style = ImGui::GetStyle();
 	if (*val) {
-		const ImVec4& active_col = ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
-		ImVec4 hover_col = ImVec4(std::min(1.0f, active_col.x * 1.30f), std::min(1.0f, active_col.y * 1.30f),
-								  std::min(1.0f, active_col.z * 1.30f), 1.0f);
-		ImVec4 act_col = ImVec4(active_col.x * 0.85f, active_col.y * 0.85f, active_col.z * 0.85f, 1.0f);
+		const ImVec4& active_col = style.Colors[ImGuiCol_ButtonActive];
+		ImVec4 hover_col = ImVec4(std::min(1.0f, active_col.x * 1.25f), std::min(1.0f, active_col.y * 1.25f),
+								  std::min(1.0f, active_col.z * 1.25f), 1.0f);
 		ImGui::PushStyleColor(ImGuiCol_Button, active_col);
 		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hover_col);
-		ImGui::PushStyleColor(ImGuiCol_ButtonActive, act_col);
+		ImGui::PushStyleColor(ImGuiCol_ButtonActive, active_col);
 	} else {
-		ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.25f, 0.25f, 0.28f, 0.50f));
-		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.35f, 0.35f, 0.38f, 0.8f));
-		ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.20f, 0.20f, 0.22f, 1.0f));
+		ImGui::PushStyleColor(ImGuiCol_Button, style.Colors[ImGuiCol_Button]);
+		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, style.Colors[ImGuiCol_ButtonHovered]);
+		ImGui::PushStyleColor(ImGuiCol_ButtonActive, style.Colors[ImGuiCol_ButtonActive]);
 	}
 
 	SDL_Texture* tex = (icon_id != IconID::Count) ? IconManager::get(icon_id) : nullptr;

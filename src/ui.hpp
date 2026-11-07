@@ -43,7 +43,17 @@ struct ClipboardData {
 	}
 };
 
+class UIRuleEditor;
+class UIMaterialEditor;
+class UISetManager;
+class UISaveManager;
+
 class UI {
+	friend class UIRuleEditor;
+	friend class UIMaterialEditor;
+	friend class UISetManager;
+	friend class UISaveManager;
+
 public:
 	UI() = delete;
 
@@ -55,6 +65,8 @@ public:
 
 	static void trigger_exit();
 	static bool has_unsaved_changes() { return unsaved_changes; }
+	static void set_unsaved_changes(bool val) { unsaved_changes = val; }
+	static void set_material_list_bounds(ImVec2 min, ImVec2 max);
 	static bool should_update() { return update; }
 	static void pause_simulation() { update = false; }
 	static bool should_step() { return step_frame; }
@@ -66,12 +78,16 @@ public:
 	static const ImVec4* get_default_colors();
 	static void reset_theme_colors();
 	static float get_spacing(float offset = 0.0f);
+	static float get_button_height(float offset = 0.0f);
 	static void apply_theme_style(ImGuiStyle& style, const struct UIConfig& cfg);
 
 	static BrushShape get_brush_shape() { return brush_shape; }
 	static uint8_t get_selected_id() { return selected_id; }
 	static void set_selected_id(uint8_t id) { selected_id = id; }
 	static bool brush_overwrite_attributes;
+	static bool attr_brush_continuous;
+	static bool has_attributes;
+	static void update_attribute_status();
 
 	static ToolMode get_tool_mode() { return current_tool; }
 	static void set_tool_mode(ToolMode mode);
@@ -133,6 +149,22 @@ public:
 
 	static std::vector<MaterialShortcutItem> get_all_material_shortcuts();
 	static std::string get_effective_material_shortcut(uint8_t id);
+
+	static void set_sidebar_tab(int tab_idx);
+	static int get_sidebar_tab();
+	static void set_options_expanded(bool expanded);
+	static bool is_options_expanded();
+
+	static ImVec2 get_header_min();
+	static ImVec2 get_header_max();
+	static ImVec2 get_toolbar_min();
+	static ImVec2 get_toolbar_max();
+	static ImVec2 get_canvas_min();
+	static ImVec2 get_canvas_max();
+	static ImVec2 get_sidebar_min();
+	static ImVec2 get_sidebar_max();
+	static ImVec2 get_material_list_min();
+	static ImVec2 get_material_list_max();
 
 private:
 	static void render_header(ImGuiIO& io);

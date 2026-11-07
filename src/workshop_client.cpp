@@ -22,8 +22,7 @@ std::string WorkshopClient::logged_in_username;
 std::mutex WorkshopClient::callback_mutex;
 std::queue<std::function<void()>> WorkshopClient::main_thread_callbacks;
 
-namespace {
-	std::string url_encode(const std::string& val) {
+static std::string url_encode(const std::string& val) {
 		std::ostringstream escaped;
 		escaped.fill('0');
 		escaped << std::hex;
@@ -37,100 +36,100 @@ namespace {
 		return escaped.str();
 	}
 
-	std::string base64_encode(const uint8_t* data, size_t len) {
-		static const char b64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-		std::string out;
-		out.reserve(((len + 2) / 3) * 4);
-		for (size_t i = 0; i < len; i += 3) {
-			uint32_t val = (static_cast<uint32_t>(data[i]) << 16);
-			if (i + 1 < len)
-				val |= (static_cast<uint32_t>(data[i + 1]) << 8);
-			if (i + 2 < len)
-				val |= static_cast<uint32_t>(data[i + 2]);
-			out.push_back(b64[(val >> 18) & 0x3F]);
-			out.push_back(b64[(val >> 12) & 0x3F]);
-			out.push_back((i + 1 < len) ? b64[(val >> 6) & 0x3F] : '=');
-			out.push_back((i + 2 < len) ? b64[val & 0x3F] : '=');
-		}
-		return out;
+static std::string base64_encode(const uint8_t* data, size_t len) {
+	static const char b64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	std::string out;
+	out.reserve(((len + 2) / 3) * 4);
+	for (size_t i = 0; i < len; i += 3) {
+		uint32_t val = (static_cast<uint32_t>(data[i]) << 16);
+		if (i + 1 < len)
+			val |= (static_cast<uint32_t>(data[i + 1]) << 8);
+		if (i + 2 < len)
+			val |= static_cast<uint32_t>(data[i + 2]);
+		out.push_back(b64[(val >> 18) & 0x3F]);
+		out.push_back(b64[(val >> 12) & 0x3F]);
+		out.push_back((i + 1 < len) ? b64[(val >> 6) & 0x3F] : '=');
+		out.push_back((i + 2 < len) ? b64[val & 0x3F] : '=');
 	}
+	return out;
+}
 
 #ifdef HAVE_CURL
-	size_t string_write_cb(void* contents, size_t size, size_t nmemb, void* userp) {
-		size_t realsize = size * nmemb;
-		auto* str = static_cast<std::string*>(userp);
-		str->append(static_cast<char*>(contents), realsize);
-		return realsize;
-	}
+static size_t string_write_cb(void* contents, size_t size, size_t nmemb, void* userp) {
+	size_t realsize = size * nmemb;
+	auto* str = static_cast<std::string*>(userp);
+	str->append(static_cast<char*>(contents), realsize);
+	return realsize;
+}
 
-	size_t file_write_cb(void* ptr, size_t size, size_t nmemb, void* stream) {
-		auto* f = static_cast<FILE*>(stream);
-		return fwrite(ptr, size, nmemb, f);
-	}
+static size_t file_write_cb(void* ptr, size_t size, size_t nmemb, void* stream) {
+	auto* f = static_cast<FILE*>(stream);
+	return fwrite(ptr, size, nmemb, f);
+}
 #endif
-	std::string json_str(const nlohmann::json& j, const std::string& key, const std::string& def = "") {
-		if (j.contains(key) && !j[key].is_null()) {
-			if (j[key].is_string())
-				return j[key].get<std::string>();
-			return j[key].dump();
-		}
-		return def;
-	}
 
-	int json_int(const nlohmann::json& j, const std::string& key, int def = 0) {
-		if (j.contains(key) && !j[key].is_null() && j[key].is_number()) {
-			return j[key].get<int>();
-		}
-		return def;
+static std::string json_str(const nlohmann::json& j, const std::string& key, const std::string& def = "") {
+	if (j.contains(key) && !j[key].is_null()) {
+		if (j[key].is_string())
+			return j[key].get<std::string>();
+		return j[key].dump();
 	}
+	return def;
+}
 
-	bool json_bool(const nlohmann::json& j, const std::string& key, bool def = false) {
-		if (j.contains(key) && !j[key].is_null() && j[key].is_boolean()) {
-			return j[key].get<bool>();
-		}
-		return def;
+static int json_int(const nlohmann::json& j, const std::string& key, int def = 0) {
+	if (j.contains(key) && !j[key].is_null() && j[key].is_number()) {
+		return j[key].get<int>();
 	}
+	return def;
+}
 
-	void parse_client_item(const nlohmann::json& item_json, WorkshopItemClient& it) {
-		it.id = json_str(item_json, "id");
-		it.type = json_str(item_json, "type");
-		it.title = json_str(item_json, "title");
-		it.description = json_str(item_json, "description");
-		it.author = json_str(item_json, "author");
-		it.parent_set_id = json_str(item_json, "parent_set_id");
-		it.parent_set_title = json_str(item_json, "parent_set_title");
-		it.version = json_int(item_json, "version", 1);
-		it.set_hash = json_str(item_json, "set_hash");
-		it.thumbnail_path = json_str(item_json, "thumbnail_path");
-		it.user_id = json_str(item_json, "user_id");
-		it.child_saves_count = json_int(item_json, "child_saves_count");
-		it.child_stamps_count = json_int(item_json, "child_stamps_count");
-		it.file_size = json_int(item_json, "file_size");
-		it.likes_count = json_int(item_json, "likes_count");
-		it.favorites_count = json_int(item_json, "favorites_count");
-		it.downloads_count = json_int(item_json, "downloads_count");
-		it.is_liked = json_bool(item_json, "is_liked");
-		it.is_favorited = json_bool(item_json, "is_favorited");
-		it.is_private = json_int(item_json, "is_private", 0);
-		it.created_at = json_str(item_json, "created_at");
-		it.forked_from_id = json_str(item_json, "forked_from_id");
-		it.forked_from_version = json_int(item_json, "forked_from_version", 0);
-		it.forked_from_title = json_str(item_json, "forked_from_title");
-		it.forked_from_author = json_str(item_json, "forked_from_author");
-		it.forks_count = json_int(item_json, "forks_count", 0);
-		if (item_json.contains("meta_json")) {
-			if (item_json["meta_json"].is_string()) {
-				try {
-					it.meta = nlohmann::json::parse(item_json["meta_json"].get<std::string>());
-				} catch (...) {}
-			} else if (item_json["meta_json"].is_object()) {
-				it.meta = item_json["meta_json"];
-			}
-		} else if (item_json.contains("meta") && item_json["meta"].is_object()) {
-			it.meta = item_json["meta"];
-		}
+static bool json_bool(const nlohmann::json& j, const std::string& key, bool def = false) {
+	if (j.contains(key) && !j[key].is_null() && j[key].is_boolean()) {
+		return j[key].get<bool>();
 	}
-}  // namespace
+	return def;
+}
+
+static void parse_client_item(const nlohmann::json& item_json, WorkshopItemClient& it) {
+	it.id = json_str(item_json, "id");
+	it.type = json_str(item_json, "type");
+	it.title = json_str(item_json, "title");
+	it.description = json_str(item_json, "description");
+	it.author = json_str(item_json, "author");
+	it.parent_set_id = json_str(item_json, "parent_set_id");
+	it.parent_set_title = json_str(item_json, "parent_set_title");
+	it.version = json_int(item_json, "version", 1);
+	it.set_hash = json_str(item_json, "set_hash");
+	it.thumbnail_path = json_str(item_json, "thumbnail_path");
+	it.user_id = json_str(item_json, "user_id");
+	it.child_saves_count = json_int(item_json, "child_saves_count");
+	it.child_stamps_count = json_int(item_json, "child_stamps_count");
+	it.file_size = json_int(item_json, "file_size");
+	it.likes_count = json_int(item_json, "likes_count");
+	it.favorites_count = json_int(item_json, "favorites_count");
+	it.downloads_count = json_int(item_json, "downloads_count");
+	it.is_liked = json_bool(item_json, "is_liked");
+	it.is_favorited = json_bool(item_json, "is_favorited");
+	it.is_private = json_int(item_json, "is_private", 0);
+	it.created_at = json_str(item_json, "created_at");
+	it.forked_from_id = json_str(item_json, "forked_from_id");
+	it.forked_from_version = json_int(item_json, "forked_from_version", 0);
+	it.forked_from_title = json_str(item_json, "forked_from_title");
+	it.forked_from_author = json_str(item_json, "forked_from_author");
+	it.forks_count = json_int(item_json, "forks_count", 0);
+	if (item_json.contains("meta_json")) {
+		if (item_json["meta_json"].is_string()) {
+			try {
+				it.meta = nlohmann::json::parse(item_json["meta_json"].get<std::string>());
+			} catch (...) {}
+		} else if (item_json["meta_json"].is_object()) {
+			it.meta = item_json["meta_json"];
+		}
+	} else if (item_json.contains("meta") && item_json["meta"].is_object()) {
+		it.meta = item_json["meta"];
+	}
+}
 
 void WorkshopClient::init() {
 #ifdef HAVE_CURL
