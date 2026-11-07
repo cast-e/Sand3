@@ -3,9 +3,11 @@
 #include <fmt/format.h>
 #include <imgui.h>
 #include <imgui_internal.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -123,13 +125,23 @@ void UISaveManager::render(int forced_sidebar_tab) {
 												ImVec2(-1, UITheme::get_button_height(0.0f)))) {
 					std::string s_name = UI::save_file_name_buf;
 					if (!s_name.empty()) {
-						SaveManager::save_to_file_async(s_name, current_set,
-														static_cast<CompressionQuality>(cfg.compression_quality),
-														[](bool success) {
-															if (success) {
-																UI::save_file_name_buf[0] = '\0';
-															}
-														});
+						std::string fn = s_name;
+						if (fn.length() < 5 || fn.substr(fn.length() - 5) != ".save") {
+							fn += ".save";
+						}
+						std::string path = SaveManager::get_saves_directory(current_set) + fn;
+						if (std::filesystem::exists(path)) {
+							UIModals::open_overwrite_save(fn, current_set,
+														  static_cast<CompressionQuality>(cfg.compression_quality));
+						} else {
+							SaveManager::save_to_file_async(s_name, current_set,
+															static_cast<CompressionQuality>(cfg.compression_quality),
+															[](bool success) {
+																if (success) {
+																	UI::save_file_name_buf[0] = '\0';
+																}
+															});
+						}
 					}
 				}
 				if (ImGui::IsItemHovered()) {
@@ -181,7 +193,10 @@ void UISaveManager::render(int forced_sidebar_tab) {
 
 					int num_buttons =
 						(show_share ? 1 : 0) + (show_update ? 1 : 0) + (show_download ? 1 : 0) + (show_migrate ? 1 : 0);
-					float total_btn_w = (num_buttons > 0) ? (num_buttons * btn_sz + num_buttons * btn_gap) : 0.0f;
+					float total_btn_w =
+						(num_buttons > 0)
+							? (static_cast<float>(num_buttons) * btn_sz + static_cast<float>(num_buttons) * btn_gap)
+							: 0.0f;
 					float selectable_w = std::max(20.0f, avail_w - total_btn_w);
 
 					if (ImGui::Selectable(label.c_str(), is_selected, 0, ImVec2(selectable_w, 0.0f))) {
@@ -215,9 +230,10 @@ void UISaveManager::render(int forced_sidebar_tab) {
 						ImGui::SameLine(0, btn_gap);
 						ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
 						if (UIWidgets::button_with_icon("##share_save", IconManager::get(IconID::Transmit),
-														 ImVec2(sel_h, sel_h))) {
-							UIModals::open_workshop_share_save(sfile.filename, sfile.name, current_set, sfile.width,
-															   sfile.height);
+														ImVec2(sel_h, sel_h))) {
+							UIModals::open_workshop_share_save(sfile.filename, sfile.name, current_set,
+															   static_cast<int>(sfile.width),
+															   static_cast<int>(sfile.height));
 						}
 						if (ImGui::IsItemHovered()) {
 							ImGui::SetTooltip("Share save '%s' to Community Workshop", sfile.name.c_str());
@@ -228,7 +244,7 @@ void UISaveManager::render(int forced_sidebar_tab) {
 						ImGui::SameLine(0, btn_gap);
 						ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
 						if (UIWidgets::button_with_icon("##update_save", IconManager::get(IconID::Update),
-														 ImVec2(sel_h, sel_h))) {
+														ImVec2(sel_h, sel_h))) {
 							if (!sfile.workshop_id.empty()) {
 								std::string wid = sfile.workshop_id;
 								std::string wfn = sfile.filename;
@@ -236,25 +252,27 @@ void UISaveManager::render(int forced_sidebar_tab) {
 								std::string wname = sfile.name;
 								uint32_t wver = sfile.version;
 								std::string wauth = sfile.author;
-								WorkshopClient::check_item_exists(wid, [wset, wfn, wname, wid, wver,
-																		wauth](bool exists, int http_status) {
-									if (!exists && http_status == 404) {
-										SaveManager::clear_save_workshop_info(wfn, wset);
-										ToastManager::warning(fmt::format(
-											"Save '{}' was deleted from the workshop. Converted to local.", wname));
-									} else {
-										WorkshopItemClient it;
-										it.id = wid;
-										it.title = wname;
-										it.type = "save";
-										it.version = wver;
-										it.author = wauth;
-										WorkshopItemEditor::open_update_modal(it, []() { UIWorkshop::refresh_workshop_items(); });
-									}
-								});
+								WorkshopClient::check_item_exists(
+									wid, [wset, wfn, wname, wid, wver, wauth](bool exists, int http_status) {
+										if (!exists && http_status == 404) {
+											SaveManager::clear_save_workshop_info(wfn, wset);
+											ToastManager::warning(fmt::format(
+												"Save '{}' was deleted from the workshop. Converted to local.", wname));
+										} else {
+											WorkshopItemClient it;
+											it.id = wid;
+											it.title = wname;
+											it.type = "save";
+											it.version = static_cast<int>(wver);
+											it.author = wauth;
+											WorkshopItemEditor::open_update_modal(
+												it, []() { UIWorkshop::refresh_workshop_items(); });
+										}
+									});
 							} else {
-								UIModals::open_workshop_share_save(sfile.filename, sfile.name, current_set, sfile.width,
-																   sfile.height);
+								UIModals::open_workshop_share_save(sfile.filename, sfile.name, current_set,
+																   static_cast<int>(sfile.width),
+																   static_cast<int>(sfile.height));
 							}
 						}
 						if (ImGui::IsItemHovered()) {
@@ -266,7 +284,7 @@ void UISaveManager::render(int forced_sidebar_tab) {
 						ImGui::SameLine(0, btn_gap);
 						ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
 						if (UIWidgets::button_with_icon("##download_save", IconManager::get(IconID::Save),
-														 ImVec2(sel_h, sel_h))) {
+														ImVec2(sel_h, sel_h))) {
 							std::string wid = sfile.workshop_id;
 							std::string wfn = sfile.filename;
 							std::string wset = current_set;
@@ -297,7 +315,7 @@ void UISaveManager::render(int forced_sidebar_tab) {
 						ImGui::SameLine(0, btn_gap);
 						ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
 						if (UIWidgets::button_with_icon("##migrate_save", IconManager::get(IconID::Branch),
-														 ImVec2(sel_h, sel_h))) {
+														ImVec2(sel_h, sel_h))) {
 							UIModals::open_migrate(true, sfile.filename, sfile.name, current_set, forked_sets);
 						}
 						if (ImGui::IsItemHovered()) {
@@ -360,8 +378,8 @@ void UISaveManager::render(int forced_sidebar_tab) {
 							if (UI::has_unsaved_changes()) {
 								UIModals::open_unsaved_switch("", save_files[UI::selected_save_id].filename);
 							} else {
-								SaveManager::load_from_file_async(save_files[UI::selected_save_id].filename, current_set,
-																  LoadPlacement::Center,
+								SaveManager::load_from_file_async(save_files[UI::selected_save_id].filename,
+																  current_set, LoadPlacement::Center,
 																  [](bool success, const std::string&) {
 																	  if (success) {
 																		  UI::set_selected_id(0);
@@ -378,7 +396,8 @@ void UISaveManager::render(int forced_sidebar_tab) {
 					ImGui::SameLine(0.0f, save_sp);
 					if (UIWidgets::button_with_icon("Copy", IconManager::get(IconID::Copy), ImVec2(80, save_act_h))) {
 						std::string new_name = save_files[UI::selected_save_id].name + "_copy";
-						SaveManager::duplicate_save_file(save_files[UI::selected_save_id].filename, new_name, current_set);
+						SaveManager::duplicate_save_file(save_files[UI::selected_save_id].filename, new_name,
+														 current_set);
 						UI::selected_save_id = -1;
 					}
 					if (ImGui::IsItemHovered()) {
@@ -389,9 +408,10 @@ void UISaveManager::render(int forced_sidebar_tab) {
 					ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.5f, 0.15f, 0.15f, 1.0f));
 					ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.7f, 0.2f, 0.2f, 1.0f));
 					ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.5f, 0.15f, 0.15f, 1.0f));
-					if (UIWidgets::button_with_icon("Delete", IconManager::get(IconID::Clear), ImVec2(80, save_act_h))) {
-						SaveManager::delete_save_file(save_files[UI::selected_save_id].filename, current_set);
-						UI::selected_save_id = -1;
+					if (UIWidgets::button_with_icon("Delete", IconManager::get(IconID::Clear),
+													ImVec2(80, save_act_h))) {
+						UIModals::open_delete_save(save_files[UI::selected_save_id].filename,
+												   save_files[UI::selected_save_id].name, current_set);
 					}
 					ImGui::PopStyleColor(3);
 					if (ImGui::IsItemHovered()) {
@@ -489,13 +509,24 @@ void UISaveManager::render(int forced_sidebar_tab) {
 									cells_to_save[y * sw + x] = Grid::get_cell_full_const(sx + x, sy + y);
 								}
 							}
-							SaveManager::save_stamp_to_file_async(
-								st_name, current_set, cells_to_save, sw, sh,
-								static_cast<CompressionQuality>(cfg.compression_quality), [](bool success) {
-									if (success) {
-										stamp_tab_name[0] = '\0';
-									}
-								});
+							std::string fn = st_name;
+							if (fn.length() < 6 || fn.substr(fn.length() - 6) != ".stamp") {
+								fn += ".stamp";
+							}
+							std::string path = SaveManager::get_saves_directory(current_set) + fn;
+							if (std::filesystem::exists(path)) {
+								UIModals::open_overwrite_stamp(
+									fn, current_set, cells_to_save, sw, sh,
+									static_cast<CompressionQuality>(cfg.compression_quality));
+							} else {
+								SaveManager::save_stamp_to_file_async(
+									st_name, current_set, cells_to_save, sw, sh,
+									static_cast<CompressionQuality>(cfg.compression_quality), [](bool success) {
+										if (success) {
+											stamp_tab_name[0] = '\0';
+										}
+									});
+							}
 						}
 					}
 					if (ImGui::IsItemHovered()) {
@@ -548,7 +579,10 @@ void UISaveManager::render(int forced_sidebar_tab) {
 
 					int num_buttons =
 						(show_share ? 1 : 0) + (show_update ? 1 : 0) + (show_download ? 1 : 0) + (show_migrate ? 1 : 0);
-					float total_btn_w = (num_buttons > 0) ? (num_buttons * btn_sz + num_buttons * btn_gap) : 0.0f;
+					float total_btn_w =
+						(num_buttons > 0)
+							? (static_cast<float>(num_buttons) * btn_sz + static_cast<float>(num_buttons) * btn_gap)
+							: 0.0f;
 					float selectable_w = std::max(20.0f, avail_w - total_btn_w);
 
 					if (ImGui::Selectable(label.c_str(), is_selected, 0, ImVec2(selectable_w, 0.0f))) {
@@ -574,9 +608,10 @@ void UISaveManager::render(int forced_sidebar_tab) {
 						ImGui::SameLine(0, btn_gap);
 						ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
 						if (UIWidgets::button_with_icon("##share_stamp", IconManager::get(IconID::Transmit),
-														 ImVec2(sel_h, sel_h))) {
-							UIModals::open_workshop_share_stamp(stfile.filename, stfile.name, current_set, stfile.width,
-																stfile.height);
+														ImVec2(sel_h, sel_h))) {
+							UIModals::open_workshop_share_stamp(stfile.filename, stfile.name, current_set,
+																static_cast<int>(stfile.width),
+																static_cast<int>(stfile.height));
 						}
 						if (ImGui::IsItemHovered()) {
 							ImGui::SetTooltip("Share stamp '%s' to Community Workshop", stfile.name.c_str());
@@ -587,7 +622,7 @@ void UISaveManager::render(int forced_sidebar_tab) {
 						ImGui::SameLine(0, btn_gap);
 						ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
 						if (UIWidgets::button_with_icon("##update_stamp", IconManager::get(IconID::Update),
-														 ImVec2(sel_h, sel_h))) {
+														ImVec2(sel_h, sel_h))) {
 							if (!stfile.workshop_id.empty()) {
 								std::string wid = stfile.workshop_id;
 								std::string wfn = stfile.filename;
@@ -606,14 +641,16 @@ void UISaveManager::render(int forced_sidebar_tab) {
 										it.id = wid;
 										it.title = wname;
 										it.type = "stamp";
-										it.version = wver;
+										it.version = static_cast<int>(wver);
 										it.author = wauth;
-										WorkshopItemEditor::open_update_modal(it, []() { UIWorkshop::refresh_workshop_items(); });
+										WorkshopItemEditor::open_update_modal(
+											it, []() { UIWorkshop::refresh_workshop_items(); });
 									}
 								});
 							} else {
 								UIModals::open_workshop_share_stamp(stfile.filename, stfile.name, current_set,
-																	stfile.width, stfile.height);
+																	static_cast<int>(stfile.width),
+																	static_cast<int>(stfile.height));
 							}
 						}
 						if (ImGui::IsItemHovered()) {
@@ -625,7 +662,7 @@ void UISaveManager::render(int forced_sidebar_tab) {
 						ImGui::SameLine(0, btn_gap);
 						ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
 						if (UIWidgets::button_with_icon("##download_stamp", IconManager::get(IconID::Save),
-														 ImVec2(sel_h, sel_h))) {
+														ImVec2(sel_h, sel_h))) {
 							std::string wid = stfile.workshop_id;
 							std::string wfn = stfile.filename;
 							std::string wset = current_set;
@@ -656,7 +693,7 @@ void UISaveManager::render(int forced_sidebar_tab) {
 						ImGui::SameLine(0, btn_gap);
 						ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
 						if (UIWidgets::button_with_icon("##migrate_stamp", IconManager::get(IconID::Branch),
-														 ImVec2(sel_h, sel_h))) {
+														ImVec2(sel_h, sel_h))) {
 							UIModals::open_migrate(false, stfile.filename, stfile.name, current_set, forked_sets);
 						}
 						if (ImGui::IsItemHovered()) {
@@ -712,7 +749,8 @@ void UISaveManager::render(int forced_sidebar_tab) {
 				float stamp_sp = UITheme::get_spacing();
 
 				if (UI::selected_stamp_id >= 0 && UI::selected_stamp_id < static_cast<int>(stamp_files.size())) {
-					if (UIWidgets::button_with_icon("Stamp", IconManager::get(IconID::Paste), ImVec2(100, stamp_act_h))) {
+					if (UIWidgets::button_with_icon("Stamp", IconManager::get(IconID::Paste),
+													ImVec2(100, stamp_act_h))) {
 						SaveManager::load_stamp_from_file_async(
 							stamp_files[UI::selected_stamp_id].filename, current_set,
 							[](bool success, const std::vector<Cell>& cells, uint32_t sw, uint32_t sh) {
@@ -730,9 +768,9 @@ void UISaveManager::render(int forced_sidebar_tab) {
 					ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.7f, 0.2f, 0.2f, 1.0f));
 					ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.5f, 0.15f, 0.15f, 1.0f));
 					if (UIWidgets::button_with_icon("Delete##StampDel", IconManager::get(IconID::Clear),
-													 ImVec2(80, stamp_act_h))) {
-						SaveManager::delete_stamp_file(stamp_files[UI::selected_stamp_id].filename, current_set);
-						UI::selected_stamp_id = -1;
+													ImVec2(80, stamp_act_h))) {
+						UIModals::open_delete_stamp(stamp_files[UI::selected_stamp_id].filename,
+													stamp_files[UI::selected_stamp_id].name, current_set);
 					}
 					ImGui::PopStyleColor(3);
 				} else {

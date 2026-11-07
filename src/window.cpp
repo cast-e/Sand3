@@ -8,6 +8,7 @@
 
 #include <atomic>
 
+#include "SDL3/SDL_video.h"
 #include "grid.hpp"
 #include "resources/sand3_png.h"
 #include "vulkan.hpp"
@@ -33,7 +34,8 @@ void Window::init(uint32_t t_width, uint32_t t_height) {
 	if (!SDL_Init(SDL_INIT_VIDEO)) {
 		fmt::print("SDL_Init failed: {}\n", SDL_GetError());
 	}
-	window = SDL_CreateWindow("Sand3", t_width, t_height, SDL_WINDOW_RESIZABLE);
+	window = SDL_CreateWindow("Welcome to Sand3 (Paused)", static_cast<int>(t_width), static_cast<int>(t_height),
+							  SDL_WINDOW_RESIZABLE);
 	if (window == nullptr) {
 		fmt::print("SDL_CreateWindow failed: {}\n", SDL_GetError());
 	}
@@ -50,8 +52,8 @@ void Window::init(uint32_t t_width, uint32_t t_height) {
 		fmt::print("SDL_CreateRenderer failed: {}\n", SDL_GetError());
 	}
 
-	texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, Grid::get_width(),
-								Grid::get_height());
+	texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
+								static_cast<int>(Grid::get_width()), static_cast<int>(Grid::get_height()));
 	if (texture == nullptr) {
 		fmt::print("SDL_CreateTexture failed: {}\n", SDL_GetError());
 	}
@@ -95,7 +97,8 @@ void Window::resize_texture_and_buffer(uint32_t new_width, uint32_t new_height) 
 		SDL_DestroyTexture(texture);
 		texture = nullptr;
 	}
-	texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, new_width, new_height);
+	texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
+								static_cast<int>(new_width), static_cast<int>(new_height));
 	if (texture == nullptr) {
 		fmt::print("SDL_CreateTexture failed: {}\n", SDL_GetError());
 	}
@@ -112,7 +115,7 @@ void Window::present() {
 		}
 	}
 
-	SDL_UpdateTexture(texture, nullptr, pixels, Grid::get_width() * 4);
+	SDL_UpdateTexture(texture, nullptr, pixels, static_cast<int>(Grid::get_width()) * 4);
 	SDL_SetRenderDrawColorFloat(renderer, background_color.x, background_color.y, background_color.z,
 								background_color.w);
 	SDL_RenderClear(renderer);
@@ -195,6 +198,8 @@ SDL_FRect Window::get_dst_rect() { return dst_rect; }
 
 void Window::set_background_color(const ImVec4& color) { background_color = color; }
 ImVec4 Window::get_background_color() { return background_color; }
+
+void Window::set_window_title(const std::string& title) { SDL_SetWindowTitle(window, title.c_str()); }
 
 void Window::increment_busy() { s_busy_count.fetch_add(1); }
 

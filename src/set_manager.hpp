@@ -5,7 +5,11 @@
 #include <unordered_map>
 #include <vector>
 
+#include "gradient.hpp"
+
 enum class AttributeType : uint8_t { Int = 0, Float = 1 };
+
+enum class CellBandwidthMode : uint8_t { Auto = 0, Compact = 1, MaxPrecision = 2 };
 
 struct AttributeDefinition {
 	std::string name;
@@ -13,9 +17,9 @@ struct AttributeDefinition {
 	double min_val = 0.0;
 	double max_val = 255.0;
 	double default_val = 0.0;
+	uint8_t bit_width = 0;
+	ColorGradient heatmap_gradient;
 };
-
-#include "gradient.hpp"
 
 struct SetMetadata {
 	std::string name;
@@ -33,6 +37,8 @@ struct SetMetadata {
 	std::string forked_from_author;
 	uint32_t forked_from_version = 0;
 	bool is_online = false;
+	CellBandwidthMode bandwidth_mode = CellBandwidthMode::Auto;
+	uint8_t material_bit_override = 0;
 	std::unordered_map<std::string, std::string> shortcuts;
 	std::vector<AttributeDefinition> attributes;
 	ColorGradient heatmap_gradient = ColorGradient::default_heatmap();
@@ -58,6 +64,7 @@ public:
 	static void delete_set(const std::string& name);
 
 	static void update_current_metadata(const SetMetadata& metadata);
+	static void save_current_set();
 
 	static std::string compute_set_hash(const std::string& set_name);
 	static bool is_set_online(const std::string& set_name);

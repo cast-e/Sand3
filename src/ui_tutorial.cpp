@@ -63,8 +63,8 @@ static const TutorialStepInfo s_steps[TUTORIAL_STEP_COUNT] = {
 	{"Configuring Attributes (Sets Tab)",
 	 "Cells in Sand3 can carry continuous scalar physical fields (such as Temperature, Pressure, Charge):\n\n"
 	 "• Switch to the Sets tab to view and configure up to 3 custom cell attributes per set.\n"
-	 "• Click 'Add Attribute' to add a new physical property (Float or Integer).\n"
-	 "• Configure Min, Max, and Default values for newly created cells.\n"
+	 "• Adjust Cell Bandwidth & Bit Budget (Auto, Compact, or Max Precision) and per-channel bit widths.\n"
+	 "• Click 'Add Attribute' to add a new physical property (Float or Integer) with Min, Max, and Default values.\n"
 	 "• Customize the thermal heatmap gradient palette stops at the bottom.",
 	 2},
 
@@ -78,7 +78,7 @@ static const TutorialStepInfo s_steps[TUTORIAL_STEP_COUNT] = {
 	 -1},
 
 	{"Materials Palette",
-	 "This is the Materials panel. Each set supports up to 255 unique materials.\n\n"
+	 "This is the Materials panel. Each set supports up to 65,535 unique materials.\n\n"
 	 "• Click any material in the list to select it for drawing.\n"
 	 "• Use quick-select keys [1] through [9] to instantly swap between favorite materials.\n"
 	 "• Customize material colors, physical states, densities, and default attribute values.",
@@ -136,12 +136,10 @@ void UITutorial::set_step(int step) {
 		UI::set_tool_mode(ToolMode::Brush);
 	} else if (s_tutorial_step == 3) {
 		UI::set_tool_mode(ToolMode::Select);
-		UI::set_options_expanded(true);
 	} else if (s_tutorial_step == 5) {
 		const auto& set_meta = SetManager::get_current_metadata();
 		if (!set_meta.attributes.empty()) {
 			UI::set_tool_mode(ToolMode::Attribute);
-			UI::set_options_expanded(true);
 		}
 	}
 }
@@ -151,7 +149,7 @@ void UITutorial::next_step() {
 		set_step(s_tutorial_step + 1);
 	} else {
 		stop();
-		ToastManager::success("Tutorial completed! You can reopen it anytime from the '?' header icon.");
+		ToastManager::success("Tutorial completed! You can reopen it anytime from the info icon.");
 	}
 }
 
@@ -252,7 +250,7 @@ void UITutorial::render() {
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, style.WindowRounding);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 12.0f));
 
-	if (ImGui::Begin("##ReShadeTutorialCallout", nullptr, flags)) {
+	if (ImGui::Begin("##TutorialCallout", nullptr, flags)) {
 		const auto& cur = s_steps[s_tutorial_step];
 
 		ImGui::TextColored(style.Colors[ImGuiCol_HeaderActive], "SAND3 GUIDE - STEP %d OF %d", s_tutorial_step + 1,

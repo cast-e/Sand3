@@ -20,10 +20,10 @@ const Config ConfigManager::default_config{};
 std::unordered_map<std::string, std::string> ConfigManager::color_overrides;
 
 std::string ConfigManager::color_to_hex(const ImVec4& c) {
-	int r = std::clamp(static_cast<int>(c.x * 255.0f + 0.5f), 0, 255);
-	int g = std::clamp(static_cast<int>(c.y * 255.0f + 0.5f), 0, 255);
-	int b = std::clamp(static_cast<int>(c.z * 255.0f + 0.5f), 0, 255);
-	int a = std::clamp(static_cast<int>(c.w * 255.0f + 0.5f), 0, 255);
+	int r = std::clamp(static_cast<int>(roundf(c.x * 255.0f)), 0, 255);
+	int g = std::clamp(static_cast<int>(roundf(c.y * 255.0f)), 0, 255);
+	int b = std::clamp(static_cast<int>(roundf(c.z * 255.0f)), 0, 255);
+	int a = std::clamp(static_cast<int>(roundf(c.w * 255.0f)), 0, 255);
 	char buf[16];
 	std::snprintf(buf, sizeof(buf), "#%02X%02X%02X%02X", r, g, b, a);
 	return std::string(buf);
@@ -38,10 +38,10 @@ bool ConfigManager::parse_color_string(const std::string& str, ImVec4& out_col) 
 		s = s.substr(1);
 		if (s.length() == 6) {
 			try {
-				uint32_t val = static_cast<uint32_t>(std::stoul(s, nullptr, 16));
-				out_col.x = ((val >> 16) & 0xFF) / 255.0f;
-				out_col.y = ((val >> 8) & 0xFF) / 255.0f;
-				out_col.z = (val & 0xFF) / 255.0f;
+				auto val = static_cast<uint32_t>(std::stoul(s, nullptr, 16));
+				out_col.x = (static_cast<float>((val >> 16) & 0xFF) / 255.0f);
+				out_col.y = (static_cast<float>((val >> 8) & 0xFF) / 255.0f);
+				out_col.z = (static_cast<float>(val & 0xFF) / 255.0f);
 				out_col.w = 1.0f;
 				return true;
 			} catch (...) {
@@ -50,10 +50,10 @@ bool ConfigManager::parse_color_string(const std::string& str, ImVec4& out_col) 
 		} else if (s.length() == 8) {
 			try {
 				uint32_t val = static_cast<uint32_t>(std::stoul(s, nullptr, 16));
-				out_col.x = ((val >> 24) & 0xFF) / 255.0f;
-				out_col.y = ((val >> 16) & 0xFF) / 255.0f;
-				out_col.z = ((val >> 8) & 0xFF) / 255.0f;
-				out_col.w = (val & 0xFF) / 255.0f;
+				out_col.x = (static_cast<float>((val >> 24) & 0xFF) / 255.0f);
+				out_col.y = (static_cast<float>((val >> 16) & 0xFF) / 255.0f);
+				out_col.z = (static_cast<float>((val >> 8) & 0xFF) / 255.0f);
+				out_col.w = (static_cast<float>(val & 0xFF) / 255.0f);
 				return true;
 			} catch (...) {
 				return false;
@@ -247,6 +247,19 @@ void ConfigManager::load() {
 				} else if (key == "username") {
 					config.workshop.username = val;
 				}
+			} else if (section == "Session") {
+				try {
+					if (key == "last_session_set")
+						config.last_session_set = val;
+					else if (key == "last_session_save")
+						config.last_session_save = val;
+					else if (key == "has_saved_session")
+						config.has_saved_session = (val == "true");
+					else if (key == "last_session_width")
+						config.last_session_width = static_cast<uint32_t>(std::stoul(val));
+					else if (key == "last_session_height")
+						config.last_session_height = static_cast<uint32_t>(std::stoul(val));
+				} catch (...) {}
 			}
 		}
 
@@ -279,7 +292,7 @@ void ConfigManager::load() {
 	SDL_Window* window = Window::get_window();
 	if (window) {
 		if (config.window_width > 200 && config.window_height > 200) {
-			SDL_SetWindowSize(window, config.window_width, config.window_height);
+			SDL_SetWindowSize(window, static_cast<int>(config.window_width), static_cast<int>(config.window_height));
 		}
 		if (config.window_x >= 0 && config.window_y >= 0) {
 			SDL_SetWindowPosition(window, config.window_x, config.window_y);
@@ -499,6 +512,17 @@ void ConfigManager::save() {
 			out << "username = " << config.workshop.username << "\n";
 		out << "\n";
 	}
+
+	out << "[Session]\n";
+	if (!config.last_session_set.empty())
+		out << "last_session_set = " << config.last_session_set << "\n";
+	if (!config.last_session_save.empty())
+		out << "last_session_save = " << config.last_session_save << "\n";
+	out << "has_saved_session = " << (config.has_saved_session ? "true" : "false") << "\n";
+	if (config.last_session_width > 0)
+		out << "last_session_width = " << config.last_session_width << "\n";
+	if (config.last_session_height > 0)
+		out << "last_session_height = " << config.last_session_height << "\n\n";
 
 	out.close();
 }

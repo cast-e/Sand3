@@ -2,17 +2,18 @@
 
 #include <imgui.h>
 #include <imgui_internal.h>
+
 #include <cstdint>
-#include <string>
 #include <vector>
+
 #include "material_manager.hpp"
 
 struct CopiedRuleCell {
 	enum class Type { When, Then };
 	Type type = Type::When;
-	std::vector<uint8_t> when_val;
-	std::vector<AttributeCondition> when_attrs;
-	uint8_t then_val = 255;
+	std::vector<MaterialID> when_val;
+	WhenCellAction when_action;
+	MaterialID then_val = MATERIAL_NONE;
 	ThenCellAction then_action;
 	int src_dx = 0;
 	int src_dy = 0;
@@ -32,22 +33,22 @@ struct CopiedRuleCell {
 		return true;
 	}
 
-	std::vector<uint8_t> get_as_when() const {
+	std::vector<MaterialID> get_as_when() const {
 		if (type == Type::When) {
 			return when_val;
 		} else {
-			if (then_val == 255)
+			if (then_val == MATERIAL_NONE)
 				return {};
 			return {then_val};
 		}
 	}
 
-	uint8_t get_as_then() const {
+	MaterialID get_as_then() const {
 		if (type == Type::Then) {
 			return then_val;
 		} else {
 			if (when_val.empty())
-				return 255;
+				return MATERIAL_NONE;
 			return when_val[0];
 		}
 	}

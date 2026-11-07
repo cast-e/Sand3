@@ -89,8 +89,7 @@ Controls layout, scaling, typography, and styling of the Dear ImGui interface.
 | `font_size` | Float | `16.0` | Base font size in pixels. Requires application restart to reload font atlas. |
 | `show_fps` | Boolean | `true` | Display real-time FPS counter in the header. |
 | `show_active_cells`| Boolean| `true` | Display active simulated cells count in the header. |
-| `show_simulation_status`| Boolean| `true` | Display PAUSED or UNPAUSED status indicator in the header. |
-| `base_spacing` | Float | `6.0` | Master base spacing in pixels. Changing this scales all derived UI spacings and paddings. |
+| `base_spacing` | Float | `5.0` | Master base spacing in pixels. Changing this scales all derived UI spacings and paddings. |
 | `window_padding_x` | Float | `12.0` | Horizontal window padding in pixels (Base + 6.0). |
 | `window_padding_y` | Float | `12.0` | Vertical window padding in pixels (Base + 6.0). |
 | `frame_padding_x` | Float | `8.0` | Horizontal frame/button padding in pixels (Base + 2.0). |
@@ -121,7 +120,7 @@ Controls layout, scaling, typography, and styling of the Dear ImGui interface.
 | `background_color` | Color Hex (`#RRGGBB` / `#RRGGBBAA`) | `#000000FF` | Color of the canvas viewport outside of the simulation grid. |
 | `selection_box_color`| Color Hex | `#4B9CD3FF` | Border outline color for the selection box. |
 | `selection_box_fill` | Color Hex | `#4B9CD333` | Translucent fill color inside the selection box. |
-| `tutorial_highlight_color` | Color Hex | `#E05252FF` | Highlight marking border color for the ReShade-style tutorial. |
+| `tutorial_highlight_color` | Color Hex | `#E05252FF` | Highlight marking border color for the tutorial. |
 | `tutorial_completed` | Boolean | `false` | Whether the interactive onboarding tutorial modal has been completed or dismissed. |
 
 ---
@@ -194,8 +193,6 @@ These controls operate directly on the simulation canvas, viewport, and floating
 | `Shift + Alt + Click` | Flood Fill | Flood fill connected region of matching cells |
 | `Shift + W/A/S/D` | Fast Camera Pan | Pan camera across canvas at 2.5x speed |
 | `Arrow Keys` | Nudge Selection | Nudge active selection box 1 cell (Hold `Shift` for 10 cells) |
-| `Selection Handles` | Resize Selection | Drag border handles to resize selection box |
-| `Center-Right Toolbar` | Quick Tool Switcher | Floating dock at center-right of screen for Brush, Select, Attribute Tool, and expandable settings drawer |
 
 ---
 
@@ -240,7 +237,7 @@ Colors can be written in either `#RRGGBB` or `#RRGGBBAA` hex notation (e.g. `#1A
 | `ScrollbarGrab` | Dividers & Scrollbars | Scrollbar thumb handle color |
 | `ScrollbarGrabHovered`| Dividers & Scrollbars | Scrollbar thumb when hovered |
 | `ScrollbarGrabActive` | Dividers & Scrollbars | Scrollbar thumb when actively dragged |
-| `TutorialHighlight`   | Modals & Highlights   | Bounding box marking border color for the ReShade-style tutorial |
+| `TutorialHighlight`   | Modals & Highlights   | Bounding box marking border color for the tutorial |
 
 ---
 
@@ -274,13 +271,21 @@ All properties in `set_config.ini` are optional:
 
 ---
 
-### Dynamic Physics Attributes
+### Dynamic Physics Attributes & Cell Bit-Budget
 
-Sets can define up to **3 continuous dynamic physics attributes** (such as Temperature, Electrical Charge, Pressure, or Velocity). Cells maintain an ultra-compact **8-byte layout** (`sizeof(Cell) == 8`):
+Sets can define up to **3 continuous or integer physics attributes** (such as Temperature, Electrical Charge, Pressure, or Velocity) alongside **up to 65,535 materials** (`MaterialID` 1 to 16 bits). Sand3 dynamically packs each cell into the smallest hardware stride required by the active set:
 
-- **1 Attribute**: Full 32-bit float or 32-bit unsigned integer resolution (up to 4.29 billion or IEEE 754 float).
-- **2 Attributes**: 32-bit attribute + 16-bit half-float attribute.
-- **3 Attributes**: Three 16-bit half-float attributes (`float16_t`).
+- **Adaptive Cell Stride**:
+  - **CPU Simulation**: `1`, `2`, `4`, or `8` bytes per cell depending on total bit usage (`material_bits + attr0_bits + attr1_bits + attr2_bits`).
+  - **GPU Compute (Vulkan)**: `4` bytes per cell (`uint32_t`, up to 31 data bits + 1 update bit) or `8` bytes per cell (`2 × uint32_t`, up to 63 data bits + 1 update bit).
+  - **Saves, Stamps & Undo Snapshots**: Sub-byte bit-packing (`1, 2, 4, 8, or 16` bits per cell for materials and `1–8` active bytes per cell for attributes) prior to Zlib compression.
+- **Bandwidth Modes (`bandwidth_mode` under `[Attributes]`)**:
+  - `0` (`Auto` / Balanced): Automatically fits materials and attributes into a single 32-bit GPU/CPU word (`<= 31` data bits) when possible, scaling up to 64-bit (`<= 63` data bits) when high material counts or wide attributes require it.
+  - `1` (`Compact` / Low Memory): Aggressively minimizes cell bit width to keep CPU/GPU memory bandwidth and save/stamp disk usage as low as possible.
+  - `2` (`MaxPrecision`): Allocates maximum precision bits (up to 32-bit IEEE 754 float or 16-bit half-float / quantized float) for attributes.
+- **Per-Channel Bit Overrides**:
+  - `material_bits`: Override material ID capacity (`0` = Auto-fit to active materials, or `1..16` bits for up to 65,535 materials). Reducing material bits in sets with few materials frees extra bits for attributes.
+  - `attr<N>_bits`: Override individual attribute bit width (`0` = Auto, or `1..32` bits).
 - **Real-Time Heatmaps**: Inspect continuous attributes visually across the canvas using customizable multi-stop color gradients. Configurable per-set in `set_config.ini` under `[Heatmap]` or adjusted on-the-fly via the toolbar heatmap popup. Toggle instantly with `H`.
 - **Attribute Tool (`V`)**: Paint attribute values or deltas onto the grid. Adjust brush value with `[` and `]`.
 

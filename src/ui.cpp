@@ -17,7 +17,6 @@
 #include "icon_manager.hpp"
 #include "material_manager.hpp"
 #include "resources/roboto_ttf.h"
-#include "sanitize.hpp"
 #include "save_manager.hpp"
 #include "set_manager.hpp"
 #include "shortcut_manager.hpp"
@@ -40,7 +39,6 @@
 #include "window.hpp"
 #include "workshop_cache.hpp"
 #include "workshop_client.hpp"
-#include "workshop_item_editor.hpp"
 
 void UI::apply_theme_style(ImGuiStyle& style, const UIConfig& cfg) { UITheme::apply_theme_style(style, cfg); }
 
@@ -56,7 +54,6 @@ struct GridRect {
 	int x, y, w, h;
 };
 
-
 struct ScreenRect {
 	float x1, y1, x2, y2;
 };
@@ -65,7 +62,7 @@ static ImVec2 screen_to_grid_pos(ImVec2 screen_pos) {
 	SDL_FRect dst_rect = Window::get_dst_rect();
 	float norm_x = (screen_pos.x - dst_rect.x) / dst_rect.w;
 	float norm_y = (screen_pos.y - dst_rect.y) / dst_rect.h;
-	return ImVec2(norm_x * Grid::get_width(), norm_y * Grid::get_height());
+	return {norm_x * static_cast<float>(Grid::get_width()), norm_y * static_cast<float>(Grid::get_height())};
 }
 
 static std::pair<float, float> screen_to_grid(float sx, float sy) {
@@ -75,19 +72,19 @@ static std::pair<float, float> screen_to_grid(float sx, float sy) {
 
 static ScreenRect grid_to_screen_rect(int start_x, int start_y, int size) {
 	SDL_FRect dst_rect = Window::get_dst_rect();
-	float sx1 = dst_rect.x + (static_cast<float>(start_x) / Grid::get_width()) * dst_rect.w;
-	float sy1 = dst_rect.y + (static_cast<float>(start_y) / Grid::get_height()) * dst_rect.h;
-	float sx2 = dst_rect.x + (static_cast<float>(start_x + size) / Grid::get_width()) * dst_rect.w;
-	float sy2 = dst_rect.y + (static_cast<float>(start_y + size) / Grid::get_height()) * dst_rect.h;
+	float sx1 = dst_rect.x + (static_cast<float>(start_x) / static_cast<float>(Grid::get_width())) * dst_rect.w;
+	float sy1 = dst_rect.y + (static_cast<float>(start_y) / static_cast<float>(Grid::get_height())) * dst_rect.h;
+	float sx2 = dst_rect.x + (static_cast<float>(start_x + size) / static_cast<float>(Grid::get_width())) * dst_rect.w;
+	float sy2 = dst_rect.y + (static_cast<float>(start_y + size) / static_cast<float>(Grid::get_height())) * dst_rect.h;
 	return {sx1, sy1, sx2, sy2};
 }
 
 static ScreenRect grid_to_screen_rect_wh(int start_x, int start_y, int w, int h) {
 	SDL_FRect dst_rect = Window::get_dst_rect();
-	float sx1 = dst_rect.x + (static_cast<float>(start_x) / Grid::get_width()) * dst_rect.w;
-	float sy1 = dst_rect.y + (static_cast<float>(start_y) / Grid::get_height()) * dst_rect.h;
-	float sx2 = dst_rect.x + (static_cast<float>(start_x + w) / Grid::get_width()) * dst_rect.w;
-	float sy2 = dst_rect.y + (static_cast<float>(start_y + h) / Grid::get_height()) * dst_rect.h;
+	float sx1 = dst_rect.x + (static_cast<float>(start_x) / static_cast<float>(Grid::get_width())) * dst_rect.w;
+	float sy1 = dst_rect.y + (static_cast<float>(start_y) / static_cast<float>(Grid::get_height())) * dst_rect.h;
+	float sx2 = dst_rect.x + (static_cast<float>(start_x + w) / static_cast<float>(Grid::get_width())) * dst_rect.w;
+	float sy2 = dst_rect.y + (static_cast<float>(start_y + h) / static_cast<float>(Grid::get_height())) * dst_rect.h;
 	return {sx1, sy1, sx2, sy2};
 }
 
@@ -239,7 +236,7 @@ static std::vector<LineSpan> compute_line_spans(ImVec2 start_grid, ImVec2 end_gr
 		if (row_min_x[i] < row_max_x[i]) {
 			spans.push_back({y, row_min_x[i], row_max_x[i]});
 		} else {
-			spans.push_back({y, 0, 0});
+			spans.push_back({y, 1, 0});
 		}
 	}
 	return spans;
@@ -272,7 +269,7 @@ static void render_pixel_spans(ImDrawList* draw_list, const std::vector<LineSpan
 		segs.push_back({x0, y, x0, y + 1});
 		segs.push_back({x1, y, x1, y + 1});
 
-		int prev_x0 = (k > 0) ? spans[k - 1].x0 : 0;
+		int prev_x0 = (k > 0) ? spans[k - 1].x0 : 1;
 		int prev_x1 = (k > 0) ? spans[k - 1].x1 : 0;
 		if (prev_x0 >= prev_x1) {
 			segs.push_back({x0, y, x1, y});
@@ -283,7 +280,7 @@ static void render_pixel_spans(ImDrawList* draw_list, const std::vector<LineSpan
 				segs.push_back({prev_x1, y, x1, y});
 		}
 
-		int next_x0 = (k + 1 < spans.size()) ? spans[k + 1].x0 : 0;
+		int next_x0 = (k + 1 < spans.size()) ? spans[k + 1].x0 : 1;
 		int next_x1 = (k + 1 < spans.size()) ? spans[k + 1].x1 : 0;
 		if (next_x0 >= next_x1) {
 			segs.push_back({x0, y + 1, x1, y + 1});
@@ -296,10 +293,10 @@ static void render_pixel_spans(ImDrawList* draw_list, const std::vector<LineSpan
 	}
 
 	for (const auto& seg : segs) {
-		float sx1 = dst_rect.x + (static_cast<float>(seg.x1) / Grid::get_width()) * dst_rect.w;
-		float sy1 = dst_rect.y + (static_cast<float>(seg.y1) / Grid::get_height()) * dst_rect.h;
-		float sx2 = dst_rect.x + (static_cast<float>(seg.x2) / Grid::get_width()) * dst_rect.w;
-		float sy2 = dst_rect.y + (static_cast<float>(seg.y2) / Grid::get_height()) * dst_rect.h;
+		float sx1 = dst_rect.x + (static_cast<float>(seg.x1) / static_cast<float>(Grid::get_width())) * dst_rect.w;
+		float sy1 = dst_rect.y + (static_cast<float>(seg.y1) / static_cast<float>(Grid::get_height())) * dst_rect.h;
+		float sx2 = dst_rect.x + (static_cast<float>(seg.x2) / static_cast<float>(Grid::get_width())) * dst_rect.w;
+		float sy2 = dst_rect.y + (static_cast<float>(seg.y2) / static_cast<float>(Grid::get_height())) * dst_rect.h;
 
 		draw_list->AddLine(ImVec2(sx1, sy1), ImVec2(sx2, sy2), line_color, 3.0f);
 		draw_list->AddLine(ImVec2(sx1, sy1), ImVec2(sx2, sy2), inner_line_color, 1.5f);
@@ -327,8 +324,8 @@ static void parallel_for_rows(int min_y, int max_y, Func&& func) {
 	std::vector<std::thread> workers;
 	workers.reserve(num_threads);
 
-	int rows_per_thread = count / num_threads;
-	int extra = count % num_threads;
+	int rows_per_thread = static_cast<int>(count / num_threads);
+	int extra = static_cast<int>(count % num_threads);
 
 	int start_y = min_y;
 	for (unsigned int t = 0; t < num_threads; ++t) {
@@ -346,7 +343,7 @@ static void parallel_for_rows(int min_y, int max_y, Func&& func) {
 	}
 }
 
-static void paint_brush_at(int start_x, int start_y, int brush_size, uint8_t mat_id, BrushShape shape) {
+static void paint_brush_at(int start_x, int start_y, int brush_size, MaterialID mat_id, BrushShape shape) {
 	int min_x = std::clamp(start_x, 0, static_cast<int>(Grid::get_width()));
 	int max_x = std::clamp(start_x + brush_size, 0, static_cast<int>(Grid::get_width()));
 	int min_y = std::clamp(start_y, 0, static_cast<int>(Grid::get_height()));
@@ -355,9 +352,15 @@ static void paint_brush_at(int start_x, int start_y, int brush_size, uint8_t mat
 	if (min_x >= max_x || min_y >= max_y)
 		return;
 
+	Grid::ensure_cpu_synced_from_gpu();
+
 	if (shape == BrushShape::Square || brush_size <= 1) {
 		parallel_for_rows(min_y, max_y, [min_x, max_x, mat_id](int y) {
 			for (int x = min_x; x < max_x; ++x) {
+				if (UI::brush_air_mask && mat_id != 0 &&
+					Grid::get_cell(static_cast<uint32_t>(x), static_cast<uint32_t>(y)) != 0) {
+					continue;
+				}
 				if (UI::brush_overwrite_attributes) {
 					Grid::set_cell(static_cast<uint32_t>(x), static_cast<uint32_t>(y), mat_id);
 				} else {
@@ -381,6 +384,10 @@ static void paint_brush_at(int start_x, int start_y, int brush_size, uint8_t mat
 				rx_min = std::clamp(rx_min, min_x, max_x);
 				rx_max = std::clamp(rx_max, min_x, max_x);
 				for (int x = rx_min; x < rx_max; ++x) {
+					if (UI::brush_air_mask && mat_id != 0 &&
+						Grid::get_cell(static_cast<uint32_t>(x), static_cast<uint32_t>(y)) != 0) {
+						continue;
+					}
 					if (UI::brush_overwrite_attributes) {
 						Grid::set_cell(static_cast<uint32_t>(x), static_cast<uint32_t>(y), mat_id);
 					} else {
@@ -392,8 +399,8 @@ static void paint_brush_at(int start_x, int start_y, int brush_size, uint8_t mat
 	}
 }
 
-static void paint_line(ImVec2 start_grid, ImVec2 end_grid, int brush_size, uint8_t mat_id, BrushShape shape) {
-	std::vector<LineSpan> spans = compute_line_spans(start_grid, end_grid, brush_size, shape);
+static void paint_spans(const std::vector<LineSpan>& spans, MaterialID mat_id) {
+	Grid::ensure_cpu_synced_from_gpu();
 	for (const auto& span : spans) {
 		if (span.x0 >= span.x1)
 			continue;
@@ -403,6 +410,10 @@ static void paint_line(ImVec2 start_grid, ImVec2 end_grid, int brush_size, uint8
 		int x0 = std::clamp(span.x0, 0, static_cast<int>(Grid::get_width()));
 		int x1 = std::clamp(span.x1, 0, static_cast<int>(Grid::get_width()));
 		for (int x = x0; x < x1; ++x) {
+			if (UI::brush_air_mask && mat_id != 0 &&
+				Grid::get_cell(static_cast<uint32_t>(x), static_cast<uint32_t>(y)) != 0) {
+				continue;
+			}
 			if (UI::brush_overwrite_attributes) {
 				Grid::set_cell(static_cast<uint32_t>(x), static_cast<uint32_t>(y), mat_id);
 			} else {
@@ -410,6 +421,11 @@ static void paint_line(ImVec2 start_grid, ImVec2 end_grid, int brush_size, uint8
 			}
 		}
 	}
+}
+
+static void paint_line(ImVec2 start_grid, ImVec2 end_grid, int brush_size, MaterialID mat_id, BrushShape shape) {
+	std::vector<LineSpan> spans = compute_line_spans(start_grid, end_grid, brush_size, shape);
+	paint_spans(spans, mat_id);
 }
 
 static uint32_t s_attr_stroke_id = 0;
@@ -424,6 +440,8 @@ static void paint_attribute_brush_at(int start_x, int start_y, int brush_size, u
 
 	if (min_x >= max_x || min_y >= max_y)
 		return;
+
+	Grid::ensure_cpu_synced_from_gpu();
 
 	uint32_t grid_sz = Grid::get_size();
 	if (s_attr_cell_stroke.size() != grid_sz) {
@@ -477,9 +495,8 @@ static void paint_attribute_brush_at(int start_x, int start_y, int brush_size, u
 	}
 }
 
-static void paint_attribute_line(ImVec2 start_grid, ImVec2 end_grid, int brush_size, uint8_t attr_idx, float val,
-								 bool set_exact, BrushShape shape) {
-	std::vector<LineSpan> spans = compute_line_spans(start_grid, end_grid, brush_size, shape);
+static void paint_attribute_spans(const std::vector<LineSpan>& spans, uint8_t attr_idx, float val, bool set_exact) {
+	Grid::ensure_cpu_synced_from_gpu();
 	uint32_t grid_sz = Grid::get_size();
 	if (s_attr_cell_stroke.size() != grid_sz) {
 		s_attr_cell_stroke.assign(grid_sz, 0);
@@ -507,12 +524,107 @@ static void paint_attribute_line(ImVec2 start_grid, ImVec2 end_grid, int brush_s
 	}
 }
 
-void UI::flood_fill(uint32_t start_x, uint32_t start_y, uint8_t fill_mat) {
+static void paint_attribute_line(ImVec2 start_grid, ImVec2 end_grid, int brush_size, uint8_t attr_idx, float val,
+								 bool set_exact, BrushShape shape) {
+	std::vector<LineSpan> spans = compute_line_spans(start_grid, end_grid, brush_size, shape);
+	paint_attribute_spans(spans, attr_idx, val, set_exact);
+}
+
+static std::vector<LineSpan> compute_continuous_stroke_spans(ImVec2& prev_grid, ImVec2 target_grid, int brush_size,
+															 BrushShape shape) {
+	float dx = target_grid.x - prev_grid.x;
+	float dy = target_grid.y - prev_grid.y;
+	float dist = std::max(std::abs(dx), std::abs(dy));
+	if (dist < 1.0f) {
+		return {};
+	}
+
+	int num_steps = static_cast<int>(std::floor(dist));
+	float ux = dx / dist;
+	float uy = dy / dist;
+
+	GridRect b_first = calculate_brush_bounds(prev_grid, brush_size);
+	ImVec2 final_pos(prev_grid.x + static_cast<float>(num_steps) * ux,
+					 prev_grid.y + static_cast<float>(num_steps) * uy);
+	GridRect b_last = calculate_brush_bounds(final_pos, brush_size);
+
+	int min_y = std::min(b_first.y, b_last.y) - 1;
+	int max_y = std::max(b_first.y + brush_size, b_last.y + brush_size) + 1;
+	int total_rows = max_y - min_y;
+	if (total_rows <= 0) {
+		prev_grid = final_pos;
+		return {};
+	}
+
+	std::vector<int> row_min_x(total_rows, std::numeric_limits<int>::max());
+	std::vector<int> row_max_x(total_rows, std::numeric_limits<int>::min());
+
+	auto stamp = [&](const GridRect& b) {
+		if (shape == BrushShape::Square || brush_size <= 1) {
+			for (int y = b.y; y < b.y + brush_size; ++y) {
+				int r_idx = y - min_y;
+				if (r_idx >= 0 && r_idx < total_rows) {
+					row_min_x[r_idx] = std::min(row_min_x[r_idx], b.x);
+					row_max_x[r_idx] = std::max(row_max_x[r_idx], b.x + brush_size);
+				}
+			}
+		} else {
+			float cx = static_cast<float>(b.x) + static_cast<float>(brush_size) * 0.5f;
+			float cy = static_cast<float>(b.y) + static_cast<float>(brush_size) * 0.5f;
+			float r = static_cast<float>(brush_size) * 0.5f;
+			float r_sq = r * r;
+
+			for (int i = 0; i < brush_size; ++i) {
+				int y = b.y + i;
+				int r_idx = y - min_y;
+				if (r_idx < 0 || r_idx >= total_rows)
+					continue;
+
+				float cdy = (static_cast<float>(y) + 0.5f) - cy;
+				float dy_sq = cdy * cdy;
+				if (dy_sq <= r_sq) {
+					float dx_max = std::sqrt(r_sq - dy_sq);
+					int x0 = static_cast<int>(std::ceil(cx - dx_max - 0.5f));
+					int x1 = static_cast<int>(std::floor(cx + dx_max - 0.5f)) + 1;
+					if (x0 < x1) {
+						row_min_x[r_idx] = std::min(row_min_x[r_idx], x0);
+						row_max_x[r_idx] = std::max(row_max_x[r_idx], x1);
+					}
+				}
+			}
+		}
+	};
+
+	int last_bx = std::numeric_limits<int>::min();
+	int last_by = std::numeric_limits<int>::min();
+	for (int s = 0; s <= num_steps; ++s) {
+		ImVec2 pos(prev_grid.x + static_cast<float>(s) * ux, prev_grid.y + static_cast<float>(s) * uy);
+		GridRect b = calculate_brush_bounds(pos, brush_size);
+		if (b.x != last_bx || b.y != last_by) {
+			stamp(b);
+			last_bx = b.x;
+			last_by = b.y;
+		}
+	}
+
+	prev_grid = final_pos;
+
+	std::vector<LineSpan> spans;
+	spans.reserve(total_rows);
+	for (int i = 0; i < total_rows; ++i) {
+		if (row_min_x[i] < row_max_x[i]) {
+			spans.push_back({min_y + i, row_min_x[i], row_max_x[i]});
+		}
+	}
+	return spans;
+}
+
+void UI::flood_fill(uint32_t start_x, uint32_t start_y, MaterialID fill_mat) {
 	uint32_t width = Grid::get_width();
 	uint32_t height = Grid::get_height();
 	if (start_x >= width || start_y >= height)
 		return;
-	uint8_t target_mat = Grid::get_cell(start_x, start_y);
+	MaterialID target_mat = Grid::get_cell(start_x, start_y);
 	if (target_mat == fill_mat && !UI::brush_overwrite_attributes)
 		return;
 
@@ -577,7 +689,7 @@ void UI::flood_fill_attribute(uint32_t start_x, uint32_t start_y, uint8_t attr_i
 	uint32_t height = Grid::get_height();
 	if (start_x >= width || start_y >= height)
 		return;
-	uint8_t target_mat = Grid::get_cell(start_x, start_y);
+	MaterialID target_mat = Grid::get_cell(start_x, start_y);
 
 	static std::vector<uint32_t> s_visited_attr;
 	static uint32_t s_fill_attr_gen = 0;
@@ -634,13 +746,13 @@ char UI::new_set_name_buf[64] = "";
 
 int UI::selected_save_id = -1;
 int UI::selected_stamp_id = -1;
-uint8_t UI::selected_id = 0;
+MaterialID UI::selected_id = 0;
 int UI::mouse_size = 5;
 BrushShape UI::brush_shape = BrushShape::Square;
 
 enum class ExpandSide { Top, Bottom, Left, Right };
 static int s_pending_expand_rule_idx = -1;
-static uint8_t s_pending_expand_mat_id = 0;
+static MaterialID s_pending_expand_mat_id = 0;
 static ExpandSide s_pending_expand_side = ExpandSide::Top;
 
 bool UI::duplicate_set_checkbox = false;
@@ -667,6 +779,7 @@ int UI::attr_tool_target_index = 0;
 int UI::attr_tool_mode = 0;
 float UI::attr_tool_value = 10.0f;
 bool UI::brush_overwrite_attributes = true;
+bool UI::brush_air_mask = false;
 bool UI::attr_brush_continuous = false;
 SelectionState UI::selection_state = SelectionState::None;
 ResizeHandle UI::active_resize_handle = ResizeHandle::None;
@@ -708,11 +821,6 @@ void UI::set_sidebar_tab(int tab_idx) {
 	}
 }
 
-static bool s_toolbar_options_expanded = false;
-
-void UI::set_options_expanded(bool expanded) { s_toolbar_options_expanded = expanded; }
-bool UI::is_options_expanded() { return s_toolbar_options_expanded; }
-
 int UI::get_sidebar_tab() { return s_active_sidebar_tab; }
 
 ImVec2 UI::get_header_min() { return s_header_min; }
@@ -734,6 +842,12 @@ bool UI::has_attributes = false;
 
 void UI::update_attribute_status() {
 	has_attributes = SetManager::has_attributes();
+	const auto& attrs = SetManager::get_current_metadata().attributes;
+	if (attrs.empty()) {
+		attr_tool_target_index = 0;
+	} else if (attr_tool_target_index >= static_cast<int>(attrs.size())) {
+		attr_tool_target_index = 0;
+	}
 }
 
 void UI::init() {
@@ -750,7 +864,8 @@ void UI::init() {
 	float font_sz = std::clamp(cfg.ui.font_size, 10.0f, 48.0f);
 	ImFontConfig font_cfg;
 	font_cfg.FontDataOwnedByAtlas = false;
-	io.Fonts->AddFontFromMemoryTTF(const_cast<uint8_t*>(roboto_ttf), roboto_ttf_len, font_sz, &font_cfg);
+	io.Fonts->AddFontFromMemoryTTF(const_cast<uint8_t*>(roboto_ttf), static_cast<int>(roboto_ttf_len), font_sz,
+								   &font_cfg);
 
 	UITheme::init_style();
 
@@ -780,10 +895,6 @@ void UI::init() {
 }
 
 void UI::shutdown() {
-	ConfigManager::save();
-	IconManager::shutdown();
-	WorkshopClient::shutdown();
-	WorkshopCache::cleanup();
 	if (ImGui::GetCurrentContext()) {
 		ImGui_ImplSDLRenderer3_Shutdown();
 		ImGui_ImplSDL3_Shutdown();
@@ -912,21 +1023,11 @@ void UI::render() {
 		ImGui::PopStyleVar(2);
 	}
 
-	render_mouse_overlay();
 	render_floating_toolbar();
 
 	UIModals::render();
 	UITutorial::render();
 	UIOnboarding::render();
-
-	ImGuiContext& g = *GImGui;
-	if (g.HoveredIdIsDisabled) {
-		if (!UIRuleEditor::is_equation_picking_active()) {
-			ImGui::SetMouseCursor(ImGuiMouseCursor_NotAllowed);
-		}
-	} else if (g.HoveredId != 0 && ImGui::GetMouseCursor() == ImGuiMouseCursor_Arrow) {
-		ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-	}
 }
 
 void UI::set_tool_mode(ToolMode mode) {
@@ -1031,7 +1132,7 @@ void UI::cut_selection() {
 	deselect();
 }
 
-void UI::fill_selection(uint8_t id) {
+void UI::fill_selection(MaterialID id) {
 	if (selection_state != SelectionState::Selected)
 		return;
 	int min_x = selection_box.min_x();
@@ -1072,7 +1173,7 @@ void UI::rotate_selection(bool clockwise) {
 		Cell empty_cell{};
 		for (int y = 0; y < h; ++y) {
 			for (int x = 0; x < w; ++x) {
-				if (!transparent_mode || old_cells[y * w + x].material != 0) {
+				if (!transparent_mode || old_cells[y * w + x].get_material() != 0) {
 					Grid::set_cell_full(min_x + x, min_y + y, empty_cell);
 				}
 			}
@@ -1103,7 +1204,7 @@ void UI::rotate_selection(bool clockwise) {
 		for (int ny = 0; ny < new_h; ++ny) {
 			for (int nx = 0; nx < new_w; ++nx) {
 				const auto& c = new_cells[ny * new_w + nx];
-				if (!transparent_mode || c.material != 0) {
+				if (!transparent_mode || c.get_material() != 0) {
 					Grid::set_cell_full(new_min_x + nx, new_min_y + ny, c);
 				}
 			}
@@ -1118,7 +1219,7 @@ void UI::rotate_selection(bool clockwise) {
 	} else if (selection_state == SelectionState::Moving) {
 		int w = floating_width;
 		int h = floating_height;
-		if (w <= 0 || h <= 0 || floating_cells.size() < static_cast<size_t>(w * h))
+		if (w <= 0 || h <= 0 || floating_cells.size() < w * h)
 			return;
 
 		int new_w = h;
@@ -1166,7 +1267,7 @@ void UI::rotate_selection(bool clockwise) {
 	} else if (selection_state == SelectionState::Pasting && !clipboard.empty()) {
 		int w = clipboard.width;
 		int h = clipboard.height;
-		if (w <= 0 || h <= 0 || clipboard.cells.size() < static_cast<size_t>(w * h))
+		if (w <= 0 || h <= 0 || clipboard.cells.size() < w * h)
 			return;
 
 		int new_w = h;
@@ -1221,11 +1322,10 @@ void UI::load_stamp(const std::vector<Cell>& cells, uint32_t w, uint32_t h) {
 void UI::load_stamp(const std::vector<uint8_t>& cells, uint32_t w, uint32_t h) {
 	if (cells.empty() || w == 0 || h == 0)
 		return;
-	clipboard.cells.resize(cells.size());
+	const CellBitLayout& layout = Grid::get_cell_layout();
+	clipboard.cells.assign(cells.size(), Cell{0});
 	for (size_t i = 0; i < cells.size(); ++i) {
-		clipboard.cells[i].material = cells[i];
-		clipboard.cells[i].a_aux = 0;
-		clipboard.cells[i].a_prim = 0;
+		clipboard.cells[i].set_material(cells[i], layout);
 	}
 	clipboard.width = static_cast<int>(w);
 	clipboard.height = static_cast<int>(h);
@@ -1254,7 +1354,7 @@ void UI::start_moving_selection(int gx, int gy) {
 			Cell c = Grid::get_cell_full_const(min_x + x, min_y + y);
 			floating_cells[y * bw + x] = c;
 			move_initial_cells[y * bw + x] = c;
-			if (!transparent_mode || c.material != 0) {
+			if (!transparent_mode || c.get_material() != 0) {
 				Grid::set_cell_full(min_x + x, min_y + y, empty_cell);
 			}
 		}
@@ -1293,7 +1393,7 @@ void UI::drop_moving_selection() {
 			if (fgx >= 0 && fgx < static_cast<int>(Grid::get_width()) && fgy >= 0 &&
 				fgy < static_cast<int>(Grid::get_height())) {
 				const Cell& cell = floating_cells[y * bw + x];
-				if (!transparent_mode || cell.material != 0) {
+				if (!transparent_mode || cell.get_material() != 0) {
 					Grid::set_cell_full(fgx, fgy, cell);
 				}
 			}
@@ -1333,8 +1433,6 @@ bool UI::gradient_editor(const char* label, ColorGradient& gradient, float min_v
 }
 
 void UI::render_floating_toolbar() {
-	bool& s_options_expanded = s_toolbar_options_expanded;
-
 	ImGuiViewport* vp = ImGui::GetMainViewport();
 	float screen_w = vp->WorkSize.x;
 	float screen_h = vp->WorkSize.y;
@@ -1431,203 +1529,189 @@ void UI::render_floating_toolbar() {
 
 		ImGui::SameLine(0.0f, get_spacing());
 
-		bool was_options_expanded = s_options_expanded;
-		if (was_options_expanded) {
-			ImGui::PushStyleColor(ImGuiCol_Button, btn_active_col);
-			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, btn_active_hover);
-		}
-		if (button_with_icon("##ToolOptions", IconManager::get(s_options_expanded ? IconID::Update : IconID::ArrowDown),
-							 ImVec2(btn_sz, btn_sz))) {
-			s_options_expanded = !s_options_expanded;
-		}
-		if (was_options_expanded) {
-			ImGui::PopStyleColor(2);
-		}
-		if (ImGui::IsItemHovered()) {
-			ImGui::SetTooltip("%s tool options drawer", s_options_expanded ? "Collapse" : "Expand");
-		}
+		ImGui::Separator();
+		ImGui::Spacing();
 
-		if (s_options_expanded) {
-			ImGui::Separator();
-			ImGui::Spacing();
+		if (current_tool == ToolMode::Brush) {
+			ImGui::TextDisabled("Brush Settings");
+			ImGui::SetNextItemWidth(130.0f);
+			if (ImGui::InputInt("Size##_brush_sz", &mouse_size, 1, 5)) {
+				mouse_size = std::clamp(mouse_size, 1, static_cast<int>(Grid::get_width() >> 1));
+			}
+			if (ImGui::IsItemHovered()) {
+				ImGui::SetTooltip("Brush diameter in cells (Mouse Scroll)");
+			}
 
-			if (current_tool == ToolMode::Brush) {
-				ImGui::TextDisabled("Brush Settings");
-				ImGui::SetNextItemWidth(130.0f);
-				if (ImGui::InputInt("Size##_brush_sz", &mouse_size, 1, 5)) {
-					mouse_size = std::clamp(mouse_size, 1, static_cast<int>(Grid::get_width() * 0.5f));
-				}
-				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("Brush diameter in cells (Mouse Scroll)");
-				}
+			const char* shape_names[] = {"Square", "Circle"};
+			int current_shape = static_cast<int>(brush_shape);
+			ImGui::SetNextItemWidth(130.0f);
+			if (ImGui::Combo("Shape##_brush_shape", &current_shape, shape_names, IM_ARRAYSIZE(shape_names))) {
+				brush_shape = static_cast<BrushShape>(current_shape);
+			}
+			if (ImGui::IsItemHovered()) {
+				ImGui::SetTooltip("Toggle shape (%s)",
+								  ShortcutManager::get_key_string(ShortcutAction::BrushShape).c_str());
+			}
 
-				const char* shape_names[] = {"Square", "Circle"};
-				int current_shape = static_cast<int>(brush_shape);
-				ImGui::SetNextItemWidth(130.0f);
-				if (ImGui::Combo("Shape##_brush_shape", &current_shape, shape_names, IM_ARRAYSIZE(shape_names))) {
-					brush_shape = static_cast<BrushShape>(current_shape);
-				}
-				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("Toggle shape (%s)",
-									  ShortcutManager::get_key_string(ShortcutAction::BrushShape).c_str());
-				}
+			if (has_attrs) {
+				std::string ow_tip =
+					fmt::format("When checked, painting or filling changes the attributes to that material's "
+								"default values. ({})",
+								ShortcutManager::get_key_string(ShortcutAction::ToggleBrushOption));
+				custom_checkbox("Overwrite##_ow_brush", &brush_overwrite_attributes, IconID::Cog, ow_tip.c_str());
+				ImGui::SameLine(0.0f, get_spacing(2.0f));
+			}
+			std::string air_tip = fmt::format("When checked, painting only places material into empty air cells "
+											  "without replacing existing materials. ({})",
+											  ShortcutManager::get_key_string(ShortcutAction::ToggleAirMask));
+			custom_checkbox("Air Mask##_air_mask_brush", &brush_air_mask, IconID::Select, air_tip.c_str());
+		} else if (current_tool == ToolMode::Select) {
+			ImGui::TextDisabled("Selection Settings");
+			bool has_selection = (selection_state == SelectionState::Selected);
+			bool has_clipboard = !clipboard.empty();
+			bool can_rotate = (has_selection || selection_state == SelectionState::Moving ||
+							   (selection_state == SelectionState::Pasting && !clipboard.empty()));
 
-				if (has_attrs) {
-					std::string ow_tip =
-						fmt::format("When checked, painting or filling changes the attributes to that material's "
-									"default values. ({})",
-									ShortcutManager::get_key_string(ShortcutAction::ToggleBrushOption));
-					custom_checkbox("Overwrite##_ow_brush", &brush_overwrite_attributes, IconID::Cog, ow_tip.c_str());
-				}
-			} else if (current_tool == ToolMode::Select) {
-				ImGui::TextDisabled("Selection Settings");
-				bool has_selection = (selection_state == SelectionState::Selected);
-				bool has_clipboard = !clipboard.empty();
-				bool can_rotate = (has_selection || selection_state == SelectionState::Moving ||
-								   (selection_state == SelectionState::Pasting && !clipboard.empty()));
+			ImVec2 act_btn_sz(28.0f, 28.0f);
 
-				ImVec2 act_btn_sz(28.0f, 28.0f);
+			if (!has_selection)
+				ImGui::BeginDisabled();
+			if (button_with_icon("##CopySel", IconManager::get(IconID::Copy), act_btn_sz))
+				copy_selection();
+			if (!has_selection)
+				ImGui::EndDisabled();
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip("Copy (%s)", ShortcutManager::get_key_string(ShortcutAction::Copy).c_str());
 
-				if (!has_selection)
-					ImGui::BeginDisabled();
-				if (button_with_icon("##CopySel", IconManager::get(IconID::Copy), act_btn_sz))
-					copy_selection();
-				if (!has_selection)
-					ImGui::EndDisabled();
-				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-					ImGui::SetTooltip("Copy (%s)", ShortcutManager::get_key_string(ShortcutAction::Copy).c_str());
+			ImGui::SameLine(0.0f, get_spacing(-2.0f));
+			if (!has_selection)
+				ImGui::BeginDisabled();
+			if (button_with_icon("##CutSel", IconManager::get(IconID::Cut), act_btn_sz))
+				cut_selection();
+			if (!has_selection)
+				ImGui::EndDisabled();
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip("Cut (%s)", ShortcutManager::get_key_string(ShortcutAction::Cut).c_str());
 
-				ImGui::SameLine(0.0f, get_spacing(-2.0f));
-				if (!has_selection)
-					ImGui::BeginDisabled();
-				if (button_with_icon("##CutSel", IconManager::get(IconID::Cut), act_btn_sz))
-					cut_selection();
-				if (!has_selection)
-					ImGui::EndDisabled();
-				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-					ImGui::SetTooltip("Cut (%s)", ShortcutManager::get_key_string(ShortcutAction::Cut).c_str());
+			ImGui::SameLine(0.0f, get_spacing(-2.0f));
+			if (!has_clipboard)
+				ImGui::BeginDisabled();
+			if (button_with_icon("##PasteSel", IconManager::get(IconID::Paste), act_btn_sz))
+				paste_clipboard();
+			if (!has_clipboard)
+				ImGui::EndDisabled();
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip("Paste (%s)", ShortcutManager::get_key_string(ShortcutAction::Paste).c_str());
 
-				ImGui::SameLine(0.0f, get_spacing(-2.0f));
-				if (!has_clipboard)
-					ImGui::BeginDisabled();
-				if (button_with_icon("##PasteSel", IconManager::get(IconID::Paste), act_btn_sz))
-					paste_clipboard();
-				if (!has_clipboard)
-					ImGui::EndDisabled();
-				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-					ImGui::SetTooltip("Paste (%s)", ShortcutManager::get_key_string(ShortcutAction::Paste).c_str());
+			ImGui::SameLine(0.0f, get_spacing(-2.0f));
+			if (!has_selection)
+				ImGui::BeginDisabled();
+			if (button_with_icon("##DeleteSel", IconManager::get(IconID::Delete), act_btn_sz)) {
+				fill_selection(0);
+				deselect();
+			}
+			if (!has_selection)
+				ImGui::EndDisabled();
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip("Delete (%s)", ShortcutManager::get_key_string(ShortcutAction::Delete).c_str());
 
-				ImGui::SameLine(0.0f, get_spacing(-2.0f));
-				if (!has_selection)
-					ImGui::BeginDisabled();
-				if (button_with_icon("##DeleteSel", IconManager::get(IconID::Delete), act_btn_sz)) {
-					fill_selection(0);
-					deselect();
-				}
-				if (!has_selection)
-					ImGui::EndDisabled();
-				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-					ImGui::SetTooltip("Delete (%s)", ShortcutManager::get_key_string(ShortcutAction::Delete).c_str());
+			if (!has_selection)
+				ImGui::BeginDisabled();
+			if (button_with_icon("##FillSel", IconManager::get(IconID::Fill), act_btn_sz))
+				fill_selection(selected_id);
+			if (!has_selection)
+				ImGui::EndDisabled();
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip("Fill (%s)", ShortcutManager::get_key_string(ShortcutAction::Fill).c_str());
 
-				if (!has_selection)
-					ImGui::BeginDisabled();
-				if (button_with_icon("##FillSel", IconManager::get(IconID::Fill), act_btn_sz))
-					fill_selection(selected_id);
-				if (!has_selection)
-					ImGui::EndDisabled();
-				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-					ImGui::SetTooltip("Fill (%s)", ShortcutManager::get_key_string(ShortcutAction::Fill).c_str());
+			ImGui::SameLine(0.0f, get_spacing(-2.0f));
+			if (!has_selection)
+				ImGui::BeginDisabled();
+			if (button_with_icon("##TransparentSel", IconManager::get(IconID::Select), act_btn_sz))
+				transparent_mode = !transparent_mode;
+			if (!has_selection)
+				ImGui::EndDisabled();
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip("When enabled, air/empty cells in clipboard or moved selection will not "
+								  "overwrite existing cells. (%s)",
+								  ShortcutManager::get_key_string(ShortcutAction::ToggleTransparent).c_str());
 
-				ImGui::SameLine(0.0f, get_spacing(-2.0f));
-				if (!has_selection)
-					ImGui::BeginDisabled();
-				if (button_with_icon("##TransparentSel", IconManager::get(IconID::Select), act_btn_sz))
-					transparent_mode = !transparent_mode;
-				if (!has_selection)
-					ImGui::EndDisabled();
-				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-					ImGui::SetTooltip("When enabled, air/empty cells in clipboard or moved selection will not "
-									  "overwrite existing cells. (%s)",
-									  ShortcutManager::get_key_string(ShortcutAction::ToggleTransparent).c_str());
+			ImGui::SameLine(0.0f, get_spacing(-2.0f));
+			if (!can_rotate)
+				ImGui::BeginDisabled();
+			if (button_with_icon("##RotateCWSel", IconManager::get(IconID::RotateCW), act_btn_sz))
+				rotate_selection(true);
+			if (!can_rotate)
+				ImGui::EndDisabled();
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip("Rotate CW (%s)", ShortcutManager::get_key_string(ShortcutAction::RotateCW).c_str());
 
-				ImGui::SameLine(0.0f, get_spacing(-2.0f));
-				if (!can_rotate)
-					ImGui::BeginDisabled();
-				if (button_with_icon("##RotateCWSel", IconManager::get(IconID::RotateCW), act_btn_sz))
-					rotate_selection(true);
-				if (!can_rotate)
-					ImGui::EndDisabled();
-				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-					ImGui::SetTooltip("Rotate CW (%s)",
-									  ShortcutManager::get_key_string(ShortcutAction::RotateCW).c_str());
+			ImGui::SameLine(0.0f, get_spacing(-2.0f));
+			if (!can_rotate)
+				ImGui::BeginDisabled();
+			if (button_with_icon("##RotateCCWSel", IconManager::get(IconID::RotateCCW), act_btn_sz))
+				rotate_selection(false);
+			if (!can_rotate)
+				ImGui::EndDisabled();
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip("Rotate CCW (%s)",
+								  ShortcutManager::get_key_string(ShortcutAction::RotateCCW).c_str());
+		} else if (current_tool == ToolMode::Attribute) {
+			const auto& set_meta = SetManager::get_current_metadata();
+			ImGui::TextDisabled("Attribute Brush Settings");
+			ImGui::SetNextItemWidth(130.0f);
+			if (ImGui::InputInt("Size##_attr_sz", &mouse_size, 1, 5)) {
+				mouse_size = std::clamp(mouse_size, 1, static_cast<int>(Grid::get_width() >> 1));
+			}
+			if (ImGui::IsItemHovered()) {
+				ImGui::SetTooltip("Brush diameter in cells (Mouse Scroll)");
+			}
 
-				ImGui::SameLine(0.0f, get_spacing(-2.0f));
-				if (!can_rotate)
-					ImGui::BeginDisabled();
-				if (button_with_icon("##RotateCCWSel", IconManager::get(IconID::RotateCCW), act_btn_sz))
-					rotate_selection(false);
-				if (!can_rotate)
-					ImGui::EndDisabled();
-				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-					ImGui::SetTooltip("Rotate CCW (%s)",
-									  ShortcutManager::get_key_string(ShortcutAction::RotateCCW).c_str());
-			} else if (current_tool == ToolMode::Attribute) {
-				const auto& set_meta = SetManager::get_current_metadata();
-				ImGui::TextDisabled("Attribute Brush Settings");
-				ImGui::SetNextItemWidth(130.0f);
-				if (ImGui::InputInt("Size##_attr_sz", &mouse_size, 1, 5)) {
-					mouse_size = std::clamp(mouse_size, 1, static_cast<int>(Grid::get_width() * 0.5f));
-				}
-				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("Brush diameter in cells (Mouse Scroll)");
-				}
+			const char* shape_names[] = {"Square", "Circle"};
+			int current_shape = static_cast<int>(brush_shape);
+			ImGui::SetNextItemWidth(130.0f);
+			if (ImGui::Combo("Shape##_attr_shape", &current_shape, shape_names, IM_ARRAYSIZE(shape_names))) {
+				brush_shape = static_cast<BrushShape>(current_shape);
+			}
 
-				const char* shape_names[] = {"Square", "Circle"};
-				int current_shape = static_cast<int>(brush_shape);
-				ImGui::SetNextItemWidth(130.0f);
-				if (ImGui::Combo("Shape##_attr_shape", &current_shape, shape_names, IM_ARRAYSIZE(shape_names))) {
-					brush_shape = static_cast<BrushShape>(current_shape);
-				}
-
-				std::string current_attr_name = (attr_tool_target_index >= 0 &&
-												 attr_tool_target_index < static_cast<int>(set_meta.attributes.size()))
-													? set_meta.attributes[attr_tool_target_index].name
-													: "Select Attribute";
-				ImGui::SetNextItemWidth(150.0f);
-				if (ImGui::BeginCombo("Attr##_target_attr", current_attr_name.c_str())) {
-					for (size_t a = 0; a < set_meta.attributes.size(); ++a) {
-						if (ImGui::Selectable(set_meta.attributes[a].name.c_str(),
-											  attr_tool_target_index == static_cast<int>(a))) {
-							attr_tool_target_index = static_cast<int>(a);
-						}
+			std::string current_attr_name =
+				(attr_tool_target_index >= 0 && attr_tool_target_index < static_cast<int>(set_meta.attributes.size()))
+					? set_meta.attributes[attr_tool_target_index].name
+					: "Select Attribute";
+			ImGui::SetNextItemWidth(150.0f);
+			if (ImGui::BeginCombo("Attr##_target_attr", current_attr_name.c_str())) {
+				for (size_t a = 0; a < set_meta.attributes.size(); ++a) {
+					if (ImGui::Selectable(set_meta.attributes[a].name.c_str(),
+										  attr_tool_target_index == static_cast<int>(a))) {
+						attr_tool_target_index = static_cast<int>(a);
 					}
-					ImGui::EndCombo();
 				}
+				ImGui::EndCombo();
+			}
 
-				const char* tool_modes[] = {"Add", "Set"};
-				ImGui::SetNextItemWidth(150.0f);
-				std::string mode_tip = fmt::format("Mode for attribute brush (Shortcut: {}).",
-												   ShortcutManager::get_key_string(ShortcutAction::ToggleBrushOption));
-				ImGui::Combo("Mode##_attr_mode", &attr_tool_mode, tool_modes, IM_ARRAYSIZE(tool_modes));
-				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("%s", mode_tip.c_str());
-				}
+			const char* tool_modes[] = {"Add", "Set"};
+			ImGui::SetNextItemWidth(150.0f);
+			std::string mode_tip = fmt::format("Mode for attribute brush (Shortcut: {}).",
+											   ShortcutManager::get_key_string(ShortcutAction::ToggleBrushOption));
+			ImGui::Combo("Mode##_attr_mode", &attr_tool_mode, tool_modes, IM_ARRAYSIZE(tool_modes));
+			if (ImGui::IsItemHovered()) {
+				ImGui::SetTooltip("%s", mode_tip.c_str());
+			}
 
-				custom_checkbox(
-					"Continuous##_attr_cont", &attr_brush_continuous, IconID::Cog,
-					"When enabled, holding the mouse button continuously applies attribute values each frame.");
+			custom_checkbox("Continuous##_attr_cont", &attr_brush_continuous, IconID::Cog,
+							"When enabled, holding the mouse button continuously applies attribute values each frame.");
 
-				ImGui::SetNextItemWidth(150.0f);
-				ImGui::InputFloat(attr_tool_mode == 0 ? "Delta##_val" : "Value##_val", &attr_tool_value, 1.0f, 10.0f,
-								  "%.2f");
-				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("Shortcut keys: [ to decrease, ] to increase");
-				}
+			ImGui::SetNextItemWidth(150.0f);
+			ImGui::InputFloat(attr_tool_mode == 0 ? "Delta##_val" : "Value##_val", &attr_tool_value, 1.0f, 10.0f,
+							  "%.2f");
+			if (ImGui::IsItemHovered()) {
+				ImGui::SetTooltip("Shortcut keys: [ to decrease, ] to increase");
 			}
 		}
-
-		ImGui::End();
 	}
+
+	ImGui::End();
+
 	ImGui::PopStyleVar(2);
 }
 
@@ -1700,17 +1784,18 @@ void UI::render_mouse_overlay() {
 			int bw = floating_width;
 			int bh = floating_height;
 			ScreenRect srect = grid_to_screen_rect_wh(current_floating_x, current_floating_y, bw, bh);
+			const CellBitLayout& layout = Grid::get_cell_layout();
 
 			for (int y = 0; y < bh; ++y) {
 				int x = 0;
 				while (x < bw) {
-					uint8_t m = floating_cells[y * bw + x].material;
+					MaterialID m = floating_cells[y * bw + x].get_material(layout);
 					if (m == 0 && transparent_mode) {
 						x++;
 						continue;
 					}
 					int start_x = x;
-					while (x < bw && floating_cells[y * bw + x].material == m) {
+					while (x < bw && floating_cells[y * bw + x].get_material(layout) == m) {
 						x++;
 					}
 					int len = x - start_x;
@@ -1733,17 +1818,18 @@ void UI::render_mouse_overlay() {
 			int bw = clipboard.width;
 			int bh = clipboard.height;
 			ScreenRect srect = grid_to_screen_rect_wh(current_floating_x, current_floating_y, bw, bh);
+			const CellBitLayout& layout = Grid::get_cell_layout();
 
 			for (int y = 0; y < bh; ++y) {
 				int x = 0;
 				while (x < bw) {
-					uint8_t m = clipboard.cells[y * bw + x].material;
+					MaterialID m = clipboard.cells[y * bw + x].get_material(layout);
 					if (m == 0 && transparent_mode) {
 						x++;
 						continue;
 					}
 					int start_x = x;
-					while (x < bw && clipboard.cells[y * bw + x].material == m) {
+					while (x < bw && clipboard.cells[y * bw + x].get_material(layout) == m) {
 						x++;
 					}
 					int len = x - start_x;
@@ -1833,16 +1919,19 @@ void UI::render_mouse_overlay() {
 	uint8_t g = mat.color[1];
 	uint8_t b = mat.color[2];
 
-	float lum = 0.299f * r + 0.587f * g + 0.114f * b;
+	float lum = 0.299f * static_cast<float>(r) + 0.587f * static_cast<float>(g) + 0.114f * static_cast<float>(b);
 	uint8_t cr, cg, cb;
 	if (lum > 128.0f) {
-		cr = static_cast<uint8_t>(r * 0.25f);
-		cg = static_cast<uint8_t>(g * 0.25f);
-		cb = static_cast<uint8_t>(b * 0.25f);
+		cr = static_cast<uint8_t>(static_cast<float>(r) * 0.25f);
+		cg = static_cast<uint8_t>(static_cast<float>(g) * 0.25f);
+		cb = static_cast<uint8_t>(static_cast<float>(b) * 0.25f);
 	} else {
-		cr = static_cast<uint8_t>(std::min(255.0f, r + (255.0f - r) * 0.75f + 40.0f));
-		cg = static_cast<uint8_t>(std::min(255.0f, g + (255.0f - g) * 0.75f + 40.0f));
-		cb = static_cast<uint8_t>(std::min(255.0f, b + (255.0f - b) * 0.75f + 40.0f));
+		cr = static_cast<uint8_t>(
+			std::min(255.0f, static_cast<float>(r) + (255.0f - static_cast<float>(r)) * 0.75f + 40.0f));
+		cg = static_cast<uint8_t>(
+			std::min(255.0f, static_cast<float>(g) + (255.0f - static_cast<float>(g)) * 0.75f + 40.0f));
+		cb = static_cast<uint8_t>(
+			std::min(255.0f, static_cast<float>(b) + (255.0f - static_cast<float>(b)) * 0.75f + 40.0f));
 	}
 
 	ImU32 fill_color;
@@ -1877,13 +1966,7 @@ void UI::render_mouse_overlay() {
 		ScreenRect scell = grid_to_screen_rect(cx, cy, 1);
 		draw_list->AddRect(ImVec2(scell.x1, scell.y1), ImVec2(scell.x2, scell.y2), line_color, 0.0f, 0, 3.0f);
 		draw_list->AddRect(ImVec2(scell.x1, scell.y1), ImVec2(scell.x2, scell.y2), inner_line_color, 0.0f, 0, 1.5f);
-	} else if (is_shift_down && (is_left_down || is_right_down)) {
-		ImGuiMouseButton btn = is_left_down ? ImGuiMouseButton_Left : ImGuiMouseButton_Right;
-		if (!s_line_brush_active) {
-			s_line_brush_start_grid = screen_to_grid_pos(io.MouseClickedPos[btn]);
-			s_line_brush_active = true;
-		}
-
+	} else if (s_line_brush_active && (is_left_down || is_right_down)) {
 		ImVec2 start_grid = s_line_brush_start_grid;
 		ImVec2 end_grid = screen_to_grid_pos(cur_mouse);
 
@@ -1909,11 +1992,14 @@ void UI::render_mouse_overlay() {
 	}
 }
 
+static ImVec2 s_cam_pan_delta_grid(0.0f, 0.0f);
+static ImVec2 s_current_pan_dir(0.0f, 0.0f);
+
 void UI::handle_zoom_and_pan(ImGuiIO& io) {
 	auto [win_w, win_h] = Window::get_size();
 	float rem_w = static_cast<float>(win_w);
 	float rem_h = static_cast<float>(win_h);
-	float sim_aspect = static_cast<float>(Grid::get_width()) / Grid::get_height();
+	float sim_aspect = static_cast<float>(Grid::get_width()) / static_cast<float>(Grid::get_height());
 
 	float target_w = rem_w;
 	float target_h = rem_w / sim_aspect;
@@ -1924,15 +2010,25 @@ void UI::handle_zoom_and_pan(ImGuiIO& io) {
 
 	if (!io.WantCaptureMouse && io.MouseWheel != 0.0f && io.KeyShift) {
 		target_zoom += io.MouseWheel * 0.2f * target_zoom;
+		target_zoom = std::clamp(target_zoom, 0.05f, 100.0f);
 	}
 
 	float dt = std::min(io.DeltaTime, 0.1f);
 	if (dt <= 0.0f)
 		dt = 0.016f;
 
+	float t = 1.0f - std::exp(-10.0f * dt);
+	zoom = zoom + (target_zoom - zoom) * t;
+
+	float w_new = std::max(target_w * zoom, 1.0f);
+	float h_new = std::max(target_h * zoom, 1.0f);
+
+	float prev_pan_x = pan_x;
+	float prev_pan_y = pan_y;
+	float pan_dir_x = 0.0f;
+	float pan_dir_y = 0.0f;
+
 	if (!io.WantTextInput && !io.KeyCtrl && !io.KeyAlt) {
-		float pan_dir_x = 0.0f;
-		float pan_dir_y = 0.0f;
 		if (ShortcutManager::is_action_down(ShortcutAction::CameraUp))
 			pan_dir_y -= 1.0f;
 		if (ShortcutManager::is_action_down(ShortcutAction::CameraDown))
@@ -1948,12 +2044,11 @@ void UI::handle_zoom_and_pan(ImGuiIO& io) {
 				pan_dir_x /= len;
 				pan_dir_y /= len;
 			}
-			float speed = 800.0f / std::max(zoom, 0.05f);
-			if (io.KeyShift) {
-				speed *= 2.5f;
-			}
-			target_pan_x += pan_dir_x * speed * dt;
-			target_pan_y += pan_dir_y * speed * dt;
+			float screen_speed = 800.0f * (io.KeyShift ? 2.5f : 1.0f);
+			float speed_x = screen_speed * (static_cast<float>(Grid::get_width()) / w_new);
+			float speed_y = screen_speed * (static_cast<float>(Grid::get_height()) / h_new);
+			target_pan_x += pan_dir_x * speed_x * dt;
+			target_pan_y += pan_dir_y * speed_y * dt;
 			target_pan_x =
 				std::clamp(target_pan_x, -static_cast<float>(Grid::get_width()), static_cast<float>(Grid::get_width()));
 			target_pan_y = std::clamp(target_pan_y, -static_cast<float>(Grid::get_height()),
@@ -1961,29 +2056,24 @@ void UI::handle_zoom_and_pan(ImGuiIO& io) {
 		}
 	}
 
-	float t = 1.0f - std::exp(-10.0f * dt);
-	zoom = zoom + (target_zoom - zoom) * t;
-	pan_x = pan_x + (target_pan_x - pan_x) * t;
-	pan_y = pan_y + (target_pan_y - pan_y) * t;
-
-	float w_new = target_w * zoom;
-	float h_new = target_h * zoom;
-
 	if (!io.WantCaptureMouse && ImGui::IsMouseDragging(ImGuiMouseButton_Middle)) {
 		ImVec2 delta = io.MouseDelta;
-		target_pan_x -= delta.x * (Grid::get_width() / w_new);
-		target_pan_y -= delta.y * (Grid::get_height() / h_new);
+		target_pan_x -= delta.x * static_cast<float>(Grid::get_width()) / w_new;
+		target_pan_y -= delta.y * static_cast<float>(Grid::get_height()) / h_new;
 		target_pan_x =
 			std::clamp(target_pan_x, -static_cast<float>(Grid::get_width()), static_cast<float>(Grid::get_width()));
 		target_pan_y =
 			std::clamp(target_pan_y, -static_cast<float>(Grid::get_height()), static_cast<float>(Grid::get_height()));
 	}
 
-	pan_x = pan_x + (target_pan_x - pan_x) * 0.15f;
-	pan_y = pan_y + (target_pan_y - pan_y) * 0.15f;
+	pan_x = target_pan_x;
+	pan_y = target_pan_y;
 
-	float offset_screen_x = pan_x * (w_new / Grid::get_width());
-	float offset_screen_y = pan_y * (h_new / Grid::get_height());
+	s_cam_pan_delta_grid = ImVec2(pan_x - prev_pan_x, pan_y - prev_pan_y);
+	s_current_pan_dir = ImVec2(pan_dir_x, pan_dir_y);
+
+	float offset_screen_x = pan_x * (w_new / static_cast<float>(Grid::get_width()));
+	float offset_screen_y = pan_y * (h_new / static_cast<float>(Grid::get_height()));
 	float center_x_shifted = rem_w / 2.0f - offset_screen_x;
 	float center_y_shifted = rem_h / 2.0f - offset_screen_y;
 
@@ -2049,7 +2139,6 @@ void UI::handle_keyboard_shortcuts(ImGuiIO& io) {
 				attr_tool_value = std::clamp(attr_tool_value, static_cast<float>(attr_def.min_val),
 											 static_cast<float>(attr_def.max_val));
 			}
-			ToastManager::info(fmt::format("Attribute Value: {:.2f}", attr_tool_value));
 		}
 	} else if (ShortcutManager::is_action_pressed(ShortcutAction::DecreaseAttrValue, true)) {
 		if (current_tool == ToolMode::Attribute) {
@@ -2072,7 +2161,6 @@ void UI::handle_keyboard_shortcuts(ImGuiIO& io) {
 				attr_tool_value = std::clamp(attr_tool_value, static_cast<float>(attr_def.min_val),
 											 static_cast<float>(attr_def.max_val));
 			}
-			ToastManager::info(fmt::format("Attribute Value: {:.2f}", attr_tool_value));
 		}
 	} else if (ShortcutManager::is_action_pressed(ShortcutAction::CycleDisplayMode)) {
 		if (UI::has_attributes) {
@@ -2101,6 +2189,9 @@ void UI::handle_keyboard_shortcuts(ImGuiIO& io) {
 			brush_overwrite_attributes = !brush_overwrite_attributes;
 			attr_tool_mode = (attr_tool_mode == 0) ? 1 : 0;
 		}
+	} else if (ShortcutManager::is_action_pressed(ShortcutAction::ToggleAirMask)) {
+		brush_air_mask = !brush_air_mask;
+		ToastManager::info(brush_air_mask ? "Air Mask: Enabled" : "Air Mask: Disabled");
 	} else if (ShortcutManager::is_action_pressed(ShortcutAction::Delete)) {
 		if (selection_state == SelectionState::Selected) {
 			fill_selection(0);
@@ -2133,16 +2224,17 @@ void UI::handle_keyboard_shortcuts(ImGuiIO& io) {
 			int new_x = std::clamp(min_x + nudge_x, 0, static_cast<int>(Grid::get_width()) - bw);
 			int new_y = std::clamp(min_y + nudge_y, 0, static_cast<int>(Grid::get_height()) - bh);
 			if (new_x != min_x || new_y != min_y) {
-				std::vector<uint8_t> temp(bw * bh);
+				std::vector<Cell> temp(bw * bh);
+				Cell empty_cell{};
 				for (int y = 0; y < bh; ++y) {
 					for (int x = 0; x < bw; ++x) {
-						temp[y * bw + x] = Grid::get_cell(min_x + x, min_y + y);
-						Grid::set_cell(min_x + x, min_y + y, 0);
+						temp[y * bw + x] = Grid::get_cell_full_const(min_x + x, min_y + y);
+						Grid::set_cell_full(min_x + x, min_y + y, empty_cell);
 					}
 				}
 				for (int y = 0; y < bh; ++y) {
 					for (int x = 0; x < bw; ++x) {
-						Grid::set_cell(new_x + x, new_y + y, temp[y * bw + x]);
+						Grid::set_cell_full(new_x + x, new_y + y, temp[y * bw + x]);
 					}
 				}
 				selection_box.start_x = new_x;
@@ -2157,7 +2249,10 @@ void UI::handle_keyboard_shortcuts(ImGuiIO& io) {
 	if (ShortcutManager::is_action_pressed(ShortcutAction::ToggleSimulation)) {
 		update = !update;
 		if (update) {
+			Window::set_window_title("Sand3");
 			UndoManager::push_snapshot("Resume Simulation");
+		} else {
+			Window::set_window_title("Sand3 (Paused)");
 		}
 		return;
 	} else if (ShortcutManager::is_action_pressed(ShortcutAction::BrushShape)) {
@@ -2189,10 +2284,10 @@ void UI::handle_keyboard_shortcuts(ImGuiIO& io) {
 		UndoManager::push_snapshot("Clear Grid");
 		return;
 	} else if (ShortcutManager::is_action_pressed(ShortcutAction::ZoomIn)) {
-		target_zoom *= 1.2f;
+		target_zoom = std::clamp(target_zoom * 1.2f, 0.05f, 100.0f);
 		return;
 	} else if (ShortcutManager::is_action_pressed(ShortcutAction::ZoomOut)) {
-		target_zoom /= 1.2f;
+		target_zoom = std::clamp(target_zoom / 1.2f, 0.05f, 100.0f);
 		return;
 	}
 
@@ -2232,20 +2327,96 @@ void UI::handle_keyboard_shortcuts(ImGuiIO& io) {
 void UI::handle_mouse_wheel_brush_size(ImGuiIO& io) {
 	if (!io.WantCaptureMouse && io.MouseWheel != 0.0f && !io.KeyShift) {
 		bool fast = io.KeyCtrl;
-		mouse_size += io.MouseWheel * std::ceil(mouse_size * (fast ? 0.2f : 0.05f));
-		mouse_size = std::clamp(mouse_size, 1, static_cast<int>(Grid::get_width() * 0.5f));
+		mouse_size +=
+			static_cast<int>(io.MouseWheel * std::ceil(static_cast<float>(mouse_size) * (fast ? 0.2f : 0.05f)));
+		mouse_size = std::clamp(mouse_size, 1, static_cast<int>(Grid::get_width() >> 1));
 	}
 }
 
 static bool s_is_canvas_dragging = false;
 static ImVec2 s_prev_canvas_grid(0, 0);
+static ImVec2 s_target_canvas_grid(0, 0);
+static ImVec2 s_prev_pan_dir(0, 0);
+static bool s_mouse_moving_in_drag = false;
+static float s_time_since_mouse_move = 0.0f;
+
+static void reset_freehand_stroke_state() {
+	s_is_canvas_dragging = false;
+	s_mouse_moving_in_drag = false;
+	s_time_since_mouse_move = 0.0f;
+	s_prev_pan_dir = ImVec2(0.0f, 0.0f);
+}
 
 static void finalize_canvas_drag() {
 	if (s_is_canvas_dragging) {
-		s_is_canvas_dragging = false;
-		UndoManager::commit_grid_snapshot_if_changed("Paint Brush");
+		reset_freehand_stroke_state();
+		UndoManager::commit_grid_snapshot_if_changed(UI::get_tool_mode() == ToolMode::Attribute ? "Paint Attribute"
+																								: "Paint Brush");
 	}
 	s_line_brush_active = false;
+}
+
+template <typename StampAtFunc, typename PaintSpansFunc>
+static void step_freehand_stroke(ImVec2 grid_pos, int brush_size, BrushShape shape, bool continuous_stationary,
+								 const ImGuiIO& io, StampAtFunc&& stamp_at, PaintSpansFunc&& paint_spans_fn) {
+	float half = static_cast<float>(brush_size) * 0.5f;
+	float dt = std::min(io.DeltaTime, 0.1f);
+	if (dt <= 0.0f)
+		dt = 0.016f;
+
+	if (!s_is_canvas_dragging) {
+		GridRect brush = calculate_brush_bounds(grid_pos, brush_size);
+		stamp_at(brush);
+		s_prev_canvas_grid = ImVec2(static_cast<float>(brush.x) + half, static_cast<float>(brush.y) + half);
+		s_target_canvas_grid = s_prev_canvas_grid;
+		s_prev_pan_dir = s_current_pan_dir;
+		s_mouse_moving_in_drag = false;
+		s_time_since_mouse_move = 0.0f;
+		s_is_canvas_dragging = true;
+		ImGui::ResetMouseDragDelta();
+		return;
+	}
+
+	bool mouse_moved = (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f);
+	if (mouse_moved) {
+		s_mouse_moving_in_drag = true;
+		s_time_since_mouse_move = 0.0f;
+		s_target_canvas_grid = grid_pos;
+	} else {
+		if (s_mouse_moving_in_drag) {
+			s_time_since_mouse_move += dt;
+			if (s_time_since_mouse_move >= 0.035f) {
+				s_mouse_moving_in_drag = false;
+				s_target_canvas_grid = grid_pos;
+				std::vector<LineSpan> flush_spans =
+					compute_continuous_stroke_spans(s_prev_canvas_grid, s_target_canvas_grid, brush_size, shape);
+				if (!flush_spans.empty()) {
+					paint_spans_fn(flush_spans);
+				}
+				GridRect b_cur = calculate_brush_bounds(grid_pos, brush_size);
+				s_prev_canvas_grid = ImVec2(static_cast<float>(b_cur.x) + half, static_cast<float>(b_cur.y) + half);
+				s_target_canvas_grid = s_prev_canvas_grid;
+				s_prev_pan_dir = s_current_pan_dir;
+			}
+		} else {
+			if (s_current_pan_dir.x != s_prev_pan_dir.x || s_current_pan_dir.y != s_prev_pan_dir.y) {
+				s_target_canvas_grid = s_prev_canvas_grid;
+				s_prev_pan_dir = s_current_pan_dir;
+			}
+			s_target_canvas_grid.x += s_cam_pan_delta_grid.x;
+			s_target_canvas_grid.y += s_cam_pan_delta_grid.y;
+		}
+	}
+
+	std::vector<LineSpan> spans =
+		compute_continuous_stroke_spans(s_prev_canvas_grid, s_target_canvas_grid, brush_size, shape);
+	if (!spans.empty()) {
+		paint_spans_fn(spans);
+	} else if (continuous_stationary) {
+		GridRect brush = calculate_brush_bounds(s_prev_canvas_grid, brush_size);
+		stamp_at(brush);
+	}
+	ImGui::ResetMouseDragDelta();
 }
 
 void UI::handle_canvas_interaction() {
@@ -2282,10 +2453,12 @@ void UI::handle_canvas_interaction() {
 			float dx = io.MousePos.x - s_middle_down_pos.x;
 			float dy = io.MousePos.y - s_middle_down_pos.y;
 			if (dx * dx + dy * dy <= 1.0f) {
-				uint32_t x_cell = static_cast<uint32_t>(grid_pos.x);
-				uint32_t y_cell = static_cast<uint32_t>(grid_pos.y);
-				if (x_cell < Grid::get_width() && y_cell < Grid::get_height()) {
-					uint8_t cell = Grid::get_cell(x_cell, y_cell);
+				int x_cell = static_cast<int>(std::floor(grid_pos.x));
+				int y_cell = static_cast<int>(std::floor(grid_pos.y));
+				if (x_cell >= 0 && x_cell < static_cast<int>(Grid::get_width()) && y_cell >= 0 &&
+					y_cell < static_cast<int>(Grid::get_height())) {
+					MaterialID cell =
+						Grid::inspect_cell(static_cast<uint32_t>(x_cell), static_cast<uint32_t>(y_cell)).get_material();
 					selected_id = MaterialManager::get_material(cell).id;
 				}
 			}
@@ -2314,7 +2487,7 @@ void UI::handle_canvas_interaction() {
 						if (gx >= 0 && gx < static_cast<int>(Grid::get_width()) && gy >= 0 &&
 							gy < static_cast<int>(Grid::get_height())) {
 							const Cell& cell = clipboard.cells[y * clipboard.width + x];
-							if (!transparent_mode || cell.material != 0) {
+							if (!transparent_mode || cell.get_material() != 0) {
 								Grid::set_cell_full(gx, gy, cell);
 							}
 						}
@@ -2511,9 +2684,11 @@ void UI::handle_canvas_interaction() {
 				s_attr_stroke_id = 1;
 			}
 			if (is_shift && !is_alt) {
-				ImGuiMouseButton btn = left_clicked ? ImGuiMouseButton_Left : ImGuiMouseButton_Right;
-				s_line_brush_start_grid = screen_to_grid_pos(io.MouseClickedPos[btn]);
+				s_line_brush_start_grid = grid_pos;
 				s_line_brush_active = true;
+				reset_freehand_stroke_state();
+			} else if (!is_shift && !is_alt) {
+				s_line_brush_active = false;
 			}
 		}
 
@@ -2524,46 +2699,48 @@ void UI::handle_canvas_interaction() {
 
 		if (is_shift && is_alt && (left_clicked || right_clicked)) {
 			s_line_brush_active = false;
-			uint32_t target_x = static_cast<uint32_t>(grid_pos.x);
-			uint32_t target_y = static_cast<uint32_t>(grid_pos.y);
-			float val = left_clicked ? attr_tool_value : (set_exact ? def_val : -attr_tool_value);
-			flood_fill_attribute(target_x, target_y, target_attr, val, set_exact);
-			UndoManager::commit_grid_snapshot_if_changed("Flood Fill Attribute");
-		} else if (is_shift && !is_alt && (left_released || right_released)) {
-			float val = left_released ? attr_tool_value : (set_exact ? def_val : -attr_tool_value);
-			ImGuiMouseButton btn = left_released ? ImGuiMouseButton_Left : ImGuiMouseButton_Right;
-			ImVec2 start_grid =
-				s_line_brush_active ? s_line_brush_start_grid : screen_to_grid_pos(io.MouseClickedPos[btn]);
-			s_attr_stroke_id++;
-			if (s_attr_stroke_id == 0) {
-				std::fill(s_attr_cell_stroke.begin(), s_attr_cell_stroke.end(), 0);
-				s_attr_stroke_id = 1;
+			reset_freehand_stroke_state();
+			int target_x = static_cast<int>(std::floor(grid_pos.x));
+			int target_y = static_cast<int>(std::floor(grid_pos.y));
+			if (target_x >= 0 && target_x < static_cast<int>(Grid::get_width()) && target_y >= 0 &&
+				target_y < static_cast<int>(Grid::get_height())) {
+				float val = left_clicked ? attr_tool_value : (set_exact ? def_val : -attr_tool_value);
+				flood_fill_attribute(static_cast<uint32_t>(target_x), static_cast<uint32_t>(target_y), target_attr, val,
+									 set_exact);
+				UndoManager::commit_grid_snapshot_if_changed("Flood Fill Attribute");
 			}
-			paint_attribute_line(start_grid, grid_pos, mouse_size, target_attr, val, set_exact, brush_shape);
-			UndoManager::commit_grid_snapshot_if_changed("Draw Attribute Line");
-			s_line_brush_active = false;
-		} else if (!is_shift && !is_alt) {
-			s_line_brush_active = false;
+		} else if (s_line_brush_active) {
+			if (left_released || right_released) {
+				float val = left_released ? attr_tool_value : (set_exact ? def_val : -attr_tool_value);
+				ImVec2 start_grid = s_line_brush_start_grid;
+				s_attr_stroke_id++;
+				if (s_attr_stroke_id == 0) {
+					std::fill(s_attr_cell_stroke.begin(), s_attr_cell_stroke.end(), 0);
+					s_attr_stroke_id = 1;
+				}
+				paint_attribute_line(start_grid, grid_pos, mouse_size, target_attr, val, set_exact, brush_shape);
+				UndoManager::commit_grid_snapshot_if_changed("Draw Attribute Line");
+				s_line_brush_active = false;
+			} else if (!left_down && !right_down) {
+				s_line_brush_active = false;
+			}
+		} else if (!is_alt) {
 			if (left_down || right_down) {
 				float val = left_down ? attr_tool_value : (set_exact ? def_val : -attr_tool_value);
-				if (s_is_canvas_dragging) {
-					if (attr_brush_continuous || s_prev_canvas_grid.x != grid_pos.x ||
-						s_prev_canvas_grid.y != grid_pos.y) {
-						paint_attribute_line(s_prev_canvas_grid, grid_pos, mouse_size, target_attr, val, set_exact,
-											 brush_shape);
-					}
-				} else {
-					GridRect brush = calculate_brush_bounds(grid_pos, mouse_size);
-					paint_attribute_brush_at(brush.x, brush.y, brush.w, target_attr, val, set_exact, brush_shape);
-					s_is_canvas_dragging = true;
-				}
-				s_prev_canvas_grid = grid_pos;
-				ImGui::ResetMouseDragDelta();
+				step_freehand_stroke(
+					grid_pos, mouse_size, brush_shape, attr_brush_continuous, io,
+					[&](const GridRect& b) {
+						paint_attribute_brush_at(b.x, b.y, b.w, target_attr, val, set_exact, brush_shape);
+					},
+					[&](const std::vector<LineSpan>& spans) {
+						paint_attribute_spans(spans, target_attr, val, set_exact);
+					});
 			} else {
-				s_is_canvas_dragging = false;
+				reset_freehand_stroke_state();
 			}
 
 			if (left_released || right_released) {
+				reset_freehand_stroke_state();
 				UndoManager::commit_grid_snapshot_if_changed("Paint Attribute");
 			}
 		}
@@ -2582,46 +2759,48 @@ void UI::handle_canvas_interaction() {
 	if (left_clicked || right_clicked) {
 		UndoManager::set_pending_grid_snapshot();
 		if (is_shift && !is_alt) {
-			ImGuiMouseButton btn = left_clicked ? ImGuiMouseButton_Left : ImGuiMouseButton_Right;
-			s_line_brush_start_grid = screen_to_grid_pos(io.MouseClickedPos[btn]);
+			s_line_brush_start_grid = grid_pos;
 			s_line_brush_active = true;
+			reset_freehand_stroke_state();
+		} else if (!is_shift && !is_alt) {
+			s_line_brush_active = false;
 		}
 	}
 
 	if (is_shift && is_alt && (left_clicked || right_clicked)) {
 		s_line_brush_active = false;
-		uint32_t target_x = static_cast<uint32_t>(grid_pos.x);
-		uint32_t target_y = static_cast<uint32_t>(grid_pos.y);
-		uint8_t fill_mat = left_clicked ? static_cast<uint8_t>(selected_id) : 0;
-		flood_fill(target_x, target_y, fill_mat);
-		UndoManager::commit_grid_snapshot_if_changed("Flood Fill");
-	} else if (is_shift && !is_alt && (left_released || right_released)) {
-		ImGuiMouseButton btn = left_released ? ImGuiMouseButton_Left : ImGuiMouseButton_Right;
-		ImVec2 start_grid = s_line_brush_active ? s_line_brush_start_grid : screen_to_grid_pos(io.MouseClickedPos[btn]);
-		uint8_t mat_id = left_released ? static_cast<uint8_t>(selected_id) : 0;
-		paint_line(start_grid, grid_pos, mouse_size, mat_id, brush_shape);
-		UndoManager::commit_grid_snapshot_if_changed("Draw Line");
-		s_line_brush_active = false;
-	} else if (!is_shift && !is_alt) {
-		s_line_brush_active = false;
+		reset_freehand_stroke_state();
+		int target_x = static_cast<int>(std::floor(grid_pos.x));
+		int target_y = static_cast<int>(std::floor(grid_pos.y));
+		if (target_x >= 0 && target_x < static_cast<int>(Grid::get_width()) && target_y >= 0 &&
+			target_y < static_cast<int>(Grid::get_height())) {
+			MaterialID fill_mat = left_clicked ? selected_id : 0;
+			flood_fill(static_cast<uint32_t>(target_x), static_cast<uint32_t>(target_y), fill_mat);
+			UndoManager::commit_grid_snapshot_if_changed("Flood Fill");
+		}
+	} else if (s_line_brush_active) {
+		if (left_released || right_released) {
+			ImVec2 start_grid = s_line_brush_start_grid;
+			MaterialID mat_id = left_released ? selected_id : 0;
+			paint_line(start_grid, grid_pos, mouse_size, mat_id, brush_shape);
+			UndoManager::commit_grid_snapshot_if_changed("Draw Line");
+			s_line_brush_active = false;
+		} else if (!left_down && !right_down) {
+			s_line_brush_active = false;
+		}
+	} else if (!is_alt) {
 		if (left_down || right_down) {
-			uint8_t mat_id = left_down ? static_cast<uint8_t>(selected_id) : 0;
-			if (s_is_canvas_dragging) {
-				if (s_prev_canvas_grid.x != grid_pos.x || s_prev_canvas_grid.y != grid_pos.y) {
-					paint_line(s_prev_canvas_grid, grid_pos, mouse_size, mat_id, brush_shape);
-				}
-			} else {
-				GridRect brush = calculate_brush_bounds(grid_pos, mouse_size);
-				paint_brush_at(brush.x, brush.y, brush.w, mat_id, brush_shape);
-				s_is_canvas_dragging = true;
-			}
-			s_prev_canvas_grid = grid_pos;
-			ImGui::ResetMouseDragDelta();
+			MaterialID mat_id = left_down ? selected_id : 0;
+			step_freehand_stroke(
+				grid_pos, mouse_size, brush_shape, false, io,
+				[&](const GridRect& b) { paint_brush_at(b.x, b.y, b.w, mat_id, brush_shape); },
+				[&](const std::vector<LineSpan>& spans) { paint_spans(spans, mat_id); });
 		} else {
-			s_is_canvas_dragging = false;
+			reset_freehand_stroke_state();
 		}
 
 		if (left_released || right_released) {
+			reset_freehand_stroke_state();
 			UndoManager::commit_grid_snapshot_if_changed("Paint Brush");
 		}
 	}
@@ -2633,6 +2812,16 @@ void UI::handle_interaction() {
 	handle_keyboard_shortcuts(io);
 	handle_mouse_wheel_brush_size(io);
 	handle_canvas_interaction();
+	render_mouse_overlay();
+
+	ImGuiContext& g = *GImGui;
+	if (g.HoveredIdIsDisabled) {
+		if (!UIRuleEditor::is_equation_picking_active()) {
+			ImGui::SetMouseCursor(ImGuiMouseCursor_NotAllowed);
+		}
+	} else if (g.HoveredId != 0 && ImGui::GetMouseCursor() == ImGuiMouseCursor_Arrow) {
+		ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+	}
 }
 
 void UI::on_step_completed() {
@@ -2653,33 +2842,9 @@ void UI::render_header(ImGuiIO& io) {
 
 	if (cfg.ui.show_active_cells) {
 		if (!first_stat)
-			ImGui::SameLine(0.0f, get_spacing());
+			ImGui::SameLine(0.0f, get_spacing(4.0f));
 		ImGui::Text("Cells: %u", Grid::get_changed_cells());
 		first_stat = false;
-	}
-
-	if (cfg.ui.show_simulation_status) {
-		if (!first_stat)
-			ImGui::SameLine(0.0f, get_spacing());
-		if (update) {
-			ImGui::TextColored(ImVec4(0.25f, 0.90f, 0.45f, 1.0f), "Status: UNPAUSED");
-		} else {
-			ImGui::TextColored(ImVec4(1.00f, 0.40f, 0.35f, 1.0f), "Status: PAUSED");
-		}
-	}
-
-	float help_btn_sz = ImGui::GetFrameHeight();
-	float avail_help_x = ImGui::GetContentRegionAvail().x;
-	if (avail_help_x > help_btn_sz + get_spacing()) {
-		ImGui::SameLine(ImGui::GetCursorPosX() + avail_help_x - help_btn_sz);
-	} else {
-		ImGui::SameLine(0.0f, get_spacing());
-	}
-	if (button_with_icon("##OpenHelpHeader", IconManager::get(IconID::Information), ImVec2(help_btn_sz, help_btn_sz))) {
-		UIOnboarding::open();
-	}
-	if (ImGui::IsItemHovered()) {
-		ImGui::SetTooltip("Open Sand3 Onboarding Menu & Interactive Tutorial");
 	}
 
 	if (UI::has_attributes) {
@@ -2690,6 +2855,7 @@ void UI::render_header(ImGuiIO& io) {
 								  : ("Heatmap: " + set_meta.attributes[cur_hm].name);
 		float avail_w = ImGui::GetContentRegionAvail().x;
 		float combo_w = (cur_hm >= 0) ? std::min(130.0f, avail_w * 0.40f) : std::min(160.0f, avail_w * 0.50f);
+		ImGui::SameLine(0.0f, get_spacing(4.0f));
 		ImGui::SetNextItemWidth(combo_w);
 		if (ImGui::BeginCombo("##heatmap_combo", preview.c_str())) {
 			if (ImGui::Selectable("Normal Colors", cur_hm == -1)) {
@@ -2709,31 +2875,52 @@ void UI::render_header(ImGuiIO& io) {
 		}
 	}
 
-	std::string info_str = "Material: ---";
+	std::string info_str;
 	if (!io.WantCaptureMouse) {
 		ImVec2 gpos = screen_to_grid_pos(io.MousePos);
-		int gx = static_cast<int>(gpos.x);
-		int gy = static_cast<int>(gpos.y);
+		int gx = static_cast<int>(std::floor(gpos.x));
+		int gy = static_cast<int>(std::floor(gpos.y));
 		if (gx >= 0 && gx < static_cast<int>(Grid::get_width()) && gy >= 0 &&
 			gy < static_cast<int>(Grid::get_height())) {
-			const Cell& c = Grid::get_cell_full_const(gx, gy);
-			const auto& mdef = MaterialManager::get_material(c.material);
+			Grid::set_hovered_cell(gx, gy);
+			Cell c = Grid::inspect_cell(static_cast<uint32_t>(gx), static_cast<uint32_t>(gy));
+			const auto& mdef = MaterialManager::get_material(c.get_material());
 			info_str = mdef.name;
 			if (UI::has_attributes) {
 				const auto& set_meta = SetManager::get_current_metadata();
 				for (size_t a = 0; a < set_meta.attributes.size(); ++a) {
 					float val = c.get_attr_f(a);
 					if (set_meta.attributes[a].type == AttributeType::Int) {
-						info_str +=
-							fmt::format(" | {}: {}", set_meta.attributes[a].name, static_cast<int64_t>(std::round(val)));
+						info_str += fmt::format(" | {}: {}", set_meta.attributes[a].name,
+												static_cast<int64_t>(std::round(val)));
 					} else {
 						info_str += fmt::format(" | {}: {:.2f}", set_meta.attributes[a].name, val);
 					}
 				}
 			}
+		} else {
+			Grid::set_hovered_cell(-1, -1);
 		}
+	} else {
+		Grid::set_hovered_cell(-1, -1);
 	}
+	ImGui::SameLine(0.0f, get_spacing(4.0f));
 	ImGui::TextDisabled("%s", info_str.c_str());
+
+	float help_btn_sz = ImGui::GetFrameHeight();
+	float avail_help_x = ImGui::GetContentRegionAvail().x;
+	if (avail_help_x > help_btn_sz + get_spacing()) {
+		ImGui::SameLine(ImGui::GetCursorPosX() + avail_help_x - help_btn_sz);
+	} else {
+		ImGui::SameLine(0.0f, get_spacing());
+	}
+	if (button_with_icon("##OpenHelpHeader", IconManager::get(IconID::Information), ImVec2(help_btn_sz, help_btn_sz))) {
+		UIOnboarding::open();
+	}
+	if (ImGui::IsItemHovered()) {
+		ImGui::SetTooltip("Open Sand3 Onboarding Menu & Interactive Tutorial");
+	}
+
 	s_header_max = ImVec2(s_header_min.x + ImGui::GetWindowWidth(), ImGui::GetCursorScreenPos().y);
 	ImGui::Separator();
 }
@@ -2750,6 +2937,7 @@ void UI::render_sim_content() {
 	if (update) {
 		if (button_with_icon("##SimPause", IconManager::get(IconID::Pause), sim_btn_sz)) {
 			update = false;
+			Window::set_window_title("Sand3 (Paused)");
 		}
 		if (ImGui::IsItemHovered()) {
 			ImGui::SetTooltip("Pause simulation (%s)",
@@ -2758,6 +2946,7 @@ void UI::render_sim_content() {
 	} else {
 		if (button_with_icon("##SimResume", IconManager::get(IconID::Play), sim_btn_sz)) {
 			update = true;
+			Window::set_window_title("Sand3");
 		}
 		if (ImGui::IsItemHovered()) {
 			ImGui::SetTooltip("Resume simulation (%s)",
@@ -2800,7 +2989,8 @@ void UI::render_sim_content() {
 	for (int i = 1; i < (int)materials.size(); ++i) {
 		std::string label = materials[i].name;
 		ImVec4 color =
-			ImVec4(materials[i].color[0] / 255.f, materials[i].color[1] / 255.f, materials[i].color[2] / 255.f, 1.f);
+			ImVec4(static_cast<float>(materials[i].color[0]) / 255.f, static_cast<float>(materials[i].color[1]) / 255.f,
+				   static_cast<float>(materials[i].color[2]) / 255.f, 1.f);
 		if (UI::selectable_with_color((label + "##sim_" + std::to_string(i)).c_str(), color,
 									  selected_id == materials[i].id)) {
 			selected_id = materials[i].id;
@@ -2813,7 +3003,8 @@ void UI::render_sim_content() {
 		}
 	}
 	ImVec4 color =
-		ImVec4(materials[0].color[0] / 255.f, materials[0].color[1] / 255.f, materials[0].color[2] / 255.f, 1.f);
+		ImVec4(static_cast<float>(materials[0].color[0]) / 255.f, static_cast<float>(materials[0].color[1]) / 255.f,
+			   static_cast<float>(materials[0].color[2]) / 255.f, 1.f);
 	if (UI::selectable_with_color((materials[0].name + "##sim_0").c_str(), color, selected_id == 0)) {
 		selected_id = 0;
 	}
@@ -2841,7 +3032,9 @@ std::vector<UI::MaterialShortcutItem> UI::get_all_material_shortcuts() {
 	return res;
 }
 
-std::string UI::get_effective_material_shortcut(uint8_t id) { return UIShortcuts::get_effective_material_shortcut(id); }
+std::string UI::get_effective_material_shortcut(MaterialID id) {
+	return UIShortcuts::get_effective_material_shortcut(id);
+}
 
 void UI::render_material_editor() {
 	UIMaterialEditor::render(s_forced_sidebar_tab);

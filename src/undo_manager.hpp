@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #include <deque>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -10,9 +11,17 @@
 #include "material_manager.hpp"
 #include "ui.hpp"
 
+struct CompactGridSnapshot {
+	uint64_t mutation_id = 0;
+	uint32_t width = 0;
+	uint32_t height = 0;
+	CellBitLayout layout{};
+	uint8_t pack_bits_per_cell = 8;
+	std::vector<uint8_t> packed_data;
+};
+
 struct UndoSnapshot {
-	std::vector<uint8_t> grid_materials;
-	std::vector<Cell> grid_cells;
+	std::shared_ptr<CompactGridSnapshot> grid_snapshot;
 	std::vector<MaterialDefinition> materials;
 	int selected_id = -1;
 	std::string action_name;
@@ -37,9 +46,11 @@ public:
 	static void commit_grid_snapshot_if_changed(const std::string& action_name);
 
 private:
+	static std::shared_ptr<CompactGridSnapshot> capture_grid_snapshot();
+	static void restore_grid_snapshot(const std::shared_ptr<CompactGridSnapshot>& snap);
+
 	static constexpr size_t MAX_HISTORY = 50;
 	static std::deque<UndoSnapshot> history;
 	static int current_index;
-	static std::vector<uint8_t> pending_grid_state;
-	static std::vector<Cell> pending_grid_cells;
+	static std::shared_ptr<CompactGridSnapshot> pending_grid_snapshot;
 };

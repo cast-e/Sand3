@@ -32,7 +32,7 @@ void UIAdvanced::render() {
 		if (vsync_enabled) {
 			ImGui::BeginDisabled();
 		}
-		int target_fps = Window::get_target_fps();
+		int target_fps = static_cast<int>(Window::get_target_fps());
 		const char* fps_format = (target_fps >= 500) ? "Unlimited" : "%d";
 		if (ImGui::SliderInt("Target FPS", &target_fps, 10, 500, fps_format)) {
 			Window::set_target_fps(target_fps);
@@ -126,7 +126,6 @@ void UIAdvanced::render() {
 
 		static int target_sim_w = static_cast<int>(current_w);
 		static int target_sim_h = static_cast<int>(current_h);
-		static bool resize_preserve_content = true;
 
 		static uint32_t last_known_w = current_w;
 		static uint32_t last_known_h = current_h;
@@ -135,32 +134,6 @@ void UIAdvanced::render() {
 			target_sim_h = static_cast<int>(current_h);
 			last_known_w = current_w;
 			last_known_h = current_h;
-		}
-
-		ImGui::Text("Presets:");
-		if (ImGui::Button("256x256")) {
-			target_sim_w = 256;
-			target_sim_h = 256;
-		}
-		ImGui::SameLine();
-		if (ImGui::Button("512x512")) {
-			target_sim_w = 512;
-			target_sim_h = 512;
-		}
-		ImGui::SameLine();
-		if (ImGui::Button("1024x1024")) {
-			target_sim_w = 1024;
-			target_sim_h = 1024;
-		}
-		ImGui::SameLine();
-		if (ImGui::Button("1536x1536")) {
-			target_sim_w = 1536;
-			target_sim_h = 1536;
-		}
-		ImGui::SameLine();
-		if (ImGui::Button("2048x2048")) {
-			target_sim_w = 2048;
-			target_sim_h = 2048;
 		}
 
 		ImGui::InputInt("Width##SimW", &target_sim_w, 16, 64);
@@ -182,16 +155,13 @@ void UIAdvanced::render() {
 							   "Warning: Large canvas (>1024x1024 / >1M cells) can significantly reduce performance!");
 		}
 
-		UIWidgets::custom_checkbox("Preserve Cells", &resize_preserve_content, IconID::Photo,
-								   "Keeps existing cells when changing canvas dimensions.");
-
 		bool size_differs =
 			(target_sim_w != static_cast<int>(current_w) || target_sim_h != static_cast<int>(current_h));
 		if (!size_differs)
 			ImGui::BeginDisabled();
 		float adv_btn_h = UITheme::get_button_height(0.0f);
-		if (ImGui::Button("Apply Simulation Size", ImVec2(-1, adv_btn_h))) {
-			UIModals::open_canvas_resize(target_sim_w, target_sim_h, resize_preserve_content);
+		if (ImGui::Button("Apply (Crop/Pad)", ImVec2(-1, adv_btn_h))) {
+			UIModals::open_canvas_resize(target_sim_w, target_sim_h);
 		}
 		if (!size_differs)
 			ImGui::EndDisabled();

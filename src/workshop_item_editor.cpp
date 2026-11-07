@@ -88,7 +88,7 @@ static void refresh_update_sources(const std::string& item_type, const std::stri
 		s_update_stamp_idx = 0;
 	}
 }
-void WorkshopItemEditor::open_edit_modal(const WorkshopItemClient& item, std::function<void()> on_success) {
+void WorkshopItemEditor::open_edit_modal(const WorkshopItemClient& item, const std::function<void()>& on_success) {
 	if (item.id.empty())
 		return;
 	WorkshopClient::check_item_exists(item.id, [item, on_success](bool exists, int http_status) {
@@ -120,7 +120,7 @@ void WorkshopItemEditor::open_edit_modal(const WorkshopItemClient& item, std::fu
 	s_show_edit_modal = true;
 }
 
-void WorkshopItemEditor::open_update_modal(const WorkshopItemClient& item, std::function<void()> on_success) {
+void WorkshopItemEditor::open_update_modal(const WorkshopItemClient& item, const std::function<void()>& on_success) {
 	if (item.id.empty())
 		return;
 	WorkshopClient::check_item_exists(item.id, [item, on_success](bool exists, int http_status) {
@@ -156,7 +156,7 @@ void WorkshopItemEditor::open_update_modal(const WorkshopItemClient& item, std::
 	s_show_update_modal = true;
 }
 
-void WorkshopItemEditor::open_delete_modal(const WorkshopItemClient& item, std::function<void()> on_success) {
+void WorkshopItemEditor::open_delete_modal(const WorkshopItemClient& item, const std::function<void()>& on_success) {
 	s_delete_item = item;
 	s_delete_status = "";
 	s_delete_saving = false;
@@ -414,7 +414,7 @@ void WorkshopItemEditor::render_update_modal() {
 				} else {
 					if (s_update_save_idx >= 0 &&
 						s_update_save_idx < static_cast<int>(s_update_available_saves.size())) {
-						std::string fname = s_update_available_saves[s_update_save_idx];
+						const std::string& fname = s_update_available_saves[s_update_save_idx];
 						std::string fpath = "./sets/" + SetManager::get_current_set() + "/saves/" + fname;
 						std::ifstream in(std::filesystem::path(fpath), std::ios::binary);
 						if (in.is_open()) {
@@ -433,7 +433,7 @@ void WorkshopItemEditor::render_update_modal() {
 				file_ext = ".stamp";
 				if (s_update_stamp_idx >= 0 &&
 					s_update_stamp_idx < static_cast<int>(s_update_available_stamps.size())) {
-					std::string fname = s_update_available_stamps[s_update_stamp_idx];
+					const std::string& fname = s_update_available_stamps[s_update_stamp_idx];
 					std::string fpath = SaveManager::get_saves_directory(SetManager::get_current_set()) + fname;
 					std::ifstream in(std::filesystem::path(fpath), std::ios::binary);
 					if (in.is_open()) {
@@ -488,7 +488,7 @@ void WorkshopItemEditor::render_update_modal() {
 							ToastManager::success("Published '" + title_str + "' v" + std::to_string(target_ver) + "!");
 							if (item_type == "set" && s_update_set_idx >= 0 &&
 								s_update_set_idx < static_cast<int>(s_update_available_sets.size())) {
-								std::string chosen_set = s_update_available_sets[s_update_set_idx];
+								const std::string& chosen_set = s_update_available_sets[s_update_set_idx];
 								SetManager::set_workshop_info(chosen_set, item_id, set_hash, target_ver);
 							}
 							s_show_update_modal = false;

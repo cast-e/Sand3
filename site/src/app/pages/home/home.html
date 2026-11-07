@@ -76,8 +76,8 @@
             <div class="pill-item">
               <img src="/icons/palette.png" class="silk-icon" alt="Materials" />
               <div>
-                <strong>Up to 255 Materials</strong>
-                <span>Full RGB colors, inheritance hierarchies, and completely customizable rules.</span>
+                <strong>Up to 65,535 Materials</strong>
+                <span>Adaptive 1–16 bit material IDs, full RGB colors, inheritance hierarchies, and custom rules.</span>
               </div>
             </div>
             <div class="pill-item">
@@ -105,14 +105,15 @@
               <img src="/icons/disk.png" class="silk-icon" alt="Compression" />
               <div>
                 <strong>S3CF Planar Compression</strong>
-                <span>High-ratio planar compression with configurable quality for ultra-compact .save and .stamp files.</span>
+                <span>High-ratio planar compression with configurable quality for ultra-compact .save and .stamp
+                  files.</span>
               </div>
             </div>
             <div class="pill-item">
               <img src="/icons/information.png" class="silk-icon" alt="Tutorial" />
               <div>
                 <strong>Interactive In-Game Tutorial</strong>
-                <span>Step-by-step ReShade-style tutorial covering simulation physics, double buffering, tools, and attributes.</span>
+                <span>Step-by-step tutorial covering simulation physics, double buffering, tools, and attributes.</span>
               </div>
             </div>
             <div class="pill-item">
@@ -160,12 +161,20 @@
             Continuous Attributes & Equations
           </h4>
           <p class="text-muted">
-            Sand3 supports up to 3 continuous physical attributes (e.g. Temperature, Pressure). Reaction rules can dynamically calculate new attribute values with an intuitive mathematical equation workflow:
+            Sand3 supports up to 3 continuous physical attributes (e.g. Temperature, Pressure). Reaction rules can
+            dynamically calculate new attribute values with an intuitive mathematical equation workflow:
           </p>
           <ul class="text-muted small">
-            <li><strong>Click-to-Add Cell References</strong>: With the THEN cell popup open, click any cell in either the WHEN or THEN grid to append its position badge (e.g. <code>[0, 1]</code>) into the equation.</li>
-            <li><strong>Uneditable Badges & Relative Mode</strong>: Cell references appear as uneditable badges directly inside the equation text. Badges default to absolute positions that remain fixed when copying cells. <strong>Right-click</strong> any badge directly inside the box to toggle it into relative mode (<code>~[dx, dy]</code>), which shifts dynamically with cell copy offsets. Shift-click to remove.</li>
-            <li><strong>Direct Keyboard Input</strong>: Click the equation box to type mathematical operators and expressions (<code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>( )</code>, <code>min()</code>, <code>max()</code>, <code>clamp()</code>, <code>abs()</code>) directly on your keyboard.</li>
+            <li><strong>Click-to-Add Cell References</strong>: With the THEN cell popup open, click any cell in either
+              the WHEN or THEN grid to append its position badge (e.g. <code>[0, 1]</code>) into the equation.</li>
+            <li><strong>Uneditable Badges & Relative Mode</strong>: Cell references appear as uneditable badges directly
+              inside the equation text. Badges default to absolute positions that remain fixed when copying cells.
+              <strong>Right-click</strong> any badge directly inside the box to toggle it into relative mode
+              (<code>~[dx, dy]</code>), which shifts dynamically with cell copy offsets. Shift-click to remove.</li>
+            <li><strong>Direct Keyboard Input</strong>: Click the equation box to type mathematical operators and
+              expressions (<code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>( )</code>,
+              <code>min()</code>, <code>max()</code>, <code>clamp()</code>, <code>abs()</code>) directly on your
+              keyboard.</li>
           </ul>
         </div>
       </section>

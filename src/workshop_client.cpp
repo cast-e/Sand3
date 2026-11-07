@@ -23,18 +23,18 @@ std::mutex WorkshopClient::callback_mutex;
 std::queue<std::function<void()>> WorkshopClient::main_thread_callbacks;
 
 static std::string url_encode(const std::string& val) {
-		std::ostringstream escaped;
-		escaped.fill('0');
-		escaped << std::hex;
-		for (char c : val) {
-			if (isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' || c == '.' || c == '~') {
-				escaped << c;
-			} else {
-				escaped << '%' << std::uppercase << std::setw(2) << static_cast<int>(static_cast<unsigned char>(c));
-			}
+	std::ostringstream escaped;
+	escaped.fill('0');
+	escaped << std::hex;
+	for (char c : val) {
+		if (isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' || c == '.' || c == '~') {
+			escaped << c;
+		} else {
+			escaped << '%' << std::uppercase << std::setw(2) << static_cast<int>(static_cast<unsigned char>(c));
 		}
-		return escaped.str();
 	}
+	return escaped.str();
+}
 
 static std::string base64_encode(const uint8_t* data, size_t len) {
 	static const char b64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -182,13 +182,13 @@ const std::string& WorkshopClient::get_auth_token() { return auth_token; }
 
 void WorkshopClient::set_auth_token(const std::string& token) { auth_token = token; }
 
-void WorkshopClient::enqueue_main_thread(std::function<void()> cb) {
+void WorkshopClient::enqueue_main_thread(const std::function<void()>& cb) {
 	std::lock_guard<std::mutex> lock(callback_mutex);
-	main_thread_callbacks.push(std::move(cb));
+	main_thread_callbacks.push(cb);
 }
 
-void WorkshopClient::enqueue_task_completion(std::function<void()> cb) {
-	enqueue_main_thread([cb = std::move(cb)]() {
+void WorkshopClient::enqueue_task_completion(const std::function<void()>& cb) {
+	enqueue_main_thread([cb]() {
 		Window::decrement_busy();
 		if (cb) {
 			cb();
@@ -605,7 +605,7 @@ bool WorkshopClient::http_download_file(const std::string& url, const std::strin
 }
 
 void WorkshopClient::login(const std::string& username, const std::string& password,
-						   std::function<void(bool success, const std::string& error)> callback) {
+						   const std::function<void(bool success, const std::string& error)>& callback) {
 	Window::increment_busy();
 	std::thread([username, password, callback]() {
 		std::string url = base_url + "/workshop/auth/login";
@@ -650,7 +650,7 @@ void WorkshopClient::login(const std::string& username, const std::string& passw
 }
 
 void WorkshopClient::register_user(const std::string& username, const std::string& password,
-								   std::function<void(bool success, const std::string& error)> callback) {
+								   const std::function<void(bool success, const std::string& error)>& callback) {
 	Window::increment_busy();
 	std::thread([username, password, callback]() {
 		std::string url = base_url + "/workshop/auth/register";
@@ -694,7 +694,7 @@ void WorkshopClient::register_user(const std::string& username, const std::strin
 	}).detach();
 }
 
-void WorkshopClient::check_auth(std::function<void(bool success, const std::string& username)> callback) {
+void WorkshopClient::check_auth(const std::function<void(bool success, const std::string& username)>& callback) {
 	Window::increment_busy();
 	if (auth_token.empty()) {
 		enqueue_task_completion([callback]() { callback(false, ""); });
@@ -738,14 +738,14 @@ void WorkshopClient::logout() {
 
 void WorkshopClient::fetch_items(
 	const std::string& type, const std::string& sort, const std::string& query,
-	std::function<void(bool success, const std::vector<WorkshopItemClient>& items, int total)> callback) {
+	const std::function<void(bool success, const std::vector<WorkshopItemClient>& items, int total)>& callback) {
 	fetch_items(type, sort, query, "", false, callback);
 }
 
 void WorkshopClient::fetch_items(
 	const std::string& type, const std::string& sort, const std::string& query, const std::string& author,
 	bool favorites,
-	std::function<void(bool success, const std::vector<WorkshopItemClient>& items, int total)> callback) {
+	const std::function<void(bool success, const std::vector<WorkshopItemClient>& items, int total)>& callback) {
 	Window::increment_busy();
 	std::thread([type, sort, query, author, favorites, callback]() {
 		std::string url =
@@ -790,7 +790,7 @@ void WorkshopClient::fetch_items(
 }
 
 void WorkshopClient::fetch_item(const std::string& id,
-								std::function<void(bool success, const WorkshopItemClient& item)> callback) {
+								const std::function<void(bool success, const WorkshopItemClient& item)>& callback) {
 	Window::increment_busy();
 	std::thread([id, callback]() {
 		std::string url = base_url + "/workshop/items/" + id + "?client_uuid=" + get_client_uuid();
@@ -813,7 +813,7 @@ void WorkshopClient::fetch_item(const std::string& id,
 }
 
 void WorkshopClient::check_item_exists(const std::string& id,
-									   std::function<void(bool exists, int http_status)> callback) {
+									   const std::function<void(bool exists, int http_status)>& callback) {
 	if (id.empty()) {
 		if (callback) {
 			callback(false, 404);
@@ -836,7 +836,7 @@ void WorkshopClient::check_item_exists(const std::string& id,
 
 void WorkshopClient::fetch_set_saves(
 	const std::string& set_id,
-	std::function<void(bool success, const std::vector<WorkshopItemClient>& saves)> callback) {
+	const std::function<void(bool success, const std::vector<WorkshopItemClient>& saves)>& callback) {
 	Window::increment_busy();
 	std::thread([set_id, callback]() {
 		std::string url = base_url + "/workshop/items/sets/" + set_id + "/saves";
@@ -866,7 +866,7 @@ void WorkshopClient::fetch_set_saves(
 
 void WorkshopClient::fetch_set_stamps(
 	const std::string& set_id,
-	std::function<void(bool success, const std::vector<WorkshopItemClient>& stamps)> callback) {
+	const std::function<void(bool success, const std::vector<WorkshopItemClient>& stamps)>& callback) {
 	Window::increment_busy();
 	std::thread([set_id, callback]() {
 		std::string url = base_url + "/workshop/items/sets/" + set_id + "/stamps";
@@ -896,7 +896,7 @@ void WorkshopClient::fetch_set_stamps(
 
 void WorkshopClient::fetch_item_versions(
 	const std::string& item_id,
-	std::function<void(bool success, const std::vector<WorkshopItemVersion>& versions)> callback) {
+	const std::function<void(bool success, const std::vector<WorkshopItemVersion>& versions)>& callback) {
 	Window::increment_busy();
 	std::thread([item_id, callback]() {
 		std::string url = base_url + "/workshop/items/" + item_id + "/versions";
@@ -929,7 +929,7 @@ void WorkshopClient::fetch_item_versions(
 }
 
 void WorkshopClient::download_item(const std::string& id, const std::string& target_path,
-								   std::function<void(bool success, const std::string& path)> callback) {
+								   const std::function<void(bool success, const std::string& path)>& callback) {
 	Window::increment_busy();
 	std::thread([id, target_path, callback]() {
 		std::string url = base_url + "/workshop/items/" + id + "/download";
@@ -940,7 +940,7 @@ void WorkshopClient::download_item(const std::string& id, const std::string& tar
 }
 
 void WorkshopClient::download_item_version(const std::string& id, int version, const std::string& target_path,
-										   std::function<void(bool success, const std::string& path)> callback) {
+										   const std::function<void(bool success, const std::string& path)>& callback) {
 	Window::increment_busy();
 	std::thread([id, version, target_path, callback]() {
 		std::string url = base_url + "/workshop/items/" + id + "/download?version=" + std::to_string(version);
@@ -951,7 +951,7 @@ void WorkshopClient::download_item_version(const std::string& id, int version, c
 }
 
 void WorkshopClient::download_thumbnail(const std::string& id, const std::string& target_path,
-										std::function<void(bool success, const std::string& path)> callback) {
+										const std::function<void(bool success, const std::string& path)>& callback) {
 	std::thread([id, target_path, callback]() {
 		std::string url = base_url + "/workshop/items/" + id + "/thumbnail";
 		bool ok = http_download_file(url, target_path);
@@ -961,7 +961,7 @@ void WorkshopClient::download_thumbnail(const std::string& id, const std::string
 }
 
 void WorkshopClient::toggle_like(const std::string& id,
-								 std::function<void(bool success, bool is_liked, int count)> callback) {
+								 const std::function<void(bool success, bool is_liked, int count)>& callback) {
 	std::thread([id, callback]() {
 		std::string url = base_url + "/workshop/items/" + id + "/like";
 		nlohmann::json body;
@@ -987,7 +987,7 @@ void WorkshopClient::toggle_like(const std::string& id,
 }
 
 void WorkshopClient::toggle_favorite(const std::string& id,
-									 std::function<void(bool success, bool is_favorited, int count)> callback) {
+									 const std::function<void(bool success, bool is_favorited, int count)>& callback) {
 	std::thread([id, callback]() {
 		std::string url = base_url + "/workshop/items/" + id + "/favorite";
 		nlohmann::json body;
@@ -1012,7 +1012,8 @@ void WorkshopClient::toggle_favorite(const std::string& id,
 	}).detach();
 }
 
-void WorkshopClient::toggle_private(const std::string& id, std::function<void(bool success, int is_private)> callback) {
+void WorkshopClient::toggle_private(const std::string& id,
+									const std::function<void(bool success, int is_private)>& callback) {
 	Window::increment_busy();
 	std::thread([id, callback]() {
 		std::string url = base_url + "/workshop/items/" + id + "/toggle-private";
@@ -1035,7 +1036,7 @@ void WorkshopClient::toggle_private(const std::string& id, std::function<void(bo
 }
 
 void WorkshopClient::submit_report(const std::string& id, const std::string& reason, const std::string& details,
-								   std::function<void(bool success, const std::string& message)> callback) {
+								   const std::function<void(bool success, const std::string& message)>& callback) {
 	std::thread([id, reason, details, callback]() {
 		std::string url = base_url + "/workshop/items/" + id + "/report";
 		nlohmann::json body;
@@ -1062,7 +1063,7 @@ void WorkshopClient::publish_item(
 	const std::string& type, const std::string& title, const std::string& description, const std::string& author,
 	const std::string& parent_set_id, const std::vector<uint8_t>& file_bytes, const std::string& file_ext,
 	const std::string& meta_json, const std::string& set_hash, const std::string& thumbnail_data,
-	std::function<void(bool success, const std::string& created_id, const std::string& error)> callback,
+	const std::function<void(bool success, const std::string& created_id, const std::string& error)>& callback,
 	const std::string& forked_from_id, int forked_from_version, bool is_private) {
 	Window::increment_busy();
 	std::thread([type, title, description, author, parent_set_id, file_bytes, file_ext, meta_json, set_hash,
@@ -1132,7 +1133,8 @@ void WorkshopClient::update_item(const std::string& id, const std::string& title
 								 int version, const std::string& changelog, const std::vector<uint8_t>& file_bytes,
 								 const std::string& file_ext, const std::string& meta_json, const std::string& set_hash,
 								 const std::string& thumbnail_data,
-								 std::function<void(bool success, const std::string& error)> callback, int is_private) {
+								 const std::function<void(bool success, const std::string& error)>& callback,
+								 int is_private) {
 	Window::increment_busy();
 	std::thread([id, title, description, version, changelog, file_bytes, file_ext, meta_json, set_hash, thumbnail_data,
 				 callback, is_private]() {
@@ -1185,13 +1187,13 @@ void WorkshopClient::update_item(const std::string& id, const std::string& title
 
 void WorkshopClient::update_item_metadata(const std::string& id, const std::string& title,
 										  const std::string& description, const std::string& meta_json,
-										  std::function<void(bool success, const std::string& error)> callback,
+										  const std::function<void(bool success, const std::string& error)>& callback,
 										  int is_private) {
 	update_item(id, title, description, 0, "", {}, "", meta_json, "", "", callback, is_private);
 }
 
 void WorkshopClient::delete_item(const std::string& id,
-								 std::function<void(bool success, const std::string& error)> callback) {
+								 const std::function<void(bool success, const std::string& error)>& callback) {
 	Window::increment_busy();
 	std::thread([id, callback]() {
 		std::string url = base_url + "/workshop/items/" + id;

@@ -63,88 +63,90 @@ public:
 	static const std::string& get_auth_token();
 	static void set_auth_token(const std::string& token);
 	static void login(const std::string& username, const std::string& password,
-					  std::function<void(bool success, const std::string& error)> callback);
+					  const std::function<void(bool success, const std::string& error)>& callback);
 	static void register_user(const std::string& username, const std::string& password,
-							  std::function<void(bool success, const std::string& error)> callback);
-	static void check_auth(std::function<void(bool success, const std::string& username)> callback);
+							  const std::function<void(bool success, const std::string& error)>& callback);
+	static void check_auth(const std::function<void(bool success, const std::string& username)>& callback);
 	static void logout();
 
-	static void
-	fetch_items(const std::string& type, const std::string& sort, const std::string& query,
-				std::function<void(bool success, const std::vector<WorkshopItemClient>& items, int total)> callback);
+	static void fetch_items(
+		const std::string& type, const std::string& sort, const std::string& query,
+		const std::function<void(bool success, const std::vector<WorkshopItemClient>& items, int total)>& callback);
 
-	static void
-	fetch_items(const std::string& type, const std::string& sort, const std::string& query, const std::string& author,
-				bool favorites,
-				std::function<void(bool success, const std::vector<WorkshopItemClient>& items, int total)> callback);
+	static void fetch_items(
+		const std::string& type, const std::string& sort, const std::string& query, const std::string& author,
+		bool favorites,
+		const std::function<void(bool success, const std::vector<WorkshopItemClient>& items, int total)>& callback);
 
-	static void
-	fetch_items(const std::string& type, const std::string& sort, const std::string& query, const std::string& author,
-				std::function<void(bool success, const std::vector<WorkshopItemClient>& items, int total)> callback) {
+	static void fetch_items(
+		const std::string& type, const std::string& sort, const std::string& query, const std::string& author,
+		const std::function<void(bool success, const std::vector<WorkshopItemClient>& items, int total)>& callback) {
 		fetch_items(type, sort, query, author, false, callback);
 	}
 
 	static void fetch_item(const std::string& id,
-						   std::function<void(bool success, const WorkshopItemClient& item)> callback);
+						   const std::function<void(bool success, const WorkshopItemClient& item)>& callback);
 
-	static void check_item_exists(const std::string& id, std::function<void(bool exists, int http_status)> callback);
+	static void check_item_exists(const std::string& id,
+								  const std::function<void(bool exists, int http_status)>& callback);
 
 	static void
 	fetch_set_saves(const std::string& set_id,
-					std::function<void(bool success, const std::vector<WorkshopItemClient>& saves)> callback);
+					const std::function<void(bool success, const std::vector<WorkshopItemClient>& saves)>& callback);
 
 	static void
 	fetch_set_stamps(const std::string& set_id,
-					 std::function<void(bool success, const std::vector<WorkshopItemClient>& stamps)> callback);
+					 const std::function<void(bool success, const std::vector<WorkshopItemClient>& stamps)>& callback);
 
-	static void
-	fetch_item_versions(const std::string& item_id,
-						std::function<void(bool success, const std::vector<WorkshopItemVersion>& versions)> callback);
+	static void fetch_item_versions(
+		const std::string& item_id,
+		const std::function<void(bool success, const std::vector<WorkshopItemVersion>& versions)>& callback);
 
 	static void download_item(const std::string& id, const std::string& target_path,
-							  std::function<void(bool success, const std::string& path)> callback);
+							  const std::function<void(bool success, const std::string& path)>& callback);
 
 	static void download_item_version(const std::string& id, int version, const std::string& target_path,
-									  std::function<void(bool success, const std::string& path)> callback);
+									  const std::function<void(bool success, const std::string& path)>& callback);
 
 	static void download_thumbnail(const std::string& id, const std::string& target_path,
-								   std::function<void(bool success, const std::string& path)> callback);
+								   const std::function<void(bool success, const std::string& path)>& callback);
 
 	static void toggle_like(const std::string& id,
-							std::function<void(bool success, bool is_liked, int count)> callback);
+							const std::function<void(bool success, bool is_liked, int count)>& callback);
 
 	static void toggle_favorite(const std::string& id,
-								std::function<void(bool success, bool is_favorited, int count)> callback);
+								const std::function<void(bool success, bool is_favorited, int count)>& callback);
 
-	static void toggle_private(const std::string& id, std::function<void(bool success, int is_private)> callback);
+	static void toggle_private(const std::string& id,
+							   const std::function<void(bool success, int is_private)>& callback);
 
 	static void submit_report(const std::string& id, const std::string& reason, const std::string& details,
-							  std::function<void(bool success, const std::string& message)> callback);
+							  const std::function<void(bool success, const std::string& message)>& callback);
 
-	static void
-	publish_item(const std::string& type, const std::string& title, const std::string& description,
-				 const std::string& author, const std::string& parent_set_id, const std::vector<uint8_t>& file_bytes,
-				 const std::string& file_ext, const std::string& meta_json, const std::string& set_hash,
-				 const std::string& thumbnail_data,
-				 std::function<void(bool success, const std::string& created_id, const std::string& error)> callback,
-				 const std::string& forked_from_id = "", int forked_from_version = 0, bool is_private = false);
+	static void publish_item(
+		const std::string& type, const std::string& title, const std::string& description, const std::string& author,
+		const std::string& parent_set_id, const std::vector<uint8_t>& file_bytes, const std::string& file_ext,
+		const std::string& meta_json, const std::string& set_hash, const std::string& thumbnail_data,
+		const std::function<void(bool success, const std::string& created_id, const std::string& error)>& callback,
+		const std::string& forked_from_id = "", int forked_from_version = 0, bool is_private = false);
 
 	static void update_item(const std::string& id, const std::string& title, const std::string& description,
 							int version, const std::string& changelog, const std::vector<uint8_t>& file_bytes,
 							const std::string& file_ext, const std::string& meta_json, const std::string& set_hash,
 							const std::string& thumbnail_data,
-							std::function<void(bool success, const std::string& error)> callback, int is_private = -1);
+							const std::function<void(bool success, const std::string& error)>& callback,
+							int is_private = -1);
 
 	static void update_item_metadata(const std::string& id, const std::string& title, const std::string& description,
 									 const std::string& meta_json,
-									 std::function<void(bool success, const std::string& error)> callback,
+									 const std::function<void(bool success, const std::string& error)>& callback,
 									 int is_private = -1);
 
 	static void delete_item(const std::string& id,
-							std::function<void(bool success, const std::string& error)> callback);
+							const std::function<void(bool success, const std::string& error)>& callback);
 
-	static void enqueue_main_thread(std::function<void()> cb);
-	static void enqueue_task_completion(std::function<void()> cb);
+	static void enqueue_main_thread(const std::function<void()>& cb);
+	static void enqueue_task_completion(const std::function<void()>& cb);
 
 private:
 	static std::string base_url;

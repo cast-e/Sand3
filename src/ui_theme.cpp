@@ -316,8 +316,9 @@ void UITheme::render_theme_preview_window() {
 	if (!s_show_theme_preview)
 		return;
 
-	ImGui::SetNextWindowSize(ImVec2(350.0f, 0.0f), ImGuiCond_FirstUseEver);
-	ImGui::SetNextWindowPos(ImVec2(30.0f, 60.0f), ImGuiCond_FirstUseEver);
+	ImGui::SetNextWindowSize(ImVec2(350.0f, 0.0f), ImGuiCond_Always);
+	ImGui::SetNextWindowPos(ImVec2(static_cast<float>(ConfigManager::get_config().ui.sidebar_width) + 60.0f, 60.0f),
+							ImGuiCond_Always);
 
 	if (ImGui::Begin("Live Theme Preview###theme_preview", &s_show_theme_preview, ImGuiWindowFlags_AlwaysAutoResize)) {
 		const auto& style = ImGui::GetStyle();
@@ -375,7 +376,8 @@ void UITheme::render_theme_preview_window() {
 			static int selected_item = 1;
 			for (int i = 0; i < 2; ++i) {
 				char sel_lbl[32];
-				std::snprintf(sel_lbl, sizeof(sel_lbl), "Selectable Row %d%s", i + 1, (selected_item == i) ? " (Selected)" : "");
+				std::snprintf(sel_lbl, sizeof(sel_lbl), "Selectable Row %d%s", i + 1,
+							  (selected_item == i) ? " (Selected)" : "");
 				if (ImGui::Selectable(sel_lbl, selected_item == i)) {
 					selected_item = i;
 				}
@@ -389,7 +391,8 @@ void UITheme::render_theme_preview_window() {
 
 			if (ImGui::BeginChild("##prev_card", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY)) {
 				ImGui::Text("Child Frame / Card Panel");
-				ImGui::TextDisabled("Child Border: %.1f px | Rounding: %.1f px", style.ChildBorderSize, style.ChildRounding);
+				ImGui::TextDisabled("Child Border: %.1f px | Rounding: %.1f px", style.ChildBorderSize,
+									style.ChildRounding);
 				ImGui::Spacing();
 
 				ImGui::Text("Grid Cells & Frame Rounding:");
@@ -397,13 +400,11 @@ void UITheme::render_theme_preview_window() {
 				ImVec2 cell_pos = ImGui::GetCursorScreenPos();
 				float cell_sz = 26.0f;
 				float cell_spacing = 4.0f;
-				ImU32 cell_cols[3] = {
-					ImGui::GetColorU32(ImVec4(0.85f, 0.4f, 0.2f, 1.0f)),
-					ImGui::GetColorU32(ImVec4(0.2f, 0.5f, 0.85f, 1.0f)),
-					ImGui::GetColorU32(style.Colors[ImGuiCol_FrameBg])
-				};
+				ImU32 cell_cols[3] = {ImGui::GetColorU32(ImVec4(0.85f, 0.4f, 0.2f, 1.0f)),
+									  ImGui::GetColorU32(ImVec4(0.2f, 0.5f, 0.85f, 1.0f)),
+									  ImGui::GetColorU32(style.Colors[ImGuiCol_FrameBg])};
 				for (int c = 0; c < 3; ++c) {
-					ImVec2 p_min(cell_pos.x + c * (cell_sz + cell_spacing), cell_pos.y);
+					ImVec2 p_min(cell_pos.x + static_cast<float>(c) * (cell_sz + cell_spacing), cell_pos.y);
 					ImVec2 p_max(p_min.x + cell_sz, p_min.y + cell_sz);
 					dl->AddRectFilled(p_min, p_max, cell_cols[c], style.FrameRounding);
 					dl->AddRect(p_min, p_max, ImGui::GetColorU32(ImGuiCol_Border), style.FrameRounding);
@@ -533,13 +534,6 @@ void UITheme::render_theme_editor() {
 			if (UIWidgets::custom_checkbox("Cells##show_cells", &show_cells, IconID::Brick,
 										   "Display count of active cells in header")) {
 				cfg.ui.show_active_cells = show_cells;
-				ConfigManager::save();
-			}
-			ImGui::SameLine(0.0f, get_spacing());
-			bool show_status = cfg.ui.show_simulation_status;
-			if (UIWidgets::custom_checkbox("Status##show_status", &show_status, IconID::Play,
-										   "Display PAUSED or RUNNING status indicator in header")) {
-				cfg.ui.show_simulation_status = show_status;
 				ConfigManager::save();
 			}
 		}

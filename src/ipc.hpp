@@ -11,7 +11,7 @@ public:
 
 	static void start_server();
 
-	static void poll(std::function<void(const std::string&)> on_uri_received);
+	static void poll(const std::function<void(const std::string&)>& on_uri_received);
 
 	static void cleanup();
 };

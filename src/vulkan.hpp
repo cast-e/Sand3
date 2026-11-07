@@ -22,22 +22,29 @@ struct GpuPushConstants {
 	uint32_t heatmap_flags;
 	float heatmap_view_min;
 	float heatmap_view_max;
-	uint32_t attr_layout;
+	uint32_t cell_stride_u32;
+	uint32_t mat_bits;
+	uint32_t attr_offsets_packed;
+	uint32_t attr_bits_packed;
 	uint32_t attr_types;
+	int32_t hovered_x;
+	int32_t hovered_y;
 };
 
 struct GpuAttrCondition {
-	float const_val;
-	uint32_t attr_index;
 	uint32_t op;
-	uint32_t target;
+	uint32_t attr_index;
+	uint32_t expr_start;
+	uint32_t expr_count;
 };
 
 struct GpuCondition {
 	int32_t dx;
 	int32_t dy;
+	uint32_t high_allowed_info;
+	uint32_t pad;
 	uint32_t allowed_mask[8];
-	GpuAttrCondition attr_conds[2];
+	GpuAttrCondition attr_conds[3];
 };
 
 struct GpuAttrAction {
@@ -68,7 +75,7 @@ struct GpuRule {
 	uint32_t flags;
 };
 
-struct GpuGradientStop {
+struct alignas(16) GpuGradientStop {
 	float r;
 	float g;
 	float b;
@@ -77,22 +84,24 @@ struct GpuGradientStop {
 	float pad[3];
 };
 
-struct GpuColorModifier {
+struct alignas(16) GpuColorModifier {
 	int32_t attr_index;
 	float attr_min;
 	float attr_max;
 	uint32_t stop_count;
-	GpuGradientStop stops[8];
+	GpuGradientStop stops[16];
 };
 
 struct GpuMaterial {
 	uint32_t rule_start;
 	uint32_t rule_count;
 	uint32_t color;
+	uint32_t mod_start;
+	uint32_t mod_count;
 	float default_attr[3];
-	uint32_t pad[2];
-	GpuColorModifier modifiers[2];
 };
+
+static_assert(sizeof(GpuMaterial) == 32, "GpuMaterial must be 32 bytes");
 
 struct GpuAttrMeta {
 	float min_val;
@@ -108,22 +117,23 @@ struct GpuExprOp {
 	float val;
 };
 
-struct GpuRulesHeader {
-	GpuMaterial materials[256];
+struct alignas(16) GpuRulesHeader {
+	GpuMaterial materials[65536];
 	GpuAttrMeta attr_meta[3];
 	uint32_t total_rules;
 	uint32_t total_variants;
 	uint32_t total_conditions;
 	uint32_t total_actions;
 	uint32_t total_expr_ops;
-	uint32_t heatmap_stop_count;
-	uint32_t pad_h[2];
-	GpuGradientStop heatmap_stops[8];
-	GpuRule rules[2048];
-	GpuRuleVariant variants[4096];
+	uint32_t heatmap_stop_count[3];
+	GpuGradientStop heatmap_stops[3][32];
+	GpuColorModifier color_modifiers[512];
+	GpuRule rules[4096];
+	GpuRuleVariant variants[8192];
 	GpuCondition conditions[32768];
 	GpuAction actions[16384];
-	GpuExprOp expr_ops[4096];
+	GpuExprOp expr_ops[8192];
+	uint32_t high_mat_ids[16384];
 };
 
 class Vulkan {
@@ -138,13 +148,14 @@ public:
 	static void update_rules();
 	static void step(uint32_t frame_count, bool upload_pending = false);
 
-	static void upload_grid(const Cell* cells, uint32_t count);
-	static void download_grid(Cell* cells, uint32_t count);
+	static void upload_grid_from_cpu();
+	static void download_grid_to_cpu();
+	static void write_staging_cell(uint32_t idx, const Cell& cell);
+	static Cell get_hovered_cell(uint32_t x, uint32_t y);
 	static void copy_staging_to_grid();
 	static void clear();
 
 	static uint32_t* get_display_buffer();
-	static Cell* get_staging_cells() { return staging_mapped; }
 	static uint32_t get_changed_cells();
 
 	static void set_heatmap_mode(int attr_idx) { heatmap_attr_index = attr_idx; }
@@ -155,12 +166,17 @@ public:
 	static bool is_integrated_gpu() { return is_integrated; }
 
 private:
+	static VkDeviceSize get_active_grid_bytes();
+	static void fill_push_constants(GpuPushConstants& pc);
+
 	static bool initialized;
 	static bool is_integrated;
 	static bool prevent_downclocking;
 	static int heatmap_attr_index;
 	static uint32_t width;
 	static uint32_t height;
+	static int last_sampled_hover_x;
+	static int last_sampled_hover_y;
 
 	static VkInstance instance;
 	static VkPhysicalDevice physical_device;
@@ -199,7 +215,7 @@ private:
 
 	static VkBuffer staging_buffer;
 	static VkDeviceMemory staging_memory;
-	static Cell* staging_mapped;
+	static void* staging_mapped;
 
 	static uint32_t find_memory_type(uint32_t type_filter, VkMemoryPropertyFlags preferred,
 									 VkMemoryPropertyFlags required);

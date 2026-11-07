@@ -29,7 +29,7 @@ struct UIConfig {
 	ImVec4 selection_box_fill = ImVec4(50.0f / 255.0f, 150.0f / 255.0f, 1.0f, 30.0f / 255.0f);
 	ImVec4 tutorial_highlight_color = ImVec4(0.88f, 0.32f, 0.32f, 1.0f);
 
-	float base_spacing = 6.0f;
+	float base_spacing = 5.0f;
 	float window_padding_x = 12.0f;
 	float window_padding_y = 12.0f;
 	float frame_padding_x = 8.0f;
@@ -76,6 +76,12 @@ struct Config {
 	bool prevent_downclock = true;
 	bool allow_large_neighborhoods = false;
 	uint32_t compression_quality = 2;
+
+	std::string last_session_set;
+	std::string last_session_save;
+	bool has_saved_session = false;
+	uint32_t last_session_width = 0;
+	uint32_t last_session_height = 0;
 
 	UIConfig ui;
 

@@ -47,12 +47,16 @@ class UIRuleEditor;
 class UIMaterialEditor;
 class UISetManager;
 class UISaveManager;
+class UIModals;
+class SaveManager;
 
 class UI {
 	friend class UIRuleEditor;
 	friend class UIMaterialEditor;
 	friend class UISetManager;
 	friend class UISaveManager;
+	friend class UIModals;
+	friend class SaveManager;
 
 public:
 	UI() = delete;
@@ -82,9 +86,10 @@ public:
 	static void apply_theme_style(ImGuiStyle& style, const struct UIConfig& cfg);
 
 	static BrushShape get_brush_shape() { return brush_shape; }
-	static uint8_t get_selected_id() { return selected_id; }
-	static void set_selected_id(uint8_t id) { selected_id = id; }
+	static MaterialID get_selected_id() { return selected_id; }
+	static void set_selected_id(MaterialID id) { selected_id = id; }
 	static bool brush_overwrite_attributes;
+	static bool brush_air_mask;
 	static bool attr_brush_continuous;
 	static bool has_attributes;
 	static void update_attribute_status();
@@ -108,8 +113,8 @@ public:
 
 	static void copy_selection();
 	static void cut_selection();
-	static void fill_selection(uint8_t id);
-	static void flood_fill(uint32_t start_x, uint32_t start_y, uint8_t fill_mat);
+	static void fill_selection(MaterialID id);
+	static void flood_fill(uint32_t start_x, uint32_t start_y, MaterialID fill_mat);
 	static void flood_fill_attribute(uint32_t start_x, uint32_t start_y, uint8_t attr_idx, float val, bool set_exact);
 	static void rotate_selection(bool clockwise = true);
 	static void paste_clipboard();
@@ -141,19 +146,17 @@ public:
 
 	struct MaterialShortcutItem {
 		std::string name;
-		uint8_t id = 0;
+		MaterialID id = 0;
 		std::string custom_shortcut;
 		std::string effective_shortcut;
 		bool is_custom = false;
 	};
 
 	static std::vector<MaterialShortcutItem> get_all_material_shortcuts();
-	static std::string get_effective_material_shortcut(uint8_t id);
+	static std::string get_effective_material_shortcut(MaterialID id);
 
 	static void set_sidebar_tab(int tab_idx);
 	static int get_sidebar_tab();
-	static void set_options_expanded(bool expanded);
-	static bool is_options_expanded();
 
 	static ImVec2 get_header_min();
 	static ImVec2 get_header_max();
@@ -185,7 +188,7 @@ private:
 
 	static int selected_save_id;
 	static int selected_stamp_id;
-	static uint8_t selected_id;
+	static MaterialID selected_id;
 	static int mouse_size;
 	static BrushShape brush_shape;
 

@@ -10,6 +10,7 @@
 #include "config_manager.hpp"
 #include "grid.hpp"
 #include "ipc.hpp"
+#include "save_manager.hpp"
 #include "set_manager.hpp"
 #include "ui.hpp"
 #include "window.hpp"
@@ -58,7 +59,22 @@ int main(int argc, char* argv[]) {
 	ConfigManager::load();
 	UI::init();
 
-	SetManager::set_current_set(SetManager::get_sets()[0]);
+	const auto& cfg = ConfigManager::get_config();
+	bool session_restored = false;
+	if (cfg.has_saved_session && !cfg.last_session_set.empty()) {
+		session_restored = SaveManager::restore_session_state();
+	}
+	if (!session_restored) {
+		auto sets = SetManager::get_sets();
+		if (!sets.empty()) {
+			if (!cfg.last_session_set.empty() &&
+				std::find(sets.begin(), sets.end(), cfg.last_session_set) != sets.end()) {
+				SetManager::set_current_set(cfg.last_session_set);
+			} else {
+				SetManager::set_current_set(sets[0]);
+			}
+		}
+	}
 
 	if (!uri_arg.empty()) {
 		UI::handle_uri(uri_arg);

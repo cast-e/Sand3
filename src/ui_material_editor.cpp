@@ -1,6 +1,7 @@
 #include "ui_material_editor.hpp"
 
 #include <fmt/format.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -17,7 +18,6 @@
 #include "ui.hpp"
 #include "ui_modals.hpp"
 #include "ui_rule_editor.hpp"
-#include "ui_shortcuts.hpp"
 #include "ui_theme.hpp"
 #include "ui_widgets.hpp"
 #include "undo_manager.hpp"
@@ -37,52 +37,53 @@ void UIMaterialEditor::render(int forced_sidebar_tab) {
 		bool rebuild_needed = false;
 		bool unsaved_changes = false;
 
-		uint8_t selected_id = UI::get_selected_id();
+		MaterialID selected_id = UI::get_selected_id();
 
 		if (ImGui::CollapsingHeader("Materials List", ImGuiTreeNodeFlags_DefaultOpen)) {
-			float list_h = static_cast<float>(cfg.ui.material_list_height > 0 ? cfg.ui.material_list_height : 150);
+			auto list_h = static_cast<float>(cfg.ui.material_list_height > 0 ? cfg.ui.material_list_height : 150);
 			ImVec2 m_list_min = ImGui::GetCursorScreenPos();
 			ImVec2 m_list_max = ImVec2(m_list_min.x + ImGui::GetContentRegionAvail().x, m_list_min.y + list_h);
 			UI::set_material_list_bounds(m_list_min, m_list_max);
 
 			ImGui::BeginChild("MaterialsListScroll", ImVec2(0, list_h), true);
 
-			for (size_t i = 1; i < materials.size(); ++i) {
-				std::string label = materials[i].name;
-
-				ImVec4 color = ImVec4(materials[i].color[0] / 255.f, materials[i].color[1] / 255.f,
-									  materials[i].color[2] / 255.f, 1.f);
-				if (UIWidgets::selectable_with_color((label + "##" + std::to_string(i)).c_str(), color,
-													  selected_id == materials[i].id)) {
-					selected_id = materials[i].id;
+			auto render_mat_row = [&](size_t i) {
+				const auto& m_item = materials[i];
+				ImVec4 color =
+					ImVec4(static_cast<float>(m_item.color[0]) / 255.f, static_cast<float>(m_item.color[1]) / 255.f,
+						   static_cast<float>(m_item.color[2]) / 255.f, 1.f);
+				if (UIWidgets::selectable_with_color((m_item.name + "##" + std::to_string(i)).c_str(), color,
+													 selected_id == m_item.id)) {
+					selected_id = m_item.id;
 					UI::set_selected_id(selected_id);
 				}
 				if (ImGui::IsItemHovered()) {
-					std::string sc = UI::get_effective_material_shortcut(materials[i].id);
+					std::string sc = UI::get_effective_material_shortcut(m_item.id);
 					if (!sc.empty()) {
-						ImGui::SetTooltip("Has %zu rule%s\nShortcut: %s", materials[i].rules.size(),
-										  (materials[i].rules.size() == 1 ? "" : "s"), sc.c_str());
+						ImGui::SetTooltip("Has %zu rule%s\nShortcut: %s", m_item.rules.size(),
+										  (m_item.rules.size() == 1 ? "" : "s"), sc.c_str());
 					} else {
-						ImGui::SetTooltip("Has %zu rule%s", materials[i].rules.size(),
-										  (materials[i].rules.size() == 1 ? "" : "s"));
+						ImGui::SetTooltip("Has %zu rule%s", m_item.rules.size(), (m_item.rules.size() == 1 ? "" : "s"));
 					}
 				}
-			}
+			};
 
-			ImVec4 color = ImVec4(materials[0].color[0] / 255.f, materials[0].color[1] / 255.f,
-								  materials[0].color[2] / 255.f, 1.f);
-			if (UIWidgets::selectable_with_color((materials[0].name + "##0").c_str(), color, selected_id == 0)) {
-				selected_id = 0;
-				UI::set_selected_id(selected_id);
-			}
-			if (ImGui::IsItemHovered()) {
-				std::string sc = UI::get_effective_material_shortcut(0);
-				if (!sc.empty()) {
-					ImGui::SetTooltip("Has %zu rule%s\nShortcut: %s", materials[0].rules.size(),
-									  (materials[0].rules.size() == 1 ? "" : "s"), sc.c_str());
-				} else {
-					ImGui::SetTooltip("Has %zu rule%s", materials[0].rules.size(),
-									  (materials[0].rules.size() == 1 ? "" : "s"));
+			if (materials.size() > 64) {
+				ImGuiListClipper clipper;
+				clipper.Begin(static_cast<int>(materials.size()));
+				while (clipper.Step()) {
+					for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row) {
+						size_t idx =
+							(static_cast<size_t>(row) + 1 < materials.size()) ? static_cast<size_t>(row) + 1 : 0;
+						render_mat_row(idx);
+					}
+				}
+			} else {
+				for (size_t i = 1; i < materials.size(); ++i) {
+					render_mat_row(i);
+				}
+				if (!materials.empty()) {
+					render_mat_row(0);
 				}
 			}
 
@@ -127,7 +128,7 @@ void UIMaterialEditor::render(int forced_sidebar_tab) {
 								2.5f);
 
 			ImGui::Spacing();
-			const bool at_max = materials.size() == 255;
+			const bool at_max = materials.size() >= MAX_MATERIALS;
 			float mat_action_h = UITheme::get_button_height(-6.0f);
 			float mat_spacing = UITheme::get_spacing();
 
@@ -152,7 +153,7 @@ void UIMaterialEditor::render(int forced_sidebar_tab) {
 					float a_max = static_cast<float>(cur_set_meta.attributes[a].max_val);
 					new_mat.attr_color_modifiers[a].gradient = ColorGradient::create_default(a_min, a_max);
 				}
-				const uint8_t id = MaterialManager::add_material(new_mat);
+				const MaterialID id = MaterialManager::add_material(new_mat);
 				selected_id = id;
 				UI::set_selected_id(selected_id);
 				unsaved_changes = true;
@@ -183,7 +184,7 @@ void UIMaterialEditor::render(int forced_sidebar_tab) {
 					unique_name = base_name + "_" + std::to_string(copy_counter++);
 				}
 				duplicated_mat.name = unique_name;
-				const uint8_t id = MaterialManager::add_material(duplicated_mat);
+				const MaterialID id = MaterialManager::add_material(duplicated_mat);
 				selected_id = id;
 				UI::set_selected_id(selected_id);
 				unsaved_changes = true;
@@ -208,11 +209,7 @@ void UIMaterialEditor::render(int forced_sidebar_tab) {
 			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.7f, 0.2f, 0.2f, 1.0f));
 			ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.5f, 0.15f, 0.15f, 1.0f));
 			if (UIWidgets::button_with_icon("Delete", IconManager::get(IconID::Clear), ImVec2(80, mat_action_h))) {
-				UndoManager::push_snapshot("Delete Material");
-				MaterialManager::remove_material(selected_id);
-				selected_id = 0;
-				UI::set_selected_id(selected_id);
-				unsaved_changes = true;
+				UIModals::open_delete_material(selected_id, MaterialManager::get_material(selected_id).name);
 			}
 			ImGui::PopStyleColor(3);
 			if (disabled) {
@@ -250,39 +247,47 @@ void UIMaterialEditor::render(int forced_sidebar_tab) {
 				ImGui::SetTooltip("Rename the material configuration.");
 			}
 
+			static bool s_color_edit_snapshot_pushed = false;
 			float col[3] = {static_cast<float>(mat.color[0]) / 255.f, static_cast<float>(mat.color[1]) / 255.f,
 							static_cast<float>(mat.color[2]) / 255.f};
 			if (ImGui::ColorEdit3("Color", col)) {
-				UndoManager::push_snapshot("Edit Material Color");
+				if (!s_color_edit_snapshot_pushed) {
+					UndoManager::push_snapshot("Edit Material Color");
+					s_color_edit_snapshot_pushed = true;
+				}
 				mat.color[0] = static_cast<uint8_t>(col[0] * 255.f);
 				mat.color[1] = static_cast<uint8_t>(col[1] * 255.f);
 				mat.color[2] = static_cast<uint8_t>(col[2] * 255.f);
 				unsaved_changes = true;
 				MaterialManager::update_material_color(selected_id, mat);
 			}
+			if (!ImGui::IsItemActive()) {
+				s_color_edit_snapshot_pushed = false;
+			}
 			if (ImGui::IsItemHovered()) {
 				ImGui::SetTooltip("Pick color for this material in the simulator.");
 			}
 
 			std::string current_parent =
-				(mat.inherits_from == 255) ? "None" : MaterialManager::get_material(mat.inherits_from).name;
+				(mat.inherits_from == MATERIAL_NONE) ? "None" : MaterialManager::get_material(mat.inherits_from).name;
 			if (ImGui::BeginCombo("Inherit From", current_parent.c_str())) {
-				if (ImGui::Selectable("None", mat.inherits_from == 255)) {
+				if (ImGui::Selectable("None", mat.inherits_from == MATERIAL_NONE)) {
 					UndoManager::push_snapshot("Set Inheritance");
-					MaterialManager::set_material_inheritance(selected_id, 255);
+					MaterialManager::set_material_inheritance(selected_id, MATERIAL_NONE);
 					rebuild_needed = true;
 					unsaved_changes = true;
 				}
 				for (const auto& other_mat : materials) {
 					if (other_mat.id != selected_id && other_mat.name != mat.name) {
 						bool is_selected = (mat.inherits_from == other_mat.id);
-						ImVec4 o_col(other_mat.color[0] / 255.f, other_mat.color[1] / 255.f, other_mat.color[2] / 255.f,
-									 1.0f);
+						ImVec4 o_col(static_cast<float>(other_mat.color[0]) / 255.f,
+									 static_cast<float>(other_mat.color[1]) / 255.f,
+									 static_cast<float>(other_mat.color[2]) / 255.f, 1.0f);
 						if (UIWidgets::selectable_with_color(other_mat.name.c_str(), o_col, is_selected)) {
 							if (mat.inherits_from != other_mat.id) {
 								bool target_has_rules = false;
-								uint8_t curr = other_mat.id;
-								while (curr != 255) {
+								MaterialID curr = other_mat.id;
+								while (curr != MATERIAL_NONE) {
 									const auto& p = MaterialManager::get_material(curr);
 									if (p.id != curr)
 										break;
@@ -356,7 +361,7 @@ void UIMaterialEditor::render(int forced_sidebar_tab) {
 					ImGui::Text("%s", attr.name.c_str());
 					ImGui::SameLine(0.0f, UITheme::get_spacing());
 					if (UIWidgets::custom_checkbox(("##cmod_en_" + attr.name).c_str(), &enabled, IconID::ColorWheel,
-													"Enable continuous color modification based on this attribute")) {
+												   "Enable continuous color modification based on this attribute")) {
 						UndoManager::push_snapshot("Toggle Color Modifier");
 						cmod.enabled = enabled;
 						rebuild_needed = true;
@@ -366,7 +371,8 @@ void UIMaterialEditor::render(int forced_sidebar_tab) {
 						ImGui::Indent(18.0f);
 						float a_min = static_cast<float>(attr.min_val);
 						float a_max = static_cast<float>(attr.max_val);
-						if (UIWidgets::gradient_editor(("##cmod_grad_" + attr.name).c_str(), cmod.gradient, a_min, a_max)) {
+						if (UIWidgets::gradient_editor(("##cmod_grad_" + attr.name).c_str(), cmod.gradient, a_min,
+													   a_max)) {
 							UndoManager::push_snapshot("Edit Color Modifier Gradient");
 							rebuild_needed = true;
 							unsaved_changes = true;
@@ -387,7 +393,7 @@ void UIMaterialEditor::render(int forced_sidebar_tab) {
 
 		if (UIWidgets::button_with_icon("Add Rule", IconManager::get(IconID::Add))) {
 			if (selected_id == 0 && mat.rules.empty()) {
-				UIModals::open_empty_rule_warning(255);
+				UIModals::open_empty_rule_warning(MATERIAL_NONE);
 			} else {
 				UndoManager::push_snapshot("Add Rule");
 				RuleDefinition new_rule;
@@ -407,7 +413,8 @@ void UIMaterialEditor::render(int forced_sidebar_tab) {
 			RuleReference reference = mat.rule_order[r_id];
 			RuleDefinition rule = mat.get_effective_rule(r_id);
 			float btn_size = UITheme::get_button_height();
-			if (UIRuleEditor::render_rule_card(r_id, rule, reference, mat, materials, rebuild_needed, unsaved_changes, btn_size)) {
+			if (UIRuleEditor::render_rule_card(r_id, rule, reference, mat, materials, rebuild_needed, unsaved_changes,
+											   btn_size)) {
 				break;
 			}
 		}

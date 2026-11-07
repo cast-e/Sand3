@@ -21,7 +21,7 @@
 
 struct SimpleMaterialInfo {
 	std::string name;
-	uint8_t id = 0;
+	MaterialID id = 0;
 	std::array<uint8_t, 3> color = {255, 255, 255};
 };
 
@@ -51,7 +51,7 @@ static std::vector<SimpleMaterialInfo> get_materials_for_set(const std::string& 
 				nlohmann::json j = nlohmann::json::parse(file);
 				SimpleMaterialInfo info;
 				info.name = j.value("name", entry.path().stem().string());
-				info.id = j.value("id", static_cast<uint8_t>(0));
+				info.id = j.value("id", static_cast<MaterialID>(0));
 				if (j.contains("color") && j["color"].is_array() && j["color"].size() >= 3) {
 					info.color[0] = j["color"][0].get<uint8_t>();
 					info.color[1] = j["color"][1].get<uint8_t>();
@@ -87,16 +87,23 @@ std::string UIThumbnails::generate_thumbnail_base64(int type_idx, const std::str
 	}
 
 	auto mats = get_materials_for_set(target_set);
-	std::array<std::array<uint8_t, 3>, 256> id_to_color{};
-	for (int i = 0; i < 256; ++i) {
-		id_to_color[i] = {64, 64, 64};
+	MaterialID max_mat_id = 0;
+	for (const auto& m : mats) {
+		max_mat_id = std::max(max_mat_id, m.id);
 	}
+	std::vector<std::array<uint8_t, 3>> id_to_color(static_cast<size_t>(max_mat_id) + 1, {64, 64, 64});
 	for (const auto& m : mats) {
 		id_to_color[m.id] = m.color;
 	}
+	auto get_color = [&](MaterialID mid) -> std::array<uint8_t, 3> {
+		if (mid < id_to_color.size()) {
+			return id_to_color[mid];
+		}
+		return {64, 64, 64};
+	};
 
 	if (type_idx == 0) {
-		std::vector<uint8_t> grid_cells;
+		std::vector<Cell> save_cells;
 		uint32_t gw = 0, gh = 0;
 
 		if (!target_file.empty()) {
@@ -104,47 +111,32 @@ std::string UIThumbnails::generate_thumbnail_base64(int type_idx, const std::str
 			if (fname.length() < 5 || fname.substr(fname.length() - 5) != ".save") {
 				fname += ".save";
 			}
-			std::string fpath = SaveManager::get_saves_directory(target_set) + fname;
-			std::ifstream fin(std::filesystem::path(fpath), std::ios::binary);
-			if (fin.is_open()) {
-				std::string set_str;
-				std::getline(fin, set_str);
-				fin.read(reinterpret_cast<char*>(&gw), sizeof(gw));
-				fin.read(reinterpret_cast<char*>(&gh), sizeof(gh));
-				uint32_t num_blocks = 0;
-				fin.read(reinterpret_cast<char*>(&num_blocks), sizeof(num_blocks));
-				if (gw > 0 && gh > 0 && gw <= 4096 && gh <= 4096) {
-					grid_cells.resize(gw * gh);
-					if (!SaveManager::read_chunked_data(fin, num_blocks, grid_cells.size(), grid_cells.data())) {
-						grid_cells.clear();
-					}
-				}
-			}
+			SaveManager::load_stamp_from_file(fname, target_set, save_cells, gw, gh);
 		}
 
-		if (grid_cells.empty() && target_set == SetManager::get_current_set()) {
+		if (save_cells.empty() && target_set == SetManager::get_current_set()) {
 			gw = Grid::get_width();
 			gh = Grid::get_height();
 			if (gw > 0 && gh > 0) {
-				grid_cells.resize(gw * gh);
+				save_cells.resize(gw * gh);
 				for (uint32_t y = 0; y < gh; ++y) {
 					for (uint32_t x = 0; x < gw; ++x) {
-						grid_cells[y * gw + x] = Grid::get_cell(x, y);
+						save_cells[y * gw + x] = Grid::get_cell_full(x, y);
 					}
 				}
 			}
 		}
 
-		if (!grid_cells.empty() && gw > 0 && gh > 0) {
+		if (!save_cells.empty() && gw > 0 && gh > 0) {
 			for (int ty = 0; ty < 128; ++ty) {
-				int gy = (ty * gh) / 128;
+				int gy = (ty * static_cast<int>(gh)) / 128;
 				for (int tx = 0; tx < 128; ++tx) {
-					int gx = (tx * gw) / 128;
-					uint8_t mid = grid_cells[gy * gw + gx];
+					int gx = (tx * static_cast<int>(gw)) / 128;
+					MaterialID mid = save_cells[gy * static_cast<int>(gw) + gx].get_material();
 					if (mid != 0) {
-						pixels[ty * 128 + tx] =
-							SDL_MapRGBA(SDL_GetPixelFormatDetails(surf->format), nullptr, id_to_color[mid][0],
-										id_to_color[mid][1], id_to_color[mid][2], 255);
+						auto col = get_color(mid);
+						pixels[ty * 128 + tx] = SDL_MapRGBA(SDL_GetPixelFormatDetails(surf->format), nullptr, col[0],
+															col[1], col[2], 255);
 					}
 				}
 			}
@@ -192,14 +184,14 @@ std::string UIThumbnails::generate_thumbnail_base64(int type_idx, const std::str
 
 		if (!stamp_cells.empty() && sw > 0 && sh > 0) {
 			for (int ty = 0; ty < 128; ++ty) {
-				int sy = (ty * sh) / 128;
+				int sy = (ty * static_cast<int>(sh)) / 128;
 				for (int tx = 0; tx < 128; ++tx) {
-					int sx = (tx * sw) / 128;
-					uint8_t mid = stamp_cells[sy * sw + sx].material;
+					int sx = (tx * static_cast<int>(sw)) / 128;
+					MaterialID mid = stamp_cells[sy * static_cast<int>(sw) + sx].get_material();
 					if (mid != 0) {
-						pixels[ty * 128 + tx] =
-							SDL_MapRGBA(SDL_GetPixelFormatDetails(surf->format), nullptr, id_to_color[mid][0],
-										id_to_color[mid][1], id_to_color[mid][2], 255);
+						auto col = get_color(mid);
+						pixels[ty * 128 + tx] = SDL_MapRGBA(SDL_GetPixelFormatDetails(surf->format), nullptr, col[0],
+															col[1], col[2], 255);
 					}
 				}
 			}

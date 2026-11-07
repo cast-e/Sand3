@@ -10,5 +10,5 @@ public:
 
 	static void render();
 	static std::vector<UI::MaterialShortcutItem> get_all_material_shortcuts();
-	static std::string get_effective_material_shortcut(uint8_t id);
+	static std::string get_effective_material_shortcut(MaterialID id);
 };

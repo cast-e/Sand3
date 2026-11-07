@@ -136,7 +136,7 @@ void IPC::start_server() {
 #endif
 }
 
-void IPC::poll(std::function<void(const std::string&)> on_uri_received) {
+void IPC::poll(const std::function<void(const std::string&)>& on_uri_received) {
 #ifndef _WIN32
 	if (s_server_fd < 0)
 		return;

@@ -122,7 +122,7 @@ std::vector<UI::MaterialShortcutItem> UIShortcuts::get_all_material_shortcuts() 
 	return result;
 }
 
-std::string UIShortcuts::get_effective_material_shortcut(uint8_t id) {
+std::string UIShortcuts::get_effective_material_shortcut(MaterialID id) {
 	auto all = get_all_material_shortcuts();
 	for (const auto& item : all) {
 		if (item.id == id) {
@@ -278,7 +278,8 @@ void UIShortcuts::render() {
 			ImGui::PushID(("mat_sc_" + item.name + "_" + std::to_string(item.id)).c_str());
 
 			const auto& mat = MaterialManager::get_material(item.id);
-			ImVec4 col(mat.color[0] / 255.f, mat.color[1] / 255.f, mat.color[2] / 255.f, 1.0f);
+			ImVec4 col(static_cast<float>(mat.color[0]) / 255.f, static_cast<float>(mat.color[1]) / 255.f,
+					   static_cast<float>(mat.color[2]) / 255.f, 1.0f);
 			ImGui::ColorButton("##swatch", col, ImGuiColorEditFlags_NoTooltip, ImVec2(15, 15));
 			ImGui::SameLine();
 

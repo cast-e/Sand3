@@ -2,8 +2,10 @@
 
 #include <stdint.h>
 
+#include <algorithm>
 #include <array>
 #include <bitset>
+#include <cmath>
 #include <functional>
 #include <string>
 #include <string_view>
@@ -11,18 +13,17 @@
 
 enum class CompareOp : uint8_t { None = 0, Equal, NotEqual, Less, LessOrEqual, Greater, GreaterOrEqual };
 
-enum class CompareTarget : uint8_t { CenterCell = 0, Constant };
+using MaterialID = uint16_t;
+inline constexpr MaterialID MATERIAL_NONE = 0xFFFF;
+inline constexpr size_t MAX_MATERIALS = 65535;
 
-struct AttributeCondition {
-	uint8_t attr_index = 0;
-	CompareOp op = CompareOp::None;
-	CompareTarget target = CompareTarget::CenterCell;
-	double const_value = 0.0;
+struct WhenCellAction {
+	std::array<std::string, 3> attr_exprs = {"", "", ""};
 
-	bool operator==(const AttributeCondition& other) const {
-		return attr_index == other.attr_index && op == other.op && target == other.target &&
-			   const_value == other.const_value;
+	bool operator==(const WhenCellAction& other) const {
+		return attr_exprs == other.attr_exprs;
 	}
+	bool operator!=(const WhenCellAction& other) const { return !(*this == other); }
 };
 
 enum class ExprOpType : uint8_t {
@@ -81,9 +82,9 @@ struct RuleDefinition {
 	int8_t max_dx = 1;
 	int8_t min_dy = -1;
 	int8_t max_dy = 1;
-	std::vector<std::vector<uint8_t>> when;
-	std::vector<std::vector<AttributeCondition>> when_attrs;
-	std::vector<uint8_t> then;
+	std::vector<std::vector<MaterialID>> when;
+	std::vector<WhenCellAction> when_actions;
+	std::vector<MaterialID> then;
 	std::vector<ThenCellAction> then_actions;
 	SymmetryFlags symmetry;
 	float chance = 100.0f;
@@ -93,14 +94,14 @@ struct RuleDefinition {
 
 	RuleDefinition() { init_default(0); }
 
-	void init_default(uint8_t center_id = 0) {
+	void init_default(MaterialID center_id = 0) {
 		min_dx = -1;
 		max_dx = 1;
 		min_dy = -1;
 		max_dy = 1;
-		when.assign(9, std::vector<uint8_t>{});
-		when_attrs.assign(9, std::vector<AttributeCondition>{});
-		then.assign(9, 255);
+		when.assign(9, std::vector<MaterialID>{});
+		when_actions.assign(9, WhenCellAction{});
+		then.assign(9, MATERIAL_NONE);
 		then_actions.assign(9, ThenCellAction{});
 		when[4] = {center_id};
 		chance = 100.0f;
@@ -135,7 +136,7 @@ struct RuleDefinition {
 	void flip_y();
 	void rotate_cw();
 	void rotate_ccw();
-	void reset_to_3x3(uint8_t center_id);
+	void reset_to_3x3(MaterialID center_id);
 };
 
 struct RuleReference {
@@ -156,8 +157,8 @@ struct AttributeColorModifier {
 
 struct MaterialDefinition {
 	std::string name;
-	uint8_t id = 0;
-	uint8_t inherits_from = 255;
+	MaterialID id = 0;
+	MaterialID inherits_from = MATERIAL_NONE;
 	std::array<uint8_t, 3> color = {0, 0, 0};
 	std::array<double, 3> default_attributes = {0.0, 0.0, 0.0};
 	std::array<AttributeColorModifier, 3> attr_color_modifiers = {};
@@ -169,19 +170,44 @@ struct MaterialDefinition {
 	RuleDefinition get_effective_rule(size_t order_idx) const;
 };
 
+struct CompiledCondition {
+	CompareOp op = CompareOp::None;
+	uint8_t attr_index = 0;
+	std::vector<ExprOp> expr_ops;
+
+	bool operator==(const CompiledCondition& other) const {
+		return op == other.op && attr_index == other.attr_index && expr_ops == other.expr_ops;
+	}
+	bool operator!=(const CompiledCondition& other) const { return !(*this == other); }
+};
+
 struct ConditionCheck {
 	int offset = 0;
 	int8_t dx = 0;
 	int8_t dy = 0;
 	std::bitset<256> allowed;
-	std::vector<AttributeCondition> attr_conditions;
+	bool invert_high = false;
+	std::vector<MaterialID> high_allowed;
+	std::array<CompiledCondition, 3> attr_conds = {};
+	bool has_attr_cond = false;
+
+	inline bool is_allowed(MaterialID mat) const noexcept {
+		if (mat < 256) [[likely]] {
+			return allowed.test(mat);
+		}
+		if (high_allowed.empty()) [[likely]] {
+			return invert_high;
+		}
+		bool found = std::binary_search(high_allowed.begin(), high_allowed.end(), mat);
+		return invert_high ? !found : found;
+	}
 };
 
 struct OutputAction {
 	int offset = 0;
 	int8_t dx = 0;
 	int8_t dy = 0;
-	uint8_t target_material = 255;
+	MaterialID target_material = MATERIAL_NONE;
 	std::array<std::vector<ExprOp>, 3> attr_expr_ops = {};
 	bool updated = true;
 };
@@ -211,7 +237,7 @@ struct RuntimeColorMod {
 };
 
 struct RuntimeMaterial {
-	uint8_t id = 0;
+	MaterialID id = 0;
 	uint32_t packed_color = 0;
 	std::vector<CompiledRule> rules;
 	bool has_color_modifiers = false;
@@ -226,40 +252,157 @@ public:
 	static void load_all_materials(std::string_view directory_path);
 	static void save_all_materials(std::string_view directory_path);
 
-	static uint8_t add_material(const MaterialDefinition& mat);
-	static void update_material_name(uint8_t id, std::string_view name);
-	static void update_material_rules(uint8_t id, const MaterialDefinition& mat);
-	static void update_material_color(uint8_t id, const MaterialDefinition& mat);
-	static void set_material_inheritance(uint8_t id, uint8_t parent_id);
-	static void remove_material(uint8_t id);
+	static MaterialID add_material(const MaterialDefinition& mat);
+	static void update_material_name(MaterialID id, std::string_view name);
+	static void update_material_rules(MaterialID id, const MaterialDefinition& mat);
+	static void update_material_color(MaterialID id, const MaterialDefinition& mat);
+	static void set_material_inheritance(MaterialID id, MaterialID parent_id);
+	static void remove_material(MaterialID id);
 
 	static void rebuild_compiled_rules();
-	static uint8_t get_unused_id();
+	static void update_rule_offsets_for_width(uint32_t new_width);
+	static MaterialID get_unused_id();
 
-	static void replace_self_references(RuleDefinition& rule, uint8_t old_id, uint8_t new_id);
-	static void replace_self_references_in_material(MaterialDefinition& mat, uint8_t old_id, uint8_t new_id);
-	static void sync_inherited_rules(uint8_t id);
+	static void replace_self_references(RuleDefinition& rule, MaterialID old_id, MaterialID new_id);
+	static void replace_self_references_in_material(MaterialDefinition& mat, MaterialID old_id, MaterialID new_id);
+	static void sync_inherited_rules(MaterialID id);
 	static void on_attribute_removed(size_t removed_idx);
 
 	static bool is_valid_name(std::string_view name);
 	static uint32_t pack_color(const std::array<uint8_t, 3>& color);
 
-	static const MaterialDefinition& get_material(uint8_t id);
-	static const RuntimeMaterial& get_runtime_material(uint8_t id);
-	static uint8_t get_material_count();
+	static const MaterialDefinition& get_material(MaterialID id);
+	static const RuntimeMaterial& get_runtime_material(MaterialID id);
+	static size_t get_material_count();
+	static MaterialID get_max_material_id();
 	static std::vector<MaterialDefinition>& get_materials();
 
 private:
 	static std::vector<MaterialDefinition> materials;
-	static std::array<RuntimeMaterial, 256> runtime_materials;
-	static std::array<uint8_t, 256> material_by_id;
+	static std::vector<RuntimeMaterial> runtime_materials;
+	static std::array<uint16_t, 65536> material_by_id;
+	static MaterialID max_material_id;
 	static MaterialDefinition default_empty;
 	static RuntimeMaterial default_runtime_empty;
 };
 
 bool parse_and_compile_expr(const std::string& expr, uint8_t target_attr, std::vector<ExprOp>& out_ops,
 							std::string* error_out = nullptr, int cell_dx = 0, int cell_dy = 0);
+bool parse_comparison_expr(const std::string& expr, uint8_t target_attr, CompareOp& out_op,
+						   std::vector<ExprOp>& out_ops, std::string* error_out = nullptr,
+						   int cell_dx = 0, int cell_dy = 0);
 std::string transform_expr_coords(const std::string& expr, int mode /* 0: flip_x, 1: flip_y, 2: rot_cw, 3: rot_ccw */);
 std::string shift_expr_coords(const std::string& expr, int delta_x, int delta_y);
 float eval_expr(const std::vector<ExprOp>& ops, float self_val, float center_val, float min_val, float max_val,
 				uint8_t cur_attr, const std::function<float(int8_t dx, int8_t dy, uint8_t attr)>& get_cell_attr);
+
+template <typename F>
+inline float eval_expr_fast(const std::vector<ExprOp>& ops, float self_val, float center_val, float min_val, float max_val,
+							uint8_t cur_attr, F&& get_cell_attr) {
+	if (ops.empty())
+		return self_val;
+	float stack[32];
+	int top = 0;
+	for (const auto& op : ops) {
+		switch (op.type) {
+			case ExprOpType::PushConst:
+				if (top < 32) stack[top++] = op.val;
+				break;
+			case ExprOpType::LoadSelf:
+				if (top < 32) stack[top++] = self_val;
+				break;
+			case ExprOpType::LoadCenter:
+				if (top < 32) stack[top++] = center_val;
+				break;
+			case ExprOpType::LoadCellAttr: {
+				uint8_t a = (op.attr < 3) ? op.attr : cur_attr;
+				if (top < 32) stack[top++] = get_cell_attr(op.dx, op.dy, a);
+				break;
+			}
+			case ExprOpType::LoadMin:
+				if (top < 32) stack[top++] = min_val;
+				break;
+			case ExprOpType::LoadMax:
+				if (top < 32) stack[top++] = max_val;
+				break;
+			case ExprOpType::Add:
+				if (top >= 2) {
+					float b = stack[--top];
+					stack[top - 1] += b;
+				}
+				break;
+			case ExprOpType::Sub:
+				if (top >= 2) {
+					float b = stack[--top];
+					stack[top - 1] -= b;
+				}
+				break;
+			case ExprOpType::Mul:
+				if (top >= 2) {
+					float b = stack[--top];
+					stack[top - 1] *= b;
+				}
+				break;
+			case ExprOpType::Div:
+				if (top >= 2) {
+					float b = stack[--top];
+					stack[top - 1] = (b != 0.0f) ? (stack[top - 1] / b) : 0.0f;
+				}
+				break;
+			case ExprOpType::Mod:
+				if (top >= 2) {
+					float b = stack[--top];
+					stack[top - 1] = (b != 0.0f) ? std::fmod(stack[top - 1], b) : 0.0f;
+				}
+				break;
+			case ExprOpType::Pow:
+				if (top >= 2) {
+					float b = stack[--top];
+					float a = stack[top - 1];
+					stack[top - 1] = (a >= 0.0f || std::floor(b) == b) ? std::pow(a, b) : 0.0f;
+				}
+				break;
+			case ExprOpType::Neg:
+				if (top > 0)
+					stack[top - 1] = -stack[top - 1];
+				break;
+			case ExprOpType::Abs:
+				if (top > 0)
+					stack[top - 1] = std::abs(stack[top - 1]);
+				break;
+			case ExprOpType::Min:
+				if (top >= 2) {
+					float b = stack[--top];
+					stack[top - 1] = std::min(stack[top - 1], b);
+				}
+				break;
+			case ExprOpType::Max:
+				if (top >= 2) {
+					float b = stack[--top];
+					stack[top - 1] = std::max(stack[top - 1], b);
+				}
+				break;
+			case ExprOpType::Clamp:
+				if (top >= 3) {
+					float hi = stack[--top];
+					float lo = stack[--top];
+					float x = stack[top - 1];
+					stack[top - 1] = std::clamp(x, lo, hi);
+				}
+				break;
+			case ExprOpType::Floor:
+				if (top > 0)
+					stack[top - 1] = std::floor(stack[top - 1]);
+				break;
+			case ExprOpType::Ceil:
+				if (top > 0)
+					stack[top - 1] = std::ceil(stack[top - 1]);
+				break;
+			case ExprOpType::Round:
+				if (top > 0)
+					stack[top - 1] = std::round(stack[top - 1]);
+				break;
+		}
+	}
+	return (top == 0) ? self_val : stack[top - 1];
+}

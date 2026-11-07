@@ -45,6 +45,7 @@ enum class ShortcutAction {
 	DecreaseAttrValue,
 	CycleDisplayMode,
 	ToggleBrushOption,
+	ToggleAirMask,
 	Count
 };
 

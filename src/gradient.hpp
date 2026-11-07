@@ -57,7 +57,7 @@ struct ColorGradient {
 				float span = stops[i + 1].pos - stops[i].pos;
 				float factor = (span > 0.00001f) ? ((t - stops[i].pos) / span) : 0.0f;
 				factor = std::clamp(factor, 0.0f, 1.0f);
-				std::array<float, 4> result;
+				std::array<float, 4> result{};
 				for (int c = 0; c < 4; ++c) {
 					result[c] = stops[i].color[c] + factor * (stops[i + 1].color[c] - stops[i].color[c]);
 				}

@@ -16,7 +16,9 @@
 #include "ui_widgets.hpp"
 #include "undo_manager.hpp"
 
+enum class ActiveEqTarget { None, When, Then };
 static CopiedRuleCell s_copied_rule_cell;
+static ActiveEqTarget s_active_eq_target = ActiveEqTarget::None;
 static int s_active_eq_rule_id = -1;
 static int s_active_eq_cell_id = -1;
 static int s_active_eq_attr_idx = 0;
@@ -31,6 +33,7 @@ static std::unordered_map<int, ImRect> s_rule_then_rect;
 CopiedRuleCell& UIRuleEditor::get_copied_rule_cell() { return s_copied_rule_cell; }
 
 void UIRuleEditor::reset_equation_state() {
+	s_active_eq_target = ActiveEqTarget::None;
 	s_active_eq_rule_id = -1;
 	s_active_eq_cell_id = -1;
 	s_active_eq_attr_idx = 0;
@@ -41,7 +44,9 @@ void UIRuleEditor::reset_equation_state() {
 	s_keep_eq_popup_open = false;
 }
 
-bool UIRuleEditor::is_equation_picking_active() { return UI::has_attributes && s_active_eq_cell_id >= 0; }
+bool UIRuleEditor::is_equation_picking_active() {
+	return UI::has_attributes && s_active_eq_cell_id >= 0 && s_active_eq_target != ActiveEqTarget::None;
+}
 
 struct ExprBadgeRef {
 	int dx;
@@ -200,10 +205,10 @@ static void append_cell_to_equation(std::string& expr, int dx, int dy) {
 	if (!trimmed.empty()) {
 		char last_c = trimmed.back();
 		if (last_c != '+' && last_c != '-' && last_c != '*' && last_c != '/' && last_c != '%' && last_c != '^' &&
-			last_c != '(' && last_c != ',') {
+			last_c != '(' && last_c != ',' && last_c != '=' && last_c != '<' && last_c != '>' && last_c != '!') {
 			expr += " + ";
 		} else if (last_c != '(' && last_c != ' ') {
-			expr += " ";
+			expr += ' ';
 		}
 	}
 	expr += cell_str;
@@ -225,10 +230,6 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 	ImGui::PopStyleColor();
 
 	ImGui::BeginGroup();
-	if (reference.is_inherited) {
-		ImGui::TextDisabled("(Inherited)");
-		ImGui::SameLine(0.0f, UITheme::get_spacing());
-	}
 
 	if (UIWidgets::custom_checkbox("##enable_rule", &rule.enabled, rule.enabled ? IconID::Accept : IconID::Pause,
 								   "Toggle rule.", ImVec2(btn_size, btn_size))) {
@@ -238,46 +239,40 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 	}
 	ImGui::SameLine(0.0f, UITheme::get_spacing());
 
-	if (!reference.is_inherited) {
-		if (r_id > 0) {
-			if (UIWidgets::button_with_icon("##MoveUp", IconManager::get(IconID::ArrowUp), ImVec2(btn_size, btn_size))) {
-				UndoManager::push_snapshot("Reorder Rule Up");
-				std::swap(mat.rule_order[r_id], mat.rule_order[r_id - 1]);
-				rebuild_needed = true;
-				unsaved_changes = true;
-				ImGui::EndGroup();
-				ImGui::EndChild();
-				ImGui::PopID();
-				return true;
-			}
-			if (ImGui::IsItemHovered()) {
-				ImGui::SetTooltip("Reorder up. Higher priority rules execute earlier.");
-			}
-		} else {
-			ImGui::Dummy(ImVec2(btn_size, btn_size));
+	if (r_id > 0) {
+		if (ImGui::ArrowButtonEx("##MoveUp", ImGuiDir_Up, ImVec2(btn_size, btn_size), 0)) {
+			UndoManager::push_snapshot("Reorder Rule Up");
+			std::swap(mat.rule_order[r_id], mat.rule_order[r_id - 1]);
+			rebuild_needed = true;
+			unsaved_changes = true;
+			ImGui::EndGroup();
+			ImGui::EndChild();
+			ImGui::PopID();
+			return true;
 		}
-		ImGui::SameLine(0.0f, UITheme::get_spacing());
-
-		if (r_id < static_cast<int>(mat.rule_order.size()) - 1) {
-			if (UIWidgets::button_with_icon("##MoveDown", IconManager::get(IconID::ArrowDown), ImVec2(btn_size, btn_size))) {
-				UndoManager::push_snapshot("Reorder Rule Down");
-				std::swap(mat.rule_order[r_id], mat.rule_order[r_id + 1]);
-				rebuild_needed = true;
-				unsaved_changes = true;
-				ImGui::EndGroup();
-				ImGui::EndChild();
-				ImGui::PopID();
-				return true;
-			}
-			if (ImGui::IsItemHovered()) {
-				ImGui::SetTooltip("Reorder down. Lower priority rules execute later.");
-			}
-		} else {
-			ImGui::Dummy(ImVec2(btn_size, btn_size));
+		if (ImGui::IsItemHovered()) {
+			ImGui::SetTooltip("Reorder up. Higher priority rules execute earlier.");
 		}
 	} else {
 		ImGui::Dummy(ImVec2(btn_size, btn_size));
-		ImGui::SameLine(0.0f, UITheme::get_spacing());
+	}
+	ImGui::SameLine(0.0f, UITheme::get_spacing());
+
+	if (r_id < static_cast<int>(mat.rule_order.size()) - 1) {
+		if (ImGui::ArrowButtonEx("##MoveDown", ImGuiDir_Down, ImVec2(btn_size, btn_size), 0)) {
+			UndoManager::push_snapshot("Reorder Rule Down");
+			std::swap(mat.rule_order[r_id], mat.rule_order[r_id + 1]);
+			rebuild_needed = true;
+			unsaved_changes = true;
+			ImGui::EndGroup();
+			ImGui::EndChild();
+			ImGui::PopID();
+			return true;
+		}
+		if (ImGui::IsItemHovered()) {
+			ImGui::SetTooltip("Reorder down. Lower priority rules execute later.");
+		}
+	} else {
 		ImGui::Dummy(ImVec2(btn_size, btn_size));
 	}
 	ImGui::SameLine(0.0f, UITheme::get_spacing());
@@ -314,7 +309,7 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 		if (!reference.is_inherited) {
 			size_t target_idx = reference.index;
 			if (target_idx < mat.rules.size()) {
-				mat.rules.erase(mat.rules.begin() + target_idx);
+				mat.rules.erase(mat.rules.begin() + static_cast<int>(target_idx));
 				mat.rule_order.erase(mat.rule_order.begin() + r_id);
 				for (auto& o_ref : mat.rule_order) {
 					if (!o_ref.is_inherited && o_ref.index > target_idx) {
@@ -467,9 +462,22 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 	float half_w = (avail_w - 20.0f) * 0.5f;
 	float cell_sz = std::clamp(std::floor((half_w - 40.0f) / static_cast<float>(std::max(grid_w, 3))), 16.0f, 32.0f);
 
+	auto shift_cell_id = [&](int dx, int dy) -> int {
+		if (dx < rule.min_dx || dx > rule.max_dx || dy < rule.min_dy || dy > rule.max_dy) {
+			return -1;
+		}
+		return rule.get_cell_idx(dx, dy);
+	};
+
 	enum class ExpandSide { Top, Bottom, Left, Right };
 	auto try_expand = [&](ExpandSide side) {
 		UndoManager::push_snapshot("Expand Rule Grid");
+		int active_dx = 0, active_dy = 0;
+		bool had_active = (s_active_eq_rule_id == r_id && s_active_eq_cell_id >= 0 && grid_w > 0);
+		if (had_active) {
+			active_dx = rule.min_dx + (s_active_eq_cell_id % grid_w);
+			active_dy = rule.min_dy + (s_active_eq_cell_id / grid_w);
+		}
 		switch (side) {
 			case ExpandSide::Top:
 				rule.expand_top();
@@ -484,12 +492,24 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 				rule.expand_right();
 				break;
 		}
+		grid_w = rule.width();
+		grid_h = rule.height();
+		cell_sz = std::clamp(std::floor((half_w - 40.0f) / static_cast<float>(std::max(grid_w, 3))), 16.0f, 32.0f);
+		if (had_active) {
+			s_active_eq_cell_id = shift_cell_id(active_dx, active_dy);
+		}
 		rebuild_needed = true;
 		unsaved_changes = true;
 	};
 
 	auto do_shrink = [&](ExpandSide side) {
 		UndoManager::push_snapshot("Shrink Rule Grid");
+		int active_dx = 0, active_dy = 0;
+		bool had_active = (s_active_eq_rule_id == r_id && s_active_eq_cell_id >= 0 && grid_w > 0);
+		if (had_active) {
+			active_dx = rule.min_dx + (s_active_eq_cell_id % grid_w);
+			active_dy = rule.min_dy + (s_active_eq_cell_id / grid_w);
+		}
 		switch (side) {
 			case ExpandSide::Top:
 				rule.shrink_top();
@@ -504,18 +524,27 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 				rule.shrink_right();
 				break;
 		}
+		grid_w = rule.width();
+		grid_h = rule.height();
+		cell_sz = std::clamp(std::floor((half_w - 40.0f) / static_cast<float>(std::max(grid_w, 3))), 16.0f, 32.0f);
+		if (had_active) {
+			s_active_eq_cell_id = shift_cell_id(active_dx, active_dy);
+			if (s_active_eq_cell_id < 0) {
+				reset_equation_state();
+			}
+		}
 		rebuild_needed = true;
 		unsaved_changes = true;
 	};
 
 	ImVec2 tiny_sz(20.0f, 20.0f);
-	float when_grid_px_w = grid_w * cell_sz + (grid_w - 1) * 1.0f;
-	float when_grid_px_h = grid_h * cell_sz + (grid_h - 1) * 1.0f;
+	float when_grid_px_w = static_cast<float>(grid_w) * cell_sz + (static_cast<float>(grid_w) - 1.0f) * 1.0f;
+	float when_grid_px_h = static_cast<float>(grid_h) * cell_sz + (static_cast<float>(grid_h) - 1.0f) * 1.0f;
 
-	// Equation picking interaction - ONLY if UI has attributes
 	bool eq_click_consumed = false;
-	if (UI::has_attributes && s_active_eq_cell_id >= 0 && s_active_eq_rule_id == r_id &&
-		ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !s_active_popup_rect.Contains(io.MousePos)) {
+	if (UI::has_attributes && s_active_eq_cell_id >= 0 && s_active_eq_target != ActiveEqTarget::None &&
+		s_active_eq_rule_id == r_id && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+		!s_active_popup_rect.Contains(io.MousePos)) {
 		bool hit = false;
 		int hit_dx = 0, hit_dy = 0;
 		int cols = rule.max_dx - rule.min_dx + 1;
@@ -543,11 +572,20 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 			eq_click_consumed = true;
 			s_keep_eq_popup_open = true;
 			const auto& meta = SetManager::get_current_metadata();
-			if (s_active_eq_cell_id < static_cast<int>(rule.then_actions.size()) && s_active_eq_attr_idx >= 0 &&
+			if (s_active_eq_target == ActiveEqTarget::Then &&
+				s_active_eq_cell_id < static_cast<int>(rule.then_actions.size()) && s_active_eq_attr_idx >= 0 &&
 				s_active_eq_attr_idx < static_cast<int>(meta.attributes.size())) {
 				auto& cur_ta = rule.then_actions[s_active_eq_cell_id];
 				UndoManager::push_snapshot("Add Cell to Equation");
 				append_cell_to_equation(cur_ta.attr_exprs[s_active_eq_attr_idx], hit_dx, hit_dy);
+				rebuild_needed = true;
+				unsaved_changes = true;
+			} else if (s_active_eq_target == ActiveEqTarget::When &&
+					   s_active_eq_cell_id < static_cast<int>(rule.when_actions.size()) && s_active_eq_attr_idx >= 0 &&
+					   s_active_eq_attr_idx < static_cast<int>(meta.attributes.size())) {
+				auto& cur_wa = rule.when_actions[s_active_eq_cell_id];
+				UndoManager::push_snapshot("Add Cell to Equation");
+				append_cell_to_equation(cur_wa.attr_exprs[s_active_eq_attr_idx], hit_dx, hit_dy);
 				rebuild_needed = true;
 				unsaved_changes = true;
 			}
@@ -556,9 +594,6 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 		reset_equation_state();
 	}
 
-	// ----------------------------------------------------
-	// WHEN GRID
-	// ----------------------------------------------------
 	float btn_pair_w = tiny_sz.x * 2.0f + 2.0f;
 	float left_col_btn_w = tiny_sz.x + 2.0f;
 	float top_pad_x = left_col_btn_w + std::max(0.0f, (when_grid_px_w - btn_pair_w) * 0.5f);
@@ -615,8 +650,8 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 	ImGui::BeginGroup();
 	ImVec2 when_cells_start = ImGui::GetCursorScreenPos();
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(1.0f, 1.0f));
-	for (int dy = rule.min_dy; dy <= rule.max_dy; ++dy) {
-		for (int dx = rule.min_dx; dx <= rule.max_dx; ++dx) {
+	for (int dy = static_cast<int>(rule.min_dy); dy <= rule.max_dy; ++dy) {
+		for (int dx = static_cast<int>(rule.min_dx); dx <= rule.max_dx; ++dx) {
 			int c_id = rule.get_cell_idx(dx, dy);
 			ImGui::PushID(c_id);
 
@@ -633,13 +668,14 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 			if (dx == 0 && dy == 0) {
 				ImU32 col = IM_COL32(mat.color[0], mat.color[1], mat.color[2], 255);
 				dl->AddRectFilled(c_min, c_max, col, cell_rounding);
-				float lum = 0.299f * mat.color[0] + 0.587f * mat.color[1] + 0.114f * mat.color[2];
+				float lum = 0.299f * static_cast<float>(mat.color[0]) + 0.587f * static_cast<float>(mat.color[1]) +
+							0.114f * static_cast<float>(mat.color[2]);
 				ImU32 dot_col = (lum > 130.0f) ? IM_COL32(0, 0, 0, 180) : IM_COL32(255, 255, 255, 220);
 				dl->AddCircleFilled(ImVec2((c_min.x + c_max.x) * 0.5f, (c_min.y + c_max.y) * 0.5f),
 									std::max(1.5f, cell_sz * 0.14f), dot_col);
 			} else {
 				const auto& when_ids =
-					(c_id >= 0 && c_id < static_cast<int>(rule.when.size())) ? rule.when[c_id] : std::vector<uint8_t>{};
+					(c_id >= 0 && c_id < static_cast<int>(rule.when.size())) ? rule.when[c_id] : std::vector<MaterialID>{};
 				if (when_ids.empty()) {
 					dl->AddRectFilled(c_min, c_max, IM_COL32(26, 28, 33, 255), cell_rounding);
 					dl->AddCircleFilled(ImVec2((c_min.x + c_max.x) * 0.5f, (c_min.y + c_max.y) * 0.5f), 1.3f,
@@ -658,8 +694,8 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 							flags = ImDrawFlags_RoundCornersLeft;
 						else if (s == num_mats - 1)
 							flags = ImDrawFlags_RoundCornersRight;
-						dl->AddRectFilled(ImVec2(c_min.x + s * stripe_w, c_min.y),
-										  ImVec2(c_min.x + (s + 1) * stripe_w, c_max.y),
+						dl->AddRectFilled(ImVec2(c_min.x + static_cast<float>(s) * stripe_w, c_min.y),
+										  ImVec2(c_min.x + (static_cast<float>(s) + 1.0f) * stripe_w, c_max.y),
 										  IM_COL32(ref_mat.color[0], ref_mat.color[1], ref_mat.color[2], 255),
 										  (s == 0 || s == num_mats - 1) ? cell_rounding : 0.0f, flags);
 					}
@@ -670,7 +706,7 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 
 			bool is_eq_picking =
 				(UI::has_attributes && s_active_eq_popup_imgui_id != 0 && s_active_eq_rule_id == r_id &&
-				 s_active_eq_cell_id >= 0 && s_active_eq_cell_id < static_cast<int>(rule.then_actions.size()) &&
+				 s_active_eq_cell_id >= 0 && s_active_eq_target != ActiveEqTarget::None &&
 				 !s_active_popup_rect.Contains(io.MousePos));
 
 			if (is_eq_picking && in_cell) {
@@ -679,234 +715,300 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 			} else if (!eq_click_consumed && !reference.is_inherited && c_id >= 0 &&
 					   c_id < static_cast<int>(rule.when.size())) {
 				if (is_middle_clicked) {
-					if (dx == 0 && dy == 0) {
-						s_copied_rule_cell.type = CopiedRuleCell::Type::When;
-						s_copied_rule_cell.when_val = {mat.id};
-						s_copied_rule_cell.when_attrs = (c_id >= 0 && c_id < static_cast<int>(rule.when_attrs.size()))
-															? rule.when_attrs[c_id]
-															: std::vector<AttributeCondition>{};
-						s_copied_rule_cell.src_dx = dx;
-						s_copied_rule_cell.src_dy = dy;
-						s_copied_rule_cell.has_copied = true;
-					} else {
-						s_copied_rule_cell.type = CopiedRuleCell::Type::When;
-						s_copied_rule_cell.when_val = rule.when[c_id];
-						s_copied_rule_cell.when_attrs = (c_id >= 0 && c_id < static_cast<int>(rule.when_attrs.size()))
-															? rule.when_attrs[c_id]
-															: std::vector<AttributeCondition>{};
-						s_copied_rule_cell.src_dx = dx;
-						s_copied_rule_cell.src_dy = dy;
-						s_copied_rule_cell.has_copied = true;
-					}
+					s_copied_rule_cell.type = CopiedRuleCell::Type::When;
+					s_copied_rule_cell.when_val = (dx == 0 && dy == 0) ? std::vector<MaterialID>{mat.id} : rule.when[c_id];
+					s_copied_rule_cell.when_action = (c_id >= 0 && c_id < static_cast<int>(rule.when_actions.size()))
+														 ? rule.when_actions[c_id]
+														 : WhenCellAction{};
+					s_copied_rule_cell.src_dx = dx;
+					s_copied_rule_cell.src_dy = dy;
+					s_copied_rule_cell.has_copied = true;
 				} else if (is_right_clicked || (in_cell && ImGui::IsMouseDown(ImGuiMouseButton_Right))) {
+					bool has_wa = (c_id < static_cast<int>(rule.when_actions.size()) &&
+								   (!rule.when_actions[c_id].attr_exprs[0].empty() ||
+									!rule.when_actions[c_id].attr_exprs[1].empty() ||
+									!rule.when_actions[c_id].attr_exprs[2].empty()));
 					if (dx != 0 || dy != 0) {
-						if (!rule.when[c_id].empty() ||
-							(c_id < static_cast<int>(rule.when_attrs.size()) && !rule.when_attrs[c_id].empty())) {
+						if (!rule.when[c_id].empty() || has_wa) {
 							UndoManager::push_snapshot("Clear When Cell");
 							rule.when[c_id].clear();
-							if (c_id < static_cast<int>(rule.when_attrs.size())) {
-								rule.when_attrs[c_id].clear();
+							if (c_id < static_cast<int>(rule.when_actions.size())) {
+								rule.when_actions[c_id] = WhenCellAction{};
 							}
+							rebuild_needed = true;
+							unsaved_changes = true;
+						}
+					} else {
+						if (has_wa) {
+							UndoManager::push_snapshot("Clear Center Conditions");
+							rule.when_actions[c_id] = WhenCellAction{};
 							rebuild_needed = true;
 							unsaved_changes = true;
 						}
 					}
 				} else if (btn_clicked && io.KeyShift) {
+					WhenCellAction shifted_action;
+					bool has_copied_wa = false;
+					if (s_copied_rule_cell.type == CopiedRuleCell::Type::When) {
+						shifted_action = s_copied_rule_cell.when_action;
+						int shift_x = dx - s_copied_rule_cell.src_dx;
+						int shift_y = dy - s_copied_rule_cell.src_dy;
+						if (shift_x != 0 || shift_y != 0) {
+							for (auto& expr : shifted_action.attr_exprs) {
+								expr = shift_expr_coords(expr, shift_x, shift_y);
+							}
+						}
+						has_copied_wa =
+							(!shifted_action.attr_exprs[0].empty() || !shifted_action.attr_exprs[1].empty() ||
+							 !shifted_action.attr_exprs[2].empty());
+					}
+
 					if (dx != 0 || dy != 0) {
 						if (s_copied_rule_cell.can_paste_as_when()) {
 							auto target_when = s_copied_rule_cell.get_as_when();
-							if (rule.when[c_id] != target_when ||
-								(c_id < static_cast<int>(rule.when_attrs.size()) &&
-								 (s_copied_rule_cell.type == CopiedRuleCell::Type::When &&
-								  (s_copied_rule_cell.src_dx != dx || s_copied_rule_cell.src_dy != dy
-									   ? !s_copied_rule_cell.when_attrs.empty()
-									   : rule.when_attrs[c_id] != s_copied_rule_cell.when_attrs)))) {
+							bool has_action_change = (s_copied_rule_cell.type == CopiedRuleCell::Type::When &&
+													  (c_id >= static_cast<int>(rule.when_actions.size())
+														   ? has_copied_wa
+														   : rule.when_actions[c_id] != shifted_action));
+
+							if (rule.when[c_id] != target_when || has_action_change) {
 								UndoManager::push_snapshot("Paste When Cell");
 								rule.when[c_id] = target_when;
-								if (c_id >= static_cast<int>(rule.when_attrs.size())) {
-									rule.when_attrs.resize(rule.total_cells());
+								if (c_id >= static_cast<int>(rule.when_actions.size())) {
+									rule.when_actions.resize(rule.total_cells());
 								}
 								if (s_copied_rule_cell.type == CopiedRuleCell::Type::When) {
-									rule.when_attrs[c_id] = s_copied_rule_cell.when_attrs;
+									rule.when_actions[c_id] = shifted_action;
 								}
 								rebuild_needed = true;
 								unsaved_changes = true;
 							}
 						}
+					} else {
+						if (s_copied_rule_cell.type == CopiedRuleCell::Type::When && has_copied_wa) {
+							UndoManager::push_snapshot("Paste Center Conditions");
+							if (c_id >= static_cast<int>(rule.when_actions.size())) {
+								rule.when_actions.resize(rule.total_cells());
+							}
+							rule.when_actions[c_id] = shifted_action;
+							rebuild_needed = true;
+							unsaved_changes = true;
+						}
 					}
 				} else if (btn_clicked && !io.KeyShift) {
-					if (dx != 0 || dy != 0) {
-						ImGui::OpenPopup(popup_id.c_str());
-					}
+					ImGui::OpenPopup(popup_id.c_str());
 				}
 			}
 
+			if (s_keep_eq_popup_open && s_active_eq_target == ActiveEqTarget::When && s_active_eq_cell_id == c_id &&
+				s_active_eq_rule_id == r_id) {
+				ImGui::OpenPopup(popup_id.c_str());
+				s_keep_eq_popup_open = false;
+			}
+
 			if (ImGui::BeginPopup(popup_id.c_str())) {
+				s_active_eq_target = ActiveEqTarget::When;
+				s_active_eq_popup_imgui_id = ImGui::GetID(popup_id.c_str());
+				s_active_eq_popup_id = popup_id;
+				s_active_eq_rule_id = r_id;
+				s_active_eq_cell_id = c_id;
 				ImVec2 wpos = ImGui::GetWindowPos();
 				ImVec2 wsz = ImGui::GetWindowSize();
 				s_active_popup_rect = ImRect(wpos, ImVec2(wpos.x + wsz.x, wpos.y + wsz.y));
 
-				ImVec4 neutral_col = style.Colors[ImGuiCol_FrameBg];
-				if (UIWidgets::selectable_with_color("Empty / Any", neutral_col, rule.when[c_id].empty())) {
-					UndoManager::push_snapshot("Select When Material");
-					rule.when[c_id].clear();
-					s_copied_rule_cell.type = CopiedRuleCell::Type::When;
-					s_copied_rule_cell.when_val = {};
-					s_copied_rule_cell.when_attrs = (c_id < static_cast<int>(rule.when_attrs.size()))
-														? rule.when_attrs[c_id]
-														: std::vector<AttributeCondition>{};
-					s_copied_rule_cell.src_dx = dx;
-					s_copied_rule_cell.src_dy = dy;
-					s_copied_rule_cell.has_copied = true;
-					rebuild_needed = true;
-					unsaved_changes = true;
-				}
-				for (const auto& m : materials) {
-					bool contains_mat =
-						std::find(rule.when[c_id].begin(), rule.when[c_id].end(), m.id) != rule.when[c_id].end();
-					ImVec4 m_col = ImVec4(m.color[0] / 255.f, m.color[1] / 255.f, m.color[2] / 255.f, 1.0f);
-					if (UIWidgets::selectable_with_color((m.name + "##wcb_" + std::to_string(r_id) + "_" +
-														  std::to_string(c_id) + "_" + std::to_string(m.id))
-															 .c_str(),
-														 m_col, contains_mat)) {
+				if (dx == 0 && dy == 0) {
+					ImGui::TextDisabled("Center Material: %s", mat.name.c_str());
+				} else {
+					ImVec4 neutral_col = style.Colors[ImGuiCol_FrameBg];
+					if (UIWidgets::selectable_with_color("Empty / Any", neutral_col, rule.when[c_id].empty())) {
 						UndoManager::push_snapshot("Select When Material");
-						if (io.KeyCtrl) {
-							if (contains_mat) {
-								rule.when[c_id].erase(std::remove(rule.when[c_id].begin(), rule.when[c_id].end(), m.id),
-													  rule.when[c_id].end());
-							} else {
-								rule.when[c_id].push_back(m.id);
-							}
-						} else {
-							rule.when[c_id] = {m.id};
-						}
+						rule.when[c_id].clear();
 						s_copied_rule_cell.type = CopiedRuleCell::Type::When;
-						s_copied_rule_cell.when_val = rule.when[c_id];
-						s_copied_rule_cell.when_attrs = (c_id < static_cast<int>(rule.when_attrs.size()))
-															? rule.when_attrs[c_id]
-															: std::vector<AttributeCondition>{};
+						s_copied_rule_cell.when_val = {};
+						s_copied_rule_cell.when_action = (c_id < static_cast<int>(rule.when_actions.size()))
+															 ? rule.when_actions[c_id]
+															 : WhenCellAction{};
 						s_copied_rule_cell.src_dx = dx;
 						s_copied_rule_cell.src_dy = dy;
 						s_copied_rule_cell.has_copied = true;
 						rebuild_needed = true;
 						unsaved_changes = true;
 					}
+					for (const auto& m : materials) {
+						bool contains_mat =
+							std::find(rule.when[c_id].begin(), rule.when[c_id].end(), m.id) != rule.when[c_id].end();
+						ImVec4 m_col =
+							ImVec4(static_cast<float>(m.color[0]) / 255.f, static_cast<float>(m.color[1]) / 255.f,
+								   static_cast<float>(m.color[2]) / 255.f, 1.0f);
+						if (UIWidgets::selectable_with_color((m.name + "##wcb_" + std::to_string(r_id) + "_" +
+															  std::to_string(c_id) + "_" + std::to_string(m.id))
+																 .c_str(),
+															 m_col, contains_mat)) {
+							UndoManager::push_snapshot("Select When Material");
+							if (io.KeyCtrl) {
+								if (contains_mat) {
+									rule.when[c_id].erase(
+										std::remove(rule.when[c_id].begin(), rule.when[c_id].end(), m.id),
+										rule.when[c_id].end());
+								} else {
+									rule.when[c_id].push_back(m.id);
+								}
+							} else {
+								rule.when[c_id] = {m.id};
+							}
+							s_copied_rule_cell.type = CopiedRuleCell::Type::When;
+							s_copied_rule_cell.when_val = rule.when[c_id];
+							s_copied_rule_cell.when_action = (c_id < static_cast<int>(rule.when_actions.size()))
+																 ? rule.when_actions[c_id]
+																 : WhenCellAction{};
+							s_copied_rule_cell.src_dx = dx;
+							s_copied_rule_cell.src_dy = dy;
+							s_copied_rule_cell.has_copied = true;
+							rebuild_needed = true;
+							unsaved_changes = true;
+						}
+					}
 				}
+
+				if (c_id >= static_cast<int>(rule.when_actions.size())) {
+					rule.when_actions.resize(rule.total_cells());
+				}
+				auto& cur_wa = rule.when_actions[c_id];
 
 				if (UI::has_attributes) {
 					const auto& meta = SetManager::get_current_metadata();
 					ImGui::Separator();
 					ImGui::Text("Attribute Conditions:");
-					if (c_id >= static_cast<int>(rule.when_attrs.size())) {
-						rule.when_attrs.resize(rule.total_cells());
-					}
-					auto& cell_conds = rule.when_attrs[c_id];
-					for (size_t cond_i = 0; cond_i < cell_conds.size(); ++cond_i) {
-						ImGui::PushID(static_cast<int>(cond_i + 3000));
-						auto& ac = cell_conds[cond_i];
+					for (size_t a_idx = 0; a_idx < meta.attributes.size(); ++a_idx) {
+						const auto& attr = meta.attributes[a_idx];
+						ImGui::PushID(static_cast<int>(a_idx + 3000));
 
-						std::string cur_attr_name = (ac.attr_index < meta.attributes.size())
-														? meta.attributes[ac.attr_index].name
-														: ("attr" + std::to_string(ac.attr_index));
-						ImGui::SetNextItemWidth(85.0f);
-						if (ImGui::BeginCombo("##attr_sel", cur_attr_name.c_str())) {
-							for (size_t a_idx = 0; a_idx < meta.attributes.size(); ++a_idx) {
-								if (ImGui::Selectable(meta.attributes[a_idx].name.c_str(), ac.attr_index == a_idx)) {
-									UndoManager::push_snapshot("Edit Attribute Condition");
-									ac.attr_index = static_cast<uint8_t>(a_idx);
-									rebuild_needed = true;
-									unsaved_changes = true;
-								}
-							}
-							ImGui::EndCombo();
+						bool is_active_attr = (s_active_eq_target == ActiveEqTarget::When &&
+											   s_active_eq_attr_idx == static_cast<int>(a_idx));
+						if (is_active_attr) {
+							ImGui::TextColored(ImVec4(0.40f, 0.85f, 1.0f, 1.0f), "%s", attr.name.c_str());
+						} else {
+							ImGui::Text("%s", attr.name.c_str());
 						}
-
+						if (ImGui::IsItemClicked()) {
+							s_active_eq_target = ActiveEqTarget::When;
+							s_active_eq_attr_idx = static_cast<int>(a_idx);
+						}
 						ImGui::SameLine();
-						const char* ops[] = {"==", "!=", "<", "<=", ">", ">="};
-						CompareOp op_enums[] = {CompareOp::Equal,		CompareOp::NotEqual, CompareOp::Less,
-												CompareOp::LessOrEqual, CompareOp::Greater,	 CompareOp::GreaterOrEqual};
-						int cur_op_idx = 2;
-						for (int oi = 0; oi < 6; ++oi) {
-							if (ac.op == op_enums[oi]) {
-								cur_op_idx = oi;
-								break;
-							}
-						}
-						ImGui::SetNextItemWidth(55.0f);
-						if (ImGui::BeginCombo("##op_sel", ops[cur_op_idx])) {
-							for (int oi = 0; oi < 6; ++oi) {
-								if (ImGui::Selectable(ops[oi], cur_op_idx == oi)) {
-									UndoManager::push_snapshot("Edit Attribute Condition");
-									ac.op = op_enums[oi];
-									rebuild_needed = true;
-									unsaved_changes = true;
-								}
-							}
-							ImGui::EndCombo();
-						}
 
-						ImGui::SameLine();
-						const char* tgts[] = {"Self", "Const"};
-						int cur_tgt_idx = (ac.target == CompareTarget::CenterCell) ? 0 : 1;
-						ImGui::SetNextItemWidth(65.0f);
-						if (ImGui::BeginCombo("##tgt_sel", tgts[cur_tgt_idx])) {
-							if (ImGui::Selectable("Self", cur_tgt_idx == 0)) {
-								UndoManager::push_snapshot("Edit Attribute Condition Target");
-								ac.target = CompareTarget::CenterCell;
+						bool is_raw_editing = (s_active_eq_target == ActiveEqTarget::When &&
+											   s_active_raw_edit_attr == static_cast<int>(a_idx));
+						char buf[256];
+						std::strncpy(buf, cur_wa.attr_exprs[a_idx].c_str(), sizeof(buf));
+						buf[sizeof(buf) - 1] = '\0';
+
+						if (is_raw_editing) {
+							ImGui::SetNextItemWidth(180.0f);
+							if (ImGui::InputTextWithHint("##expr_raw", "e.g. > 100, <= [0,0]", buf, sizeof(buf),
+														 ImGuiInputTextFlags_EnterReturnsTrue)) {
+								UndoManager::push_snapshot("Edit Attribute Condition");
+								cur_wa.attr_exprs[a_idx] = buf;
+								s_active_raw_edit_attr = -1;
 								rebuild_needed = true;
 								unsaved_changes = true;
 							}
-							if (ImGui::Selectable("Const", cur_tgt_idx == 1)) {
-								UndoManager::push_snapshot("Edit Attribute Condition Target");
-								ac.target = CompareTarget::Constant;
+							if (cur_wa.attr_exprs[a_idx] != buf) {
+								UndoManager::push_snapshot("Edit Attribute Condition");
+								cur_wa.attr_exprs[a_idx] = buf;
 								rebuild_needed = true;
 								unsaved_changes = true;
 							}
-							ImGui::EndCombo();
-						}
-
-						if (ac.target == CompareTarget::Constant) {
 							ImGui::SameLine();
-							ImGui::SetNextItemWidth(70.0f);
-							if (ImGui::InputDouble("##val", &ac.const_value, 0.0, 0.0, "%.1f")) {
-								UndoManager::push_snapshot("Edit Attribute Condition Value");
-								rebuild_needed = true;
-								unsaved_changes = true;
+							if (ImGui::SmallButton("Done")) {
+								s_active_raw_edit_attr = -1;
+							}
+						} else {
+							float frame_w = 180.0f;
+							float frame_h = ImGui::GetFrameHeight();
+							ImVec2 frame_min = ImGui::GetCursorScreenPos();
+							ImVec2 frame_max = ImVec2(frame_min.x + frame_w, frame_min.y + frame_h);
+
+							ImGui::InvisibleButton("##expr_box", ImVec2(frame_w, frame_h));
+							bool box_hovered = ImGui::IsItemHovered();
+							bool box_double_clicked = box_hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+
+							if (box_double_clicked) {
+								s_active_eq_target = ActiveEqTarget::When;
+								s_active_eq_attr_idx = static_cast<int>(a_idx);
+								s_active_raw_edit_attr = static_cast<int>(a_idx);
+							} else if (box_hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+								s_active_eq_target = ActiveEqTarget::When;
+								s_active_eq_attr_idx = static_cast<int>(a_idx);
+							}
+
+							ImU32 frame_bg =
+								ImGui::GetColorU32(box_hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg);
+							ImU32 border_col =
+								is_active_attr ? IM_COL32(56, 189, 248, 180) : ImGui::GetColorU32(ImGuiCol_Border);
+							ImDrawList* popup_dl = ImGui::GetWindowDrawList();
+							popup_dl->AddRectFilled(frame_min, frame_max, frame_bg, style.FrameRounding);
+							popup_dl->AddRect(frame_min, frame_max, border_col, style.FrameRounding);
+
+							const std::string& expr_str = cur_wa.attr_exprs[a_idx];
+							if (expr_str.empty()) {
+								ImVec2 hint_pos(frame_min.x + style.FramePadding.x, frame_min.y + style.FramePadding.y);
+								popup_dl->AddText(hint_pos, ImGui::GetColorU32(ImGuiCol_TextDisabled),
+												  "Double-click to edit");
+							} else {
+								auto segs = split_expr_segments(expr_str);
+								float cur_x = frame_min.x + style.FramePadding.x;
+								float text_y = frame_min.y + style.FramePadding.y;
+								for (size_t seg_i = 0; seg_i < segs.size(); ++seg_i) {
+									const auto& seg = segs[seg_i];
+									if (!seg.is_badge) {
+										ImVec2 tsz = ImGui::CalcTextSize(seg.text.c_str());
+										popup_dl->AddText(ImVec2(cur_x, text_y), ImGui::GetColorU32(ImGuiCol_Text),
+														  seg.text.c_str());
+										cur_x += tsz.x;
+									} else {
+										std::string lbl = seg.badge.is_relative
+															  ? fmt::format("~[{},{}]", seg.badge.dx, seg.badge.dy)
+															  : fmt::format("[{},{}]", seg.badge.dx, seg.badge.dy);
+										ImVec2 btsz = ImGui::CalcTextSize(lbl.c_str());
+										float badge_pad = 2.0f;
+										ImVec2 bmin(cur_x, frame_min.y + 2.0f);
+										ImVec2 bmax(cur_x + btsz.x + badge_pad * 2.0f, frame_max.y - 2.0f);
+										ImU32 badge_col = seg.badge.is_relative ? IM_COL32(230, 126, 34, 220)
+																				: IM_COL32(56, 189, 248, 200);
+										popup_dl->AddRectFilled(bmin, bmax, badge_col, 3.0f);
+										popup_dl->AddText(ImVec2(cur_x + badge_pad, text_y),
+														  IM_COL32(255, 255, 255, 255), lbl.c_str());
+										cur_x += btsz.x + badge_pad * 2.0f + 2.0f;
+									}
+								}
 							}
 						}
 
 						ImGui::SameLine();
-						if (ImGui::SmallButton("x##del_cond")) {
-							UndoManager::push_snapshot("Delete Attribute Condition");
-							cell_conds.erase(cell_conds.begin() + cond_i);
+						if (UIWidgets::button_with_icon("x##clr_when_expr", IconManager::get(IconID::Cross),
+														ImVec2(18.0f, 18.0f))) {
+							UndoManager::push_snapshot("Clear Attribute Condition");
+							cur_wa.attr_exprs[a_idx].clear();
 							rebuild_needed = true;
 							unsaved_changes = true;
-							ImGui::PopID();
-							break;
 						}
-						ImGui::PopID();
-					}
 
-					if (cell_conds.size() < 3) {
-						if (ImGui::SmallButton("+ Add Condition")) {
-							UndoManager::push_snapshot("Add Attribute Condition");
-							AttributeCondition new_ac;
-							new_ac.attr_index = 0;
-							new_ac.op = CompareOp::Less;
-							new_ac.target = CompareTarget::CenterCell;
-							new_ac.const_value = 0.0;
-							cell_conds.push_back(new_ac);
-							rebuild_needed = true;
-							unsaved_changes = true;
-						}
+						ImGui::PopID();
 					}
 				}
 				ImGui::EndPopup();
+			} else {
+				if (s_active_eq_popup_id == popup_id && !eq_click_consumed && !s_keep_eq_popup_open) {
+					reset_equation_state();
+				}
 			}
 
-			// Badges
-			bool has_when_attr_badge = (c_id >= 0 && c_id < static_cast<int>(rule.when_attrs.size()) &&
-										!rule.when_attrs[c_id].empty() && UI::has_attributes);
+			const WhenCellAction& cell_wa = (c_id >= 0 && c_id < static_cast<int>(rule.when_actions.size()))
+												? rule.when_actions[c_id]
+												: WhenCellAction{};
+			bool has_when_attr_badge =
+				(!cell_wa.attr_exprs[0].empty() || !cell_wa.attr_exprs[1].empty() || !cell_wa.attr_exprs[2].empty()) &&
+				UI::has_attributes;
 			float bsz = std::min(cell_sz * 0.42f, 13.0f);
 			if (has_when_attr_badge) {
 				ImVec2 dmin(c_max.x - bsz - 1.0f, c_max.y - bsz - 1.0f);
@@ -927,7 +1029,7 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 				} else {
 					const auto& w_list = (c_id >= 0 && c_id < static_cast<int>(rule.when.size()))
 											 ? rule.when[c_id]
-											 : std::vector<uint8_t>{};
+											 : std::vector<MaterialID>{};
 					if (w_list.empty()) {
 						tip = "Any material";
 					} else {
@@ -940,17 +1042,9 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 				}
 				if (has_when_attr_badge) {
 					const auto& meta = SetManager::get_current_metadata();
-					const char* ops_str[] = {"==", "!=", "<", "<=", ">", ">="};
-					for (const auto& ac : rule.when_attrs[c_id]) {
-						std::string a_name = (ac.attr_index < meta.attributes.size())
-												 ? meta.attributes[ac.attr_index].name
-												 : ("attr" + std::to_string(ac.attr_index));
-						int oi = static_cast<int>(ac.op) - 1;
-						const char* op_s = (oi >= 0 && oi < 6) ? ops_str[oi] : "?";
-						if (ac.target == CompareTarget::CenterCell) {
-							tip += fmt::format("\n• {} {} Self", a_name, op_s);
-						} else {
-							tip += fmt::format("\n• {} {} {:.1f}", a_name, op_s, ac.const_value);
+					for (size_t a = 0; a < meta.attributes.size(); ++a) {
+						if (!cell_wa.attr_exprs[a].empty()) {
+							tip += fmt::format("\n• {} {}", meta.attributes[a].name, cell_wa.attr_exprs[a]);
 						}
 					}
 				}
@@ -1024,9 +1118,6 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 
 	ImGui::SameLine(0.0f, UITheme::get_spacing(0.0f));
 
-	// ----------------------------------------------------
-	// THEN GRID
-	// ----------------------------------------------------
 	ImGui::BeginGroup();
 	ImGui::Text("Then");
 	ImGui::Dummy(ImVec2(0.0f, tiny_sz.y + 2.0f));
@@ -1036,8 +1127,8 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 	ImVec2 then_cells_start = ImGui::GetCursorScreenPos();
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(1.0f, 1.0f));
 
-	for (int dy = rule.min_dy; dy <= rule.max_dy; ++dy) {
-		for (int dx = rule.min_dx; dx <= rule.max_dx; ++dx) {
+	for (int dy = static_cast<int>(rule.min_dy); dy <= rule.max_dy; ++dy) {
+		for (int dx = static_cast<int>(rule.min_dx); dx <= rule.max_dx; ++dx) {
 			int c_id = rule.get_cell_idx(dx, dy);
 			ImGui::PushID(c_id + 1000);
 
@@ -1051,8 +1142,9 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 			bool in_cell = (io.MousePos.x >= c_min.x && io.MousePos.x < c_max.x && io.MousePos.y >= c_min.y &&
 							io.MousePos.y < c_max.y);
 
-			uint8_t then_id = (c_id >= 0 && c_id < static_cast<int>(rule.then.size())) ? rule.then[c_id] : 255;
-			if (then_id != 255) {
+			MaterialID then_id =
+				(c_id >= 0 && c_id < static_cast<int>(rule.then.size())) ? rule.then[c_id] : MATERIAL_NONE;
+			if (then_id != MATERIAL_NONE) {
 				const auto& ref_mat = MaterialManager::get_material(then_id);
 				dl->AddRectFilled(c_min, c_max, IM_COL32(ref_mat.color[0], ref_mat.color[1], ref_mat.color[2], 255),
 								  cell_rounding);
@@ -1073,7 +1165,7 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 			if (dx == 0 && dy == 0) {
 				float cx = (c_min.x + c_max.x) * 0.5f;
 				float cy = (c_min.y + c_max.y) * 0.5f;
-				ImU32 pip_col = (then_id == 255) ? IM_COL32(245, 185, 45, 220) : IM_COL32(255, 255, 255, 200);
+				ImU32 pip_col = (then_id == MATERIAL_NONE) ? IM_COL32(245, 185, 45, 220) : IM_COL32(255, 255, 255, 200);
 				dl->AddCircleFilled(ImVec2(cx, cy), std::max(1.3f, cell_sz * 0.12f), pip_col);
 			}
 
@@ -1081,7 +1173,7 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 
 			bool is_eq_picking_then =
 				(UI::has_attributes && s_active_eq_popup_imgui_id != 0 && s_active_eq_rule_id == r_id &&
-				 s_active_eq_cell_id >= 0 && s_active_eq_cell_id < static_cast<int>(rule.then_actions.size()) &&
+				 s_active_eq_cell_id >= 0 && s_active_eq_target != ActiveEqTarget::None &&
 				 !s_active_popup_rect.Contains(io.MousePos));
 
 			if (is_eq_picking_then && in_cell) {
@@ -1099,7 +1191,7 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 					s_copied_rule_cell.src_dy = dy;
 					s_copied_rule_cell.has_copied = true;
 				} else if (is_right_clicked || (in_cell && ImGui::IsMouseDown(ImGuiMouseButton_Right))) {
-					bool has_custom_then = (rule.then[c_id] != 255);
+					bool has_custom_then = (rule.then[c_id] != MATERIAL_NONE);
 					if (c_id < static_cast<int>(rule.then_actions.size())) {
 						const auto& ta = rule.then_actions[c_id];
 						if (!ta.attr_exprs[0].empty() || !ta.attr_exprs[1].empty() || !ta.attr_exprs[2].empty()) {
@@ -1108,7 +1200,7 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 					}
 					if (has_custom_then) {
 						UndoManager::push_snapshot("Reset Then Cell");
-						rule.then[c_id] = 255;
+						rule.then[c_id] = MATERIAL_NONE;
 						if (c_id < static_cast<int>(rule.then_actions.size())) {
 							rule.then_actions[c_id] = ThenCellAction{};
 						}
@@ -1117,10 +1209,17 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 					}
 				} else if (btn_clicked && io.KeyShift) {
 					if (s_copied_rule_cell.can_paste_as_then()) {
-						uint8_t target_then = s_copied_rule_cell.get_as_then();
+						MaterialID target_then = s_copied_rule_cell.get_as_then();
 						ThenCellAction shifted_action;
 						if (s_copied_rule_cell.type == CopiedRuleCell::Type::Then) {
 							shifted_action = s_copied_rule_cell.then_action;
+							int shift_x = dx - s_copied_rule_cell.src_dx;
+							int shift_y = dy - s_copied_rule_cell.src_dy;
+							if (shift_x != 0 || shift_y != 0) {
+								for (auto& expr : shifted_action.attr_exprs) {
+									expr = shift_expr_coords(expr, shift_x, shift_y);
+								}
+							}
 						}
 						bool has_action_change =
 							(s_copied_rule_cell.type == CopiedRuleCell::Type::Then &&
@@ -1148,12 +1247,14 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 				}
 			}
 
-			if (s_keep_eq_popup_open && s_active_eq_cell_id == c_id && s_active_eq_rule_id == r_id) {
+			if (s_keep_eq_popup_open && s_active_eq_target == ActiveEqTarget::Then && s_active_eq_cell_id == c_id &&
+				s_active_eq_rule_id == r_id) {
 				ImGui::OpenPopup(popup_id.c_str());
 				s_keep_eq_popup_open = false;
 			}
 
 			if (ImGui::BeginPopup(popup_id.c_str())) {
+				s_active_eq_target = ActiveEqTarget::Then;
 				s_active_eq_popup_imgui_id = ImGui::GetID(popup_id.c_str());
 				s_active_eq_popup_id = popup_id;
 				s_active_eq_rule_id = r_id;
@@ -1163,11 +1264,11 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 				s_active_popup_rect = ImRect(wpos, ImVec2(wpos.x + wsz.x, wpos.y + wsz.y));
 
 				ImVec4 neutral_col = style.Colors[ImGuiCol_FrameBg];
-				if (UIWidgets::selectable_with_color("Unchanged", neutral_col, then_id == 255)) {
+				if (UIWidgets::selectable_with_color("Unchanged", neutral_col, then_id == MATERIAL_NONE)) {
 					UndoManager::push_snapshot("Set Then Unchanged");
-					rule.then[c_id] = 255;
+					rule.then[c_id] = MATERIAL_NONE;
 					s_copied_rule_cell.type = CopiedRuleCell::Type::Then;
-					s_copied_rule_cell.then_val = 255;
+					s_copied_rule_cell.then_val = MATERIAL_NONE;
 					s_copied_rule_cell.then_action = (c_id < static_cast<int>(rule.then_actions.size()))
 														 ? rule.then_actions[c_id]
 														 : ThenCellAction{};
@@ -1178,7 +1279,9 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 					unsaved_changes = true;
 				}
 				for (const auto& m : materials) {
-					ImVec4 m_col = ImVec4(m.color[0] / 255.f, m.color[1] / 255.f, m.color[2] / 255.f, 1.0f);
+					ImVec4 m_col =
+						ImVec4(static_cast<float>(m.color[0]) / 255.f, static_cast<float>(m.color[1]) / 255.f,
+							   static_cast<float>(m.color[2]) / 255.f, 1.0f);
 					if (UIWidgets::selectable_with_color((m.name + "##tcb_" + std::to_string(r_id) + "_" +
 														  std::to_string(c_id) + "_" + std::to_string(m.id))
 															 .c_str(),
@@ -1220,18 +1323,21 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 						const auto& attr = meta.attributes[a_idx];
 						ImGui::PushID(static_cast<int>(a_idx + 4000));
 
-						bool is_active_attr = (s_active_eq_attr_idx == static_cast<int>(a_idx));
+						bool is_active_attr = (s_active_eq_target == ActiveEqTarget::Then &&
+											   s_active_eq_attr_idx == static_cast<int>(a_idx));
 						if (is_active_attr) {
 							ImGui::TextColored(ImVec4(0.40f, 0.85f, 1.0f, 1.0f), "%s =", attr.name.c_str());
 						} else {
 							ImGui::Text("%s =", attr.name.c_str());
 						}
 						if (ImGui::IsItemClicked()) {
+							s_active_eq_target = ActiveEqTarget::Then;
 							s_active_eq_attr_idx = static_cast<int>(a_idx);
 						}
 						ImGui::SameLine();
 
-						bool is_raw_editing = (s_active_raw_edit_attr == static_cast<int>(a_idx));
+						bool is_raw_editing = (s_active_eq_target == ActiveEqTarget::Then &&
+											   s_active_raw_edit_attr == static_cast<int>(a_idx));
 						char buf[256];
 						std::strncpy(buf, cur_ta.attr_exprs[a_idx].c_str(), sizeof(buf));
 						buf[sizeof(buf) - 1] = '\0';
@@ -1267,8 +1373,12 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 							bool box_double_clicked = box_hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
 
 							if (box_double_clicked) {
+								s_active_eq_target = ActiveEqTarget::Then;
 								s_active_eq_attr_idx = static_cast<int>(a_idx);
 								s_active_raw_edit_attr = static_cast<int>(a_idx);
+							} else if (box_hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+								s_active_eq_target = ActiveEqTarget::Then;
+								s_active_eq_attr_idx = static_cast<int>(a_idx);
 							}
 
 							ImU32 frame_bg =
@@ -1325,37 +1435,6 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 
 						ImGui::PopID();
 					}
-
-					if (s_active_eq_attr_idx >= 0 && s_active_eq_attr_idx < static_cast<int>(meta.attributes.size())) {
-						auto& expr = cur_ta.attr_exprs[s_active_eq_attr_idx];
-						auto badges = extract_cell_badges(expr);
-						if (!badges.empty()) {
-							ImGui::Spacing();
-							ImGui::TextDisabled("Cell tokens in formula (click to toggle ~rel):");
-							for (size_t bi = 0; bi < badges.size(); ++bi) {
-								if (bi > 0)
-									ImGui::SameLine(0.0f, 3.0f);
-								const auto& b = badges[bi];
-								std::string blbl = b.is_relative ? fmt::format("~[{},{}]", b.dx, b.dy)
-																 : fmt::format("[{},{}]", b.dx, b.dy);
-								if (ImGui::SmallButton(blbl.c_str())) {
-									UndoManager::push_snapshot("Toggle Cell Relative");
-									toggle_badge_relative(expr, b, dx, dy);
-									rebuild_needed = true;
-									unsaved_changes = true;
-									break;
-								}
-								ImGui::SameLine(0.0f, 1.0f);
-								if (ImGui::SmallButton(fmt::format("x##rb{}", bi).c_str())) {
-									UndoManager::push_snapshot("Remove Cell from Formula");
-									remove_badge(expr, b);
-									rebuild_needed = true;
-									unsaved_changes = true;
-									break;
-								}
-							}
-						}
-					}
 				}
 
 				ImGui::EndPopup();
@@ -1365,7 +1444,6 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 				}
 			}
 
-			// Then cell badges
 			const ThenCellAction& cell_ta = (c_id >= 0 && c_id < static_cast<int>(rule.then_actions.size()))
 												? rule.then_actions[c_id]
 												: ThenCellAction{};
@@ -1398,7 +1476,8 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 
 			if (is_hovered) {
 				dl->AddRect(c_min, c_max, IM_COL32(255, 255, 255, 240), cell_rounding, 0, 1.5f);
-				std::string tip = (then_id == 255) ? "Unchanged" : MaterialManager::get_material(then_id).name;
+				std::string tip =
+					(then_id == MATERIAL_NONE) ? "Unchanged" : MaterialManager::get_material(then_id).name;
 				if (has_attr_badge && UI::has_attributes) {
 					const auto& meta = SetManager::get_current_metadata();
 					for (size_t a = 0; a < meta.attributes.size(); ++a) {
@@ -1420,8 +1499,10 @@ bool UIRuleEditor::render_rule_card(int r_id, RuleDefinition& rule, const RuleRe
 	ImGui::EndGroup();
 
 	s_rule_then_rect[r_id] =
-		ImRect(then_cells_start, ImVec2(then_cells_start.x + grid_cols * cell_sz + (grid_cols - 1) * 1.0f,
-										then_cells_start.y + grid_rows * cell_sz + (grid_rows - 1) * 1.0f));
+		ImRect(then_cells_start, ImVec2(then_cells_start.x + static_cast<float>(grid_cols) * cell_sz +
+											static_cast<float>(grid_cols - 1) * 1.0f,
+										then_cells_start.y + static_cast<float>(grid_rows) * cell_sz +
+											static_cast<float>(grid_rows - 1) * 1.0f));
 
 	if (reference.is_inherited) {
 		ImGui::EndDisabled();

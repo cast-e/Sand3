@@ -44,13 +44,12 @@ char s_create_set_name_buf[64] = "";
 
 int s_resize_target_w = 0;
 int s_resize_target_h = 0;
-bool s_resize_preserve_content = true;
 
 SaveFileInfo s_pending_diff_save{};
 
-uint8_t s_pending_empty_inherit_id = 255;
+MaterialID s_pending_empty_inherit_id = MATERIAL_NONE;
 int s_pending_expand_rule_idx = -1;
-uint8_t s_pending_expand_mat_id = 0;
+MaterialID s_pending_expand_mat_id = 0;
 int s_pending_expand_side = 0;
 WorkshopItemClient s_pending_override_item;
 uint32_t s_pending_local_version = 1;
@@ -104,12 +103,37 @@ int s_fork_version = 1;
 std::vector<std::string> s_fork_available_sets;
 int s_selected_fork_set_idx = 0;
 
+MaterialID s_delete_mat_id = 0;
+std::string s_delete_mat_name;
+
+std::string s_del_save_filename;
+std::string s_del_save_display_name;
+std::string s_del_save_set;
+
+std::string s_del_stamp_filename;
+std::string s_del_stamp_display_name;
+std::string s_del_stamp_set;
+
+std::string s_ow_save_filename;
+std::string s_ow_save_set;
+CompressionQuality s_ow_save_quality = CompressionQuality::High;
+
+std::string s_ow_stamp_filename;
+std::string s_ow_stamp_set;
+std::vector<Cell> s_ow_stamp_cells;
+uint32_t s_ow_stamp_w = 0;
+uint32_t s_ow_stamp_h = 0;
+CompressionQuality s_ow_stamp_quality = CompressionQuality::High;
+
 void UIModals::open_exit() {
 	if (!UI::has_unsaved_changes()) {
+		SaveManager::save_session_state();
 		ConfigManager::save();
 		UI::shutdown();
 		Grid::shutdown();
 		Window::shutdown();
+		WorkshopClient::shutdown();
+		WorkshopCache::cleanup();
 		exit(0);
 	}
 	s_active_modal = ModalType::ExitConfirmation;
@@ -136,11 +160,10 @@ void UIModals::open_fork_set() {
 	s_create_set_name_buf[0] = '\0';
 }
 
-void UIModals::open_canvas_resize(int target_w, int target_h, bool preserve_content) {
+void UIModals::open_canvas_resize(int target_w, int target_h) {
 	s_active_modal = ModalType::CanvasResizeConfirmation;
 	s_resize_target_w = target_w;
 	s_resize_target_h = target_h;
-	s_resize_preserve_content = preserve_content;
 }
 
 void UIModals::open_diff_size_save(const SaveFileInfo& save_info) {
@@ -148,12 +171,12 @@ void UIModals::open_diff_size_save(const SaveFileInfo& save_info) {
 	s_pending_diff_save = save_info;
 }
 
-void UIModals::open_empty_rule_warning(uint8_t inherit_id) {
+void UIModals::open_empty_rule_warning(MaterialID inherit_id) {
 	s_active_modal = ModalType::EmptyRulePerformanceWarning;
 	s_pending_empty_inherit_id = inherit_id;
 }
 
-void UIModals::open_large_neighborhood_warning(int rule_idx, uint8_t mat_id, int side) {
+void UIModals::open_large_neighborhood_warning(int rule_idx, MaterialID mat_id, int side) {
 	s_active_modal = ModalType::LargeNeighborhoodWarning;
 	s_pending_expand_rule_idx = rule_idx;
 	s_pending_expand_mat_id = mat_id;
@@ -200,7 +223,7 @@ void UIModals::open_workshop_share_set(const std::string& set_name) {
 	s_publish_is_private = false;
 	SetMetadata sm = SetManager::load_set_metadata(set_name);
 	s_publish_forked_from_id = sm.forked_from_id;
-	s_publish_forked_from_version = sm.forked_from_version;
+	s_publish_forked_from_version = static_cast<int>(sm.forked_from_version);
 	std::snprintf(s_publish_title, sizeof(s_publish_title), "%s", set_name.c_str());
 	std::string auth_user = WorkshopClient::is_logged_in() ? WorkshopClient::get_logged_in_username()
 														   : (sm.author.empty() ? "Player" : sm.author);
@@ -224,7 +247,7 @@ void UIModals::open_workshop_share_save(const std::string& filename, const std::
 	SaveFileInfo info;
 	if (SaveManager::inspect_save_file(SaveManager::get_saves_directory(parent_set) + filename, parent_set, info)) {
 		s_publish_forked_from_id = info.forked_from_id;
-		s_publish_forked_from_version = info.forked_from_version;
+		s_publish_forked_from_version = static_cast<int>(info.forked_from_version);
 	} else {
 		s_publish_forked_from_id = "";
 		s_publish_forked_from_version = 0;
@@ -254,7 +277,7 @@ void UIModals::open_workshop_share_stamp(const std::string& filename, const std:
 	StampFileInfo info;
 	if (SaveManager::inspect_stamp_file(SaveManager::get_saves_directory(parent_set) + filename, parent_set, info)) {
 		s_publish_forked_from_id = info.forked_from_id;
-		s_publish_forked_from_version = info.forked_from_version;
+		s_publish_forked_from_version = static_cast<int>(info.forked_from_version);
 	} else {
 		s_publish_forked_from_id = "";
 		s_publish_forked_from_version = 0;
@@ -421,6 +444,48 @@ void UIModals::open_fork_item(const WorkshopItemClient& item, int version) {
 	}
 }
 
+void UIModals::open_delete_material(MaterialID mat_id, const std::string& mat_name) {
+	s_active_modal = ModalType::DeleteMaterialConfirmation;
+	s_delete_mat_id = mat_id;
+	s_delete_mat_name = mat_name;
+}
+
+void UIModals::open_delete_save(const std::string& filename, const std::string& display_name,
+								const std::string& set_name) {
+	s_active_modal = ModalType::DeleteSaveConfirmation;
+	s_del_save_filename = filename;
+	s_del_save_display_name = display_name;
+	s_del_save_set = set_name;
+}
+
+void UIModals::open_delete_stamp(const std::string& filename, const std::string& display_name,
+								 const std::string& set_name) {
+	s_active_modal = ModalType::DeleteStampConfirmation;
+	s_del_stamp_filename = filename;
+	s_del_stamp_display_name = display_name;
+	s_del_stamp_set = set_name;
+}
+
+void UIModals::open_overwrite_save(const std::string& filename, const std::string& set_name,
+								   CompressionQuality quality) {
+	s_active_modal = ModalType::OverwriteSaveConfirmation;
+	s_ow_save_filename = filename;
+	s_ow_save_set = set_name;
+	s_ow_save_quality = quality;
+}
+
+void UIModals::open_overwrite_stamp(const std::string& filename, const std::string& set_name,
+									const std::vector<Cell>& cells, uint32_t width, uint32_t height,
+									CompressionQuality quality) {
+	s_active_modal = ModalType::OverwriteStampConfirmation;
+	s_ow_stamp_filename = filename;
+	s_ow_stamp_set = set_name;
+	s_ow_stamp_cells = cells;
+	s_ow_stamp_w = width;
+	s_ow_stamp_h = height;
+	s_ow_stamp_quality = quality;
+}
+
 void UIModals::close_current() {
 	s_active_modal = ModalType::None;
 	ImGui::CloseCurrentPopup();
@@ -464,6 +529,16 @@ void UIModals::render() {
 		ImGui::OpenPopup("Migrate to Forked Set##Modal");
 	} else if (s_active_modal == ModalType::ForkItem) {
 		ImGui::OpenPopup("Fork Item##ModalDialog");
+	} else if (s_active_modal == ModalType::DeleteMaterialConfirmation) {
+		ImGui::OpenPopup("Delete Material Confirmation");
+	} else if (s_active_modal == ModalType::DeleteSaveConfirmation) {
+		ImGui::OpenPopup("Delete Save Confirmation");
+	} else if (s_active_modal == ModalType::DeleteStampConfirmation) {
+		ImGui::OpenPopup("Delete Stamp Confirmation");
+	} else if (s_active_modal == ModalType::OverwriteSaveConfirmation) {
+		ImGui::OpenPopup("Overwrite Save Confirmation");
+	} else if (s_active_modal == ModalType::OverwriteStampConfirmation) {
+		ImGui::OpenPopup("Overwrite Stamp Confirmation");
 	}
 
 	ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
@@ -486,11 +561,14 @@ void UIModals::render() {
 
 			std::string save_btn_lbl = "Save & Exit (" + current_set + ")";
 			if (ImGui::Button(save_btn_lbl.c_str(), ImVec2(190, modal_btn_h))) {
-				MaterialManager::save_all_materials("./sets/" + current_set);
+				SetManager::save_current_set();
+				SaveManager::save_session_state();
 				ConfigManager::save();
 				UI::shutdown();
 				Grid::shutdown();
 				Window::shutdown();
+				WorkshopClient::shutdown();
+				WorkshopCache::cleanup();
 				exit(0);
 			}
 			ImGui::SameLine(0.0f, modal_sp);
@@ -503,6 +581,8 @@ void UIModals::render() {
 				UI::shutdown();
 				Grid::shutdown();
 				Window::shutdown();
+				WorkshopClient::shutdown();
+				WorkshopCache::cleanup();
 				exit(0);
 			}
 			ImGui::SameLine(0.0f, modal_sp);
@@ -516,12 +596,19 @@ void UIModals::render() {
 								 ImGuiInputTextFlags_EnterReturnsTrue)) {
 				std::string new_set_name = sanitize_name(s_exit_new_set_name_buf);
 				if (!new_set_name.empty()) {
-					SetManager::copy_set(current_set, new_set_name);
-					ConfigManager::save();
-					UI::shutdown();
-					Grid::shutdown();
-					Window::shutdown();
-					exit(0);
+					if (std::filesystem::exists("./sets/" + new_set_name)) {
+						ToastManager::error("A set named '" + new_set_name + "' already exists.");
+					} else {
+						SetManager::copy_set(current_set, new_set_name);
+						SaveManager::save_session_state();
+						ConfigManager::save();
+						UI::shutdown();
+						Grid::shutdown();
+						Window::shutdown();
+						WorkshopClient::shutdown();
+						WorkshopCache::cleanup();
+						exit(0);
+					}
 				}
 			}
 
@@ -539,12 +626,19 @@ void UIModals::render() {
 			if (ImGui::Button("Save & Exit", ImVec2(120, modal_btn_h))) {
 				std::string new_set_name = sanitize_name(s_exit_new_set_name_buf);
 				if (!new_set_name.empty()) {
-					SetManager::copy_set(current_set, new_set_name);
-					ConfigManager::save();
-					UI::shutdown();
-					Grid::shutdown();
-					Window::shutdown();
-					exit(0);
+					if (std::filesystem::exists("./sets/" + new_set_name)) {
+						ToastManager::error("A set named '" + new_set_name + "' already exists.");
+					} else {
+						SetManager::copy_set(current_set, new_set_name);
+						SaveManager::save_session_state();
+						ConfigManager::save();
+						UI::shutdown();
+						Grid::shutdown();
+						Window::shutdown();
+						WorkshopClient::shutdown();
+						WorkshopCache::cleanup();
+						exit(0);
+					}
 				}
 			}
 			ImGui::SameLine(0.0f, modal_sp);
@@ -575,7 +669,7 @@ void UIModals::render() {
 		float modal_sp = UITheme::get_spacing();
 
 		if (ImGui::Button("Save & Switch", ImVec2(120, modal_btn_h))) {
-			MaterialManager::save_all_materials("./sets/" + current_set);
+			SetManager::save_current_set();
 			should_proceed_switch = true;
 			close_current();
 		}
@@ -623,13 +717,17 @@ void UIModals::render() {
 							 ImGuiInputTextFlags_EnterReturnsTrue)) {
 			std::string name = sanitize_name(s_create_set_name_buf);
 			if (!name.empty()) {
-				if (s_create_set_duplicate) {
-					SetManager::copy_set(current_set, name);
+				if (std::filesystem::exists("./sets/" + name)) {
+					ToastManager::error("A set named '" + name + "' already exists.");
 				} else {
-					SetManager::create_new_empty_set(name);
-					SetManager::set_current_set(name);
+					if (s_create_set_duplicate) {
+						SetManager::copy_set(current_set, name);
+					} else {
+						SetManager::create_new_empty_set(name);
+						SetManager::set_current_set(name);
+					}
+					close_current();
 				}
-				close_current();
 			}
 		}
 
@@ -647,13 +745,17 @@ void UIModals::render() {
 		if (ImGui::Button("Confirm", ImVec2(120, modal_btn_h))) {
 			std::string name = sanitize_name(s_create_set_name_buf);
 			if (!name.empty()) {
-				if (s_create_set_duplicate) {
-					SetManager::copy_set(current_set, name);
+				if (std::filesystem::exists("./sets/" + name)) {
+					ToastManager::error("A set named '" + name + "' already exists.");
 				} else {
-					SetManager::create_new_empty_set(name);
-					SetManager::set_current_set(name);
+					if (s_create_set_duplicate) {
+						SetManager::copy_set(current_set, name);
+					} else {
+						SetManager::create_new_empty_set(name);
+						SetManager::set_current_set(name);
+					}
+					close_current();
 				}
-				close_current();
 			}
 		}
 		ImGui::SameLine(0.0f, modal_sp);
@@ -714,10 +816,14 @@ void UIModals::render() {
 							 ImGuiInputTextFlags_EnterReturnsTrue)) {
 			std::string name = sanitize_name(s_create_set_name_buf);
 			if (!name.empty()) {
-				SetManager::fork_set(current_set, name);
-				SetManager::set_current_set(name);
-				ToastManager::success("Forked set created: '" + name + "'!");
-				close_current();
+				if (std::filesystem::exists("./sets/" + name)) {
+					ToastManager::error("A set named '" + name + "' already exists.");
+				} else {
+					SetManager::fork_set(current_set, name);
+					SetManager::set_current_set(name);
+					ToastManager::success("Forked set created: '" + name + "'!");
+					close_current();
+				}
 			}
 		}
 
@@ -735,10 +841,14 @@ void UIModals::render() {
 		if (ImGui::Button("Confirm Fork", ImVec2(120, modal_btn_h))) {
 			std::string name = sanitize_name(s_create_set_name_buf);
 			if (!name.empty()) {
-				SetManager::fork_set(current_set, name);
-				SetManager::set_current_set(name);
-				ToastManager::success("Forked set created: '" + name + "'!");
-				close_current();
+				if (std::filesystem::exists("./sets/" + name)) {
+					ToastManager::error("A set named '" + name + "' already exists.");
+				} else {
+					SetManager::fork_set(current_set, name);
+					SetManager::set_current_set(name);
+					ToastManager::success("Forked set created: '" + name + "'!");
+					close_current();
+				}
 			}
 		}
 		ImGui::SameLine(0.0f, modal_sp);
@@ -767,8 +877,7 @@ void UIModals::render() {
 
 		if (ImGui::Button("Confirm Resize", ImVec2(130, 30))) {
 			UI::deselect();
-			Grid::resize(static_cast<uint32_t>(s_resize_target_w), static_cast<uint32_t>(s_resize_target_h),
-						 s_resize_preserve_content);
+			Grid::resize(static_cast<uint32_t>(s_resize_target_w), static_cast<uint32_t>(s_resize_target_h), true);
 			UndoManager::clear();
 			UndoManager::init();
 			close_current();
@@ -830,7 +939,7 @@ void UIModals::render() {
 		ImGui::Separator();
 		ImGui::Spacing();
 
-		if (s_pending_empty_inherit_id != 255) {
+		if (s_pending_empty_inherit_id != MATERIAL_NONE) {
 			ImGui::TextWrapped("Inheriting rules onto the 'empty' material means every empty cell on the grid will be "
 							   "evaluated every frame.");
 			ImGui::TextWrapped(
@@ -842,12 +951,12 @@ void UIModals::render() {
 			if (ImGui::Button("Inherit Anyway", ImVec2(150, 30))) {
 				UndoManager::push_snapshot("Set Inheritance");
 				MaterialManager::set_material_inheritance(0, s_pending_empty_inherit_id);
-				s_pending_empty_inherit_id = 255;
+				s_pending_empty_inherit_id = MATERIAL_NONE;
 				close_current();
 			}
 			ImGui::SameLine();
 			if (ImGui::Button("Cancel", ImVec2(120, 30))) {
-				s_pending_empty_inherit_id = 255;
+				s_pending_empty_inherit_id = MATERIAL_NONE;
 				close_current();
 			}
 		} else {
@@ -1234,8 +1343,8 @@ void UIModals::render() {
 							s_publish_target_stamp = stamp_files[sel_idx - 1].filename;
 							std::snprintf(s_publish_title, sizeof(s_publish_title), "%s",
 										  stamp_files[sel_idx - 1].name.c_str());
-							s_publish_target_w = stamp_files[sel_idx - 1].width;
-							s_publish_target_h = stamp_files[sel_idx - 1].height;
+							s_publish_target_w = static_cast<int>(stamp_files[sel_idx - 1].width);
+							s_publish_target_h = static_cast<int>(stamp_files[sel_idx - 1].height);
 						}
 					}
 
@@ -1337,7 +1446,7 @@ void UIModals::render() {
 								set_item.title = cur_set;
 								set_item.description = cur_m.description;
 								set_item.type = "set";
-								set_item.version = cur_m.version;
+								set_item.version = static_cast<int>(cur_m.version);
 								set_item.author = cur_m.author;
 								close_current();
 								WorkshopItemEditor::open_update_modal(set_item,
@@ -1472,7 +1581,7 @@ void UIModals::render() {
 							s_publish_forked_from_id, s_publish_forked_from_version, s_publish_is_private);
 					} else if (s_publish_type_idx == 1) {
 						if (cur_s == SetManager::get_current_set()) {
-							MaterialManager::save_all_materials("./sets/" + cur_s);
+							SetManager::save_current_set();
 						}
 						std::string set_dir = "./sets/" + cur_s;
 						std::vector<std::pair<std::string, std::vector<uint8_t>>> set_files;
@@ -1528,7 +1637,8 @@ void UIModals::render() {
 									s_publish_status = "Upload failed: " + err;
 								}
 							},
-							set_meta.forked_from_id, set_meta.forked_from_version, s_publish_is_private);
+							set_meta.forked_from_id, static_cast<int>(set_meta.forked_from_version),
+							s_publish_is_private);
 					} else if (s_publish_type_idx == 2) {
 						std::vector<uint8_t> stamp_bytes;
 						uint32_t sw = s_publish_target_w > 0 ? s_publish_target_w : 64;
@@ -1840,6 +1950,190 @@ void UIModals::render() {
 		}
 		ImGui::SameLine();
 		if (ImGui::Button("Cancel", ImVec2(80, 24))) {
+			close_current();
+		}
+		ImGui::EndPopup();
+	}
+
+	ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+	ImGui::SetNextWindowSizeConstraints(ImVec2(400.0f, -1.0f), ImVec2(FLT_MAX, -1.0f));
+	if (ImGui::BeginPopupModal("Delete Material Confirmation", nullptr,
+							   ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
+		ImGui::Spacing();
+		ImGui::TextColored(ImVec4(1.00f, 0.40f, 0.40f, 1.00f), "DELETE MATERIAL");
+		ImGui::Separator();
+		ImGui::Spacing();
+
+		ImGui::TextWrapped("Are you sure you want to delete material '%s'?", s_delete_mat_name.c_str());
+		ImGui::TextColored(ImVec4(1.00f, 0.40f, 0.40f, 1.00f), "This will remove the material and all its rules.");
+		ImGui::Spacing();
+		ImGui::Separator();
+		ImGui::Spacing();
+
+		float modal_btn_h = UITheme::get_button_height(0.0f);
+		float modal_sp = UITheme::get_spacing();
+
+		ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.5f, 0.15f, 0.15f, 1.0f));
+		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.7f, 0.2f, 0.2f, 1.0f));
+		ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.5f, 0.15f, 0.15f, 1.0f));
+		if (ImGui::Button("Delete Permanently", ImVec2(180, modal_btn_h))) {
+			UndoManager::push_snapshot("Delete Material");
+			MaterialManager::remove_material(s_delete_mat_id);
+			UI::set_selected_id(0);
+			UI::set_unsaved_changes(true);
+			ImGui::PopStyleColor(3);
+			close_current();
+		} else {
+			ImGui::PopStyleColor(3);
+		}
+		ImGui::SameLine(0.0f, modal_sp);
+		if (ImGui::Button("Cancel", ImVec2(120, modal_btn_h))) {
+			close_current();
+		}
+		ImGui::EndPopup();
+	}
+
+	ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+	ImGui::SetNextWindowSizeConstraints(ImVec2(400.0f, -1.0f), ImVec2(FLT_MAX, -1.0f));
+	if (ImGui::BeginPopupModal("Delete Save Confirmation", nullptr,
+							   ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
+		ImGui::Spacing();
+		ImGui::TextColored(ImVec4(1.00f, 0.40f, 0.40f, 1.00f), "DELETE SAVE");
+		ImGui::Separator();
+		ImGui::Spacing();
+
+		ImGui::TextWrapped("Are you sure you want to delete save '%s'?", s_del_save_display_name.c_str());
+		ImGui::Text("This will permanently remove the file from sets/%s/saves/.", s_del_save_set.c_str());
+		ImGui::Text("This action cannot be undone.");
+		ImGui::Spacing();
+		ImGui::Separator();
+		ImGui::Spacing();
+
+		float modal_btn_h = UITheme::get_button_height(0.0f);
+		float modal_sp = UITheme::get_spacing();
+
+		ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.5f, 0.15f, 0.15f, 1.0f));
+		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.7f, 0.2f, 0.2f, 1.0f));
+		ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.5f, 0.15f, 0.15f, 1.0f));
+		if (ImGui::Button("Delete Permanently", ImVec2(180, modal_btn_h))) {
+			SaveManager::delete_save_file(s_del_save_filename, s_del_save_set);
+			UI::selected_save_id = -1;
+			ToastManager::success("Save file deleted.");
+			ImGui::PopStyleColor(3);
+			close_current();
+		} else {
+			ImGui::PopStyleColor(3);
+		}
+		ImGui::SameLine(0.0f, modal_sp);
+		if (ImGui::Button("Cancel", ImVec2(120, modal_btn_h))) {
+			close_current();
+		}
+		ImGui::EndPopup();
+	}
+
+	ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+	ImGui::SetNextWindowSizeConstraints(ImVec2(400.0f, -1.0f), ImVec2(FLT_MAX, -1.0f));
+	if (ImGui::BeginPopupModal("Delete Stamp Confirmation", nullptr,
+							   ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
+		ImGui::Spacing();
+		ImGui::TextColored(ImVec4(1.00f, 0.40f, 0.40f, 1.00f), "DELETE STAMP");
+		ImGui::Separator();
+		ImGui::Spacing();
+
+		ImGui::TextWrapped("Are you sure you want to delete stamp '%s'?", s_del_stamp_display_name.c_str());
+		ImGui::Text("This will permanently remove the stamp from sets/%s/saves/.", s_del_stamp_set.c_str());
+		ImGui::Text("This action cannot be undone.");
+		ImGui::Spacing();
+		ImGui::Separator();
+		ImGui::Spacing();
+
+		float modal_btn_h = UITheme::get_button_height(0.0f);
+		float modal_sp = UITheme::get_spacing();
+
+		ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.5f, 0.15f, 0.15f, 1.0f));
+		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.7f, 0.2f, 0.2f, 1.0f));
+		ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.5f, 0.15f, 0.15f, 1.0f));
+		if (ImGui::Button("Delete Permanently", ImVec2(180, modal_btn_h))) {
+			SaveManager::delete_stamp_file(s_del_stamp_filename, s_del_stamp_set);
+			UI::selected_stamp_id = -1;
+			ToastManager::success("Stamp deleted.");
+			ImGui::PopStyleColor(3);
+			close_current();
+		} else {
+			ImGui::PopStyleColor(3);
+		}
+		ImGui::SameLine(0.0f, modal_sp);
+		if (ImGui::Button("Cancel", ImVec2(120, modal_btn_h))) {
+			close_current();
+		}
+		ImGui::EndPopup();
+	}
+
+	ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+	ImGui::SetNextWindowSizeConstraints(ImVec2(400.0f, -1.0f), ImVec2(FLT_MAX, -1.0f));
+	if (ImGui::BeginPopupModal("Overwrite Save Confirmation", nullptr,
+							   ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
+		ImGui::Spacing();
+		ImGui::TextColored(ImVec4(1.00f, 0.70f, 0.20f, 1.00f), "OVERWRITE EXISTING SAVE");
+		ImGui::Separator();
+		ImGui::Spacing();
+
+		ImGui::TextWrapped("A save file named '%s' already exists in set '%s'.", s_ow_save_filename.c_str(),
+						   s_ow_save_set.c_str());
+		ImGui::Text("Do you want to overwrite it with the current simulation state?");
+		ImGui::Spacing();
+		ImGui::Separator();
+		ImGui::Spacing();
+
+		float modal_btn_h = UITheme::get_button_height(0.0f);
+		float modal_sp = UITheme::get_spacing();
+
+		if (ImGui::Button("Overwrite", ImVec2(120, modal_btn_h))) {
+			SaveManager::save_to_file_async(s_ow_save_filename, s_ow_save_set, s_ow_save_quality, [](bool success) {
+				if (success) {
+					UI::save_file_name_buf[0] = '\0';
+					ToastManager::success("Save file overwritten successfully.");
+				}
+			});
+			close_current();
+		}
+		ImGui::SameLine(0.0f, modal_sp);
+		if (ImGui::Button("Cancel", ImVec2(120, modal_btn_h))) {
+			close_current();
+		}
+		ImGui::EndPopup();
+	}
+
+	ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+	ImGui::SetNextWindowSizeConstraints(ImVec2(400.0f, -1.0f), ImVec2(FLT_MAX, -1.0f));
+	if (ImGui::BeginPopupModal("Overwrite Stamp Confirmation", nullptr,
+							   ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
+		ImGui::Spacing();
+		ImGui::TextColored(ImVec4(1.00f, 0.70f, 0.20f, 1.00f), "OVERWRITE EXISTING STAMP");
+		ImGui::Separator();
+		ImGui::Spacing();
+
+		ImGui::TextWrapped("A stamp named '%s' already exists in set '%s'.", s_ow_stamp_filename.c_str(),
+						   s_ow_stamp_set.c_str());
+		ImGui::Text("Do you want to overwrite it with the selected stamp region?");
+		ImGui::Spacing();
+		ImGui::Separator();
+		ImGui::Spacing();
+
+		float modal_btn_h = UITheme::get_button_height(0.0f);
+		float modal_sp = UITheme::get_spacing();
+
+		if (ImGui::Button("Overwrite", ImVec2(120, modal_btn_h))) {
+			SaveManager::save_stamp_to_file_async(s_ow_stamp_filename, s_ow_stamp_set, s_ow_stamp_cells, s_ow_stamp_w,
+												  s_ow_stamp_h, s_ow_stamp_quality, [](bool success) {
+													  if (success) {
+														  ToastManager::success("Stamp overwritten successfully.");
+													  }
+												  });
+			close_current();
+		}
+		ImGui::SameLine(0.0f, modal_sp);
+		if (ImGui::Button("Cancel", ImVec2(120, modal_btn_h))) {
 			close_current();
 		}
 		ImGui::EndPopup();

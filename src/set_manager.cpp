@@ -127,6 +127,18 @@ SetMetadata SetManager::load_set_metadata(const std::string& name) {
 							meta.attributes.resize(cnt);
 						}
 					} catch (...) {}
+				} else if (key == "bandwidth_mode") {
+					if (val == "compact" || val == "1") {
+						meta.bandwidth_mode = CellBandwidthMode::Compact;
+					} else if (val == "precision" || val == "2") {
+						meta.bandwidth_mode = CellBandwidthMode::MaxPrecision;
+					} else {
+						meta.bandwidth_mode = CellBandwidthMode::Auto;
+					}
+				} else if (key == "material_bits") {
+					try {
+						meta.material_bit_override = static_cast<uint8_t>(std::clamp(std::stoi(val), 0, 16));
+					} catch (...) {}
 				} else {
 					for (int i = 0; i < 3; ++i) {
 						std::string prefix = "attr" + std::to_string(i) + "_";
@@ -151,36 +163,55 @@ SetMetadata SetManager::load_set_metadata(const std::string& name) {
 								try {
 									meta.attributes[i].default_val = std::stod(val);
 								} catch (...) {}
+							} else if (field == "bits") {
+								try {
+									meta.attributes[i].bit_width =
+										static_cast<uint8_t>(std::clamp(std::stoi(val), 0, 32));
+								} catch (...) {}
 							}
 						}
 					}
 				}
-			} else if (current_section == "Heatmap") {
-				if (key == "stop_count") {
+			} else if (current_section.rfind("Heatmap_attr", 0) == 0 || current_section == "Heatmap") {
+				int attr_idx = 0;
+				if (current_section != "Heatmap") {
 					try {
-						int cnt = std::clamp(std::stoi(val), 1, 16);
-						meta.heatmap_gradient.stops.resize(cnt);
-					} catch (...) {}
-				} else {
-					for (int i = 0; i < 16; ++i) {
-						std::string prefix = "stop" + std::to_string(i) + "_";
-						if (key.rfind(prefix, 0) == 0) {
-							if (meta.heatmap_gradient.stops.size() <= static_cast<size_t>(i)) {
-								meta.heatmap_gradient.stops.resize(i + 1);
-							}
-							std::string field = key.substr(prefix.length());
-							if (field == "pos") {
-								try {
-									meta.heatmap_gradient.stops[i].pos = std::stof(val);
-								} catch (...) {}
-							} else if (field == "color") {
-								std::stringstream ss(val);
-								std::string item;
-								int c_idx = 0;
-								while (std::getline(ss, item, ',') && c_idx < 4) {
+						attr_idx = std::stoi(current_section.substr(std::string("Heatmap_attr").length()));
+					} catch (...) {
+						attr_idx = 0;
+					}
+				}
+				if (attr_idx >= 0 && attr_idx < 3) {
+					if (meta.attributes.size() <= static_cast<size_t>(attr_idx)) {
+						meta.attributes.resize(attr_idx + 1);
+					}
+					auto& grad = meta.attributes[attr_idx].heatmap_gradient;
+					if (key == "stop_count") {
+						try {
+							int cnt = std::clamp(std::stoi(val), 1, 32);
+							grad.stops.resize(cnt);
+						} catch (...) {}
+					} else {
+						for (int i = 0; i < 32; ++i) {
+							std::string prefix = "stop" + std::to_string(i) + "_";
+							if (key.rfind(prefix, 0) == 0) {
+								if (grad.stops.size() <= static_cast<size_t>(i)) {
+									grad.stops.resize(i + 1);
+								}
+								std::string field = key.substr(prefix.length());
+								if (field == "pos") {
 									try {
-										meta.heatmap_gradient.stops[i].color[c_idx++] = std::stof(trim(item));
+										grad.stops[i].pos = std::stof(val);
 									} catch (...) {}
+								} else if (field == "color") {
+									std::stringstream ss(val);
+									std::string item;
+									int c_idx = 0;
+									while (std::getline(ss, item, ',') && c_idx < 4) {
+										try {
+											grad.stops[i].color[c_idx++] = std::stof(trim(item));
+										} catch (...) {}
+									}
 								}
 							}
 						}
@@ -210,38 +241,33 @@ SetMetadata SetManager::load_set_metadata(const std::string& name) {
 		}
 	}
 
-	for (auto& attr : meta.attributes) {
+	for (size_t a = 0; a < meta.attributes.size(); ++a) {
+		auto& attr = meta.attributes[a];
 		if (attr.min_val > attr.max_val) {
 			std::swap(attr.min_val, attr.max_val);
 		}
 		attr.default_val = std::clamp(attr.default_val, attr.min_val, attr.max_val);
-	}
 
-	if (!meta.attributes.empty()) {
-		float a_min = static_cast<float>(meta.attributes[0].min_val);
-		float a_max = static_cast<float>(meta.attributes[0].max_val);
+		float a_min = static_cast<float>(attr.min_val);
+		float a_max = static_cast<float>(attr.max_val);
 		if (a_max <= a_min) {
 			a_max = a_min + 1.0f;
 		}
-		if (meta.heatmap_gradient.stops.empty()) {
-			meta.heatmap_gradient = ColorGradient::default_heatmap(a_min, a_max);
-		} else {
-			bool all_01 = true;
-			for (const auto& s : meta.heatmap_gradient.stops) {
-				if (s.pos < 0.0f || s.pos > 1.0f) {
-					all_01 = false;
-					break;
-				}
-			}
-			if (all_01 && (a_max - a_min) > 1.5f) {
-				for (auto& s : meta.heatmap_gradient.stops) {
-					s.pos = a_min + s.pos * (a_max - a_min);
-				}
+
+		if (attr.heatmap_gradient.stops.empty()) {
+			if (a == 0 && !meta.heatmap_gradient.stops.empty()) {
+				attr.heatmap_gradient = meta.heatmap_gradient;
+			} else {
+				attr.heatmap_gradient = ColorGradient::default_heatmap(a_min, a_max);
 			}
 		}
+
+		attr.heatmap_gradient.sort_stops();
 	}
 
-	meta.heatmap_gradient.sort_stops();
+	if (!meta.attributes.empty()) {
+		meta.heatmap_gradient = meta.attributes[0].heatmap_gradient;
+	}
 	return meta;
 }
 
@@ -256,8 +282,15 @@ void SetManager::save_set_metadata(const std::string& name, const SetMetadata& m
 	bool has_shortcuts = !metadata.shortcuts.empty();
 	bool has_workshop =
 		!metadata.workshop_id.empty() || !metadata.workshop_hash.empty() || !metadata.forked_from_id.empty();
-	bool has_attributes = !metadata.attributes.empty();
-	bool has_heatmap = !metadata.attributes.empty() && !metadata.heatmap_gradient.stops.empty();
+	bool has_attributes = !metadata.attributes.empty() || metadata.bandwidth_mode != CellBandwidthMode::Auto ||
+						  metadata.material_bit_override > 0;
+	bool has_heatmap = false;
+	for (const auto& attr : metadata.attributes) {
+		if (!attr.heatmap_gradient.stops.empty()) {
+			has_heatmap = true;
+			break;
+		}
+	}
 
 	if (!has_meta_overrides && !has_shortcuts && !has_workshop && !has_attributes && !has_heatmap) {
 		if (fs::exists(cfg_path)) {
@@ -331,6 +364,14 @@ void SetManager::save_set_metadata(const std::string& name, const SetMetadata& m
 	if (has_attributes) {
 		file << "\n[Attributes]\n";
 		file << "count = " << metadata.attributes.size() << "\n";
+		if (metadata.bandwidth_mode == CellBandwidthMode::Compact) {
+			file << "bandwidth_mode = compact\n";
+		} else if (metadata.bandwidth_mode == CellBandwidthMode::MaxPrecision) {
+			file << "bandwidth_mode = precision\n";
+		}
+		if (metadata.material_bit_override > 0) {
+			file << "material_bits = " << static_cast<int>(metadata.material_bit_override) << "\n";
+		}
 		for (size_t i = 0; i < metadata.attributes.size(); ++i) {
 			const auto& attr = metadata.attributes[i];
 			file << "attr" << i << "_name = " << attr.name << "\n";
@@ -344,17 +385,45 @@ void SetManager::save_set_metadata(const std::string& name, const SetMetadata& m
 				file << "attr" << i << "_max = " << attr.max_val << "\n";
 				file << "attr" << i << "_default = " << attr.default_val << "\n";
 			}
+			if (attr.bit_width > 0) {
+				file << "attr" << i << "_bits = " << static_cast<int>(attr.bit_width) << "\n";
+			}
 		}
 	}
 
-	if (has_heatmap) {
-		file << "\n[Heatmap]\n";
-		file << "stop_count = " << metadata.heatmap_gradient.stops.size() << "\n";
-		for (size_t i = 0; i < metadata.heatmap_gradient.stops.size(); ++i) {
-			const auto& s = metadata.heatmap_gradient.stops[i];
-			file << "stop" << i << "_pos = " << s.pos << "\n";
-			file << "stop" << i << "_color = " << s.color[0] << "," << s.color[1] << "," << s.color[2] << ","
-				 << s.color[3] << "\n";
+	bool has_any_heatmap = false;
+	for (const auto& attr : metadata.attributes) {
+		if (!attr.heatmap_gradient.stops.empty()) {
+			has_any_heatmap = true;
+			break;
+		}
+	}
+
+	if (has_any_heatmap) {
+		for (size_t a = 0; a < metadata.attributes.size(); ++a) {
+			const auto& grad = metadata.attributes[a].heatmap_gradient;
+			if (grad.stops.empty())
+				continue;
+			file << "\n[Heatmap_attr" << a << "]\n";
+			file << "stop_count = " << grad.stops.size() << "\n";
+			for (size_t i = 0; i < grad.stops.size(); ++i) {
+				const auto& s = grad.stops[i];
+				file << "stop" << i << "_pos = " << s.pos << "\n";
+				file << "stop" << i << "_color = " << s.color[0] << "," << s.color[1] << "," << s.color[2] << ","
+					 << s.color[3] << "\n";
+			}
+		}
+		// Also output legacy [Heatmap] pointing to attribute 0 for backward compatibility
+		if (!metadata.attributes.empty() && !metadata.attributes[0].heatmap_gradient.stops.empty()) {
+			const auto& grad0 = metadata.attributes[0].heatmap_gradient;
+			file << "\n[Heatmap]\n";
+			file << "stop_count = " << grad0.stops.size() << "\n";
+			for (size_t i = 0; i < grad0.stops.size(); ++i) {
+				const auto& s = grad0.stops[i];
+				file << "stop" << i << "_pos = " << s.pos << "\n";
+				file << "stop" << i << "_color = " << s.color[0] << "," << s.color[1] << "," << s.color[2] << ","
+					 << s.color[3] << "\n";
+			}
 		}
 	}
 }
@@ -392,6 +461,9 @@ void SetManager::set_current_set(const std::string& name) {
 	current_set_name = name;
 	current_metadata = load_set_metadata(name);
 	Grid::update_attr_layout();
+	if (Grid::get_heatmap_mode() >= static_cast<int>(current_metadata.attributes.size())) {
+		Grid::set_heatmap_mode(-1);
+	}
 	UI::update_attribute_status();
 	fs::create_directories("./sets/" + name);
 	MaterialManager::load_all_materials("./sets/" + name);
@@ -419,6 +491,11 @@ void SetManager::create_new_empty_set(const std::string& name) {
 
 	current_set_name = name;
 	current_metadata = meta;
+	Grid::update_attr_layout();
+	if (Grid::get_heatmap_mode() >= 0) {
+		Grid::set_heatmap_mode(-1);
+	}
+	UI::update_attribute_status();
 	MaterialManager::load_all_materials(set_path);
 	Grid::clear();
 	UndoManager::init();
@@ -501,6 +578,21 @@ void SetManager::delete_set(const std::string& name) {
 }
 
 void SetManager::update_current_metadata(const SetMetadata& metadata) {
+	bool attrs_changed = (current_metadata.attributes.size() != metadata.attributes.size()) ||
+						 (current_metadata.bandwidth_mode != metadata.bandwidth_mode) ||
+						 (current_metadata.material_bit_override != metadata.material_bit_override);
+	if (!attrs_changed) {
+		for (size_t i = 0; i < metadata.attributes.size(); ++i) {
+			const auto& a = current_metadata.attributes[i];
+			const auto& b = metadata.attributes[i];
+			if (a.name != b.name || a.type != b.type || a.min_val != b.min_val || a.max_val != b.max_val ||
+				a.default_val != b.default_val || a.bit_width != b.bit_width) {
+				attrs_changed = true;
+				break;
+			}
+		}
+	}
+
 	current_metadata = metadata;
 	for (auto& attr : current_metadata.attributes) {
 		if (attr.min_val > attr.max_val) {
@@ -508,9 +600,23 @@ void SetManager::update_current_metadata(const SetMetadata& metadata) {
 		}
 		attr.default_val = std::clamp(attr.default_val, attr.min_val, attr.max_val);
 	}
+	if (!current_metadata.attributes.empty()) {
+		current_metadata.heatmap_gradient = current_metadata.attributes[0].heatmap_gradient;
+	}
 	Grid::update_attr_layout();
+	if (Grid::get_heatmap_mode() >= static_cast<int>(current_metadata.attributes.size())) {
+		Grid::set_heatmap_mode(-1);
+	}
+	if (attrs_changed) {
+		MaterialManager::rebuild_compiled_rules();
+	}
 	UI::update_attribute_status();
+}
+
+void SetManager::save_current_set() {
 	save_set_metadata(current_set_name, current_metadata);
+	MaterialManager::save_all_materials("./sets/" + current_set_name);
+	UI::set_unsaved_changes(false);
 }
 
 std::string SetManager::compute_set_hash(const std::string& set_name) {
@@ -614,15 +720,15 @@ void SetManager::set_current_material_shortcut(const std::string& mat_name, cons
 	} else {
 		current_metadata.shortcuts[mat_name] = key_combo;
 	}
-	save_set_metadata(current_set_name, current_metadata);
+	UI::set_unsaved_changes(true);
 }
 
 void SetManager::remove_current_material_shortcut(const std::string& mat_name) {
 	current_metadata.shortcuts.erase(mat_name);
-	save_set_metadata(current_set_name, current_metadata);
+	UI::set_unsaved_changes(true);
 }
 
 void SetManager::clear_current_material_shortcuts() {
 	current_metadata.shortcuts.clear();
-	save_set_metadata(current_set_name, current_metadata);
+	UI::set_unsaved_changes(true);
 }

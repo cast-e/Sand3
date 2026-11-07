@@ -16,33 +16,34 @@
 namespace fs = std::filesystem;
 
 std::vector<MaterialDefinition> MaterialManager::materials{};
-std::array<RuntimeMaterial, 256> MaterialManager::runtime_materials{};
-std::array<uint8_t, 256> MaterialManager::material_by_id{};
-MaterialDefinition MaterialManager::default_empty{"empty", 255, 255, {64, 64, 64}};
-RuntimeMaterial MaterialManager::default_runtime_empty{255, MaterialManager::pack_color({64, 64, 64}), {}};
+std::vector<RuntimeMaterial> MaterialManager::runtime_materials{};
+std::array<uint16_t, 65536> MaterialManager::material_by_id{};
+MaterialID MaterialManager::max_material_id = 0;
+MaterialDefinition MaterialManager::default_empty{"empty", MATERIAL_NONE, MATERIAL_NONE, {64, 64, 64}};
+RuntimeMaterial MaterialManager::default_runtime_empty{MATERIAL_NONE, MaterialManager::pack_color({64, 64, 64}), {}};
 
 uint32_t MaterialManager::pack_color(const std::array<uint8_t, 3>& color) {
 	return (255u << 24) | (color[2] << 16) | (color[1] << 8) | color[0];
 }
 
-uint8_t MaterialManager::get_unused_id() {
-	std::array<bool, 256> used{};
-	used[0] = true;
-	used[255] = true;
+MaterialID MaterialManager::get_unused_id() {
+	std::bitset<65536> used{};
+	used.set(0);
+	used.set(MATERIAL_NONE);
 
 	for (const auto& m : materials) {
-		if (m.id < 255) {
-			used[m.id] = true;
+		if (m.id < MATERIAL_NONE) {
+			used.set(m.id);
 		}
 	}
 
-	for (int i = 1; i < 255; ++i) {
-		if (!used[i]) {
-			return static_cast<uint8_t>(i);
+	for (size_t i = 1; i < MATERIAL_NONE; ++i) {
+		if (!used.test(i)) {
+			return static_cast<MaterialID>(i);
 		}
 	}
 
-	return 254;
+	return static_cast<MaterialID>(MATERIAL_NONE - 1);
 }
 
 bool MaterialManager::is_valid_name(std::string_view name) {
@@ -392,6 +393,30 @@ bool parse_and_compile_expr(const std::string& expr, uint8_t target_attr, std::v
 					   (!attr2.empty() && (id == attr2 + ".max" || id == "max." + attr2 || id == "M." + attr2))) {
 				tokens.push_back({TokenType::LoadMax, 0.0f, 0, 0, 2});
 				can_be_unary = false;
+			} else if (id == "self" || id == "s" || id == "val" || (!cur_attr_name.empty() && id == cur_attr_name)) {
+				tokens.push_back({TokenType::LoadSelf, 0.0f, 0, 0, target_attr});
+				can_be_unary = false;
+			} else if (!attr0.empty() && id == attr0) {
+				tokens.push_back({TokenType::LoadSelf, 0.0f, 0, 0, 0});
+				can_be_unary = false;
+			} else if (!attr1.empty() && id == attr1) {
+				tokens.push_back({TokenType::LoadSelf, 0.0f, 0, 0, 1});
+				can_be_unary = false;
+			} else if (!attr2.empty() && id == attr2) {
+				tokens.push_back({TokenType::LoadSelf, 0.0f, 0, 0, 2});
+				can_be_unary = false;
+			} else if (id == "center" || id == "c" || (!cur_attr_name.empty() && id == "center." + cur_attr_name)) {
+				tokens.push_back({TokenType::LoadCenter, 0.0f, 0, 0, target_attr});
+				can_be_unary = false;
+			} else if (!attr0.empty() && (id == "center." + attr0 || id == "c." + attr0)) {
+				tokens.push_back({TokenType::LoadCenter, 0.0f, 0, 0, 0});
+				can_be_unary = false;
+			} else if (!attr1.empty() && (id == "center." + attr1 || id == "c." + attr1)) {
+				tokens.push_back({TokenType::LoadCenter, 0.0f, 0, 0, 1});
+				can_be_unary = false;
+			} else if (!attr2.empty() && (id == "center." + attr2 || id == "c." + attr2)) {
+				tokens.push_back({TokenType::LoadCenter, 0.0f, 0, 0, 2});
+				can_be_unary = false;
 			} else {
 				return set_err(fmt::format("Unknown identifier: '{}'", id));
 			}
@@ -656,6 +681,85 @@ bool parse_and_compile_expr(const std::string& expr, uint8_t target_attr, std::v
 	return true;
 }
 
+bool parse_comparison_expr(const std::string& expr, uint8_t target_attr, CompareOp& out_op,
+						   std::vector<ExprOp>& out_ops, std::string* error_out, int cell_dx, int cell_dy) {
+	out_op = CompareOp::None;
+	out_ops.clear();
+	auto set_err = [&](std::string_view msg) {
+		if (error_out)
+			*error_out = std::string(msg);
+		return false;
+	};
+
+	size_t start_idx = 0;
+	while (start_idx < expr.size() && std::isspace(static_cast<unsigned char>(expr[start_idx])))
+		start_idx++;
+	if (start_idx >= expr.size()) {
+		return true;
+	}
+
+	const auto& attributes = SetManager::get_current_metadata().attributes;
+	std::string cur_attr_name = (target_attr < attributes.size()) ? attributes[target_attr].name : "";
+
+	size_t i = start_idx;
+	if (std::isalpha(static_cast<unsigned char>(expr[i])) || expr[i] == '_') {
+		size_t w_start = i;
+		while (i < expr.size() &&
+			   (std::isalnum(static_cast<unsigned char>(expr[i])) || expr[i] == '_' || expr[i] == '.'))
+			i++;
+		std::string word = expr.substr(w_start, i - w_start);
+		bool is_attr_prefix = (!cur_attr_name.empty() && (word == cur_attr_name || word == cur_attr_name + ".val")) ||
+							  (word == "self" || word == "this" || word == "val");
+		if (is_attr_prefix) {
+			while (i < expr.size() && std::isspace(static_cast<unsigned char>(expr[i])))
+				i++;
+		} else {
+			i = start_idx;
+		}
+	}
+
+	CompareOp op = CompareOp::None;
+	if (i + 1 < expr.size() && expr[i] == '=' && expr[i + 1] == '=') {
+		op = CompareOp::Equal;
+		i += 2;
+	} else if (i + 1 < expr.size() && expr[i] == '!' && expr[i + 1] == '=') {
+		op = CompareOp::NotEqual;
+		i += 2;
+	} else if (i + 1 < expr.size() && expr[i] == '<' && expr[i + 1] == '=') {
+		op = CompareOp::LessOrEqual;
+		i += 2;
+	} else if (i + 1 < expr.size() && expr[i] == '>' && expr[i + 1] == '=') {
+		op = CompareOp::GreaterOrEqual;
+		i += 2;
+	} else if (i < expr.size() && expr[i] == '<') {
+		op = CompareOp::Less;
+		i += 1;
+	} else if (i < expr.size() && expr[i] == '>') {
+		op = CompareOp::Greater;
+		i += 1;
+	} else if (i < expr.size() && expr[i] == '=') {
+		op = CompareOp::Equal;
+		i += 1;
+	} else {
+		op = CompareOp::Equal;
+	}
+
+	while (i < expr.size() && std::isspace(static_cast<unsigned char>(expr[i])))
+		i++;
+
+	if (i >= expr.size()) {
+		return set_err("Missing expression after comparison operator");
+	}
+
+	std::string rhs_expr = expr.substr(i);
+	if (!parse_and_compile_expr(rhs_expr, target_attr, out_ops, error_out, cell_dx, cell_dy)) {
+		return false;
+	}
+
+	out_op = op;
+	return true;
+}
+
 std::string transform_expr_coords(const std::string& expr, int mode) {
 	std::string res;
 	res.reserve(expr.size());
@@ -815,136 +919,7 @@ std::string shift_expr_coords(const std::string& expr, int delta_x, int delta_y)
 
 float eval_expr(const std::vector<ExprOp>& ops, float self_val, float center_val, float min_val, float max_val,
 				uint8_t cur_attr, const std::function<float(int8_t dx, int8_t dy, uint8_t attr)>& get_cell_attr) {
-	if (ops.empty())
-		return self_val;
-	std::vector<float> stack;
-	stack.reserve(16);
-	for (const auto& op : ops) {
-		switch (op.type) {
-			case ExprOpType::PushConst:
-				stack.push_back(op.val);
-				break;
-			case ExprOpType::LoadSelf:
-				stack.push_back(self_val);
-				break;
-			case ExprOpType::LoadCenter:
-				stack.push_back(center_val);
-				break;
-			case ExprOpType::LoadCellAttr: {
-				uint8_t a = (op.attr < 3) ? op.attr : cur_attr;
-				stack.push_back(get_cell_attr ? get_cell_attr(op.dx, op.dy, a) : 0.0f);
-				break;
-			}
-			case ExprOpType::LoadMin:
-				stack.push_back(min_val);
-				break;
-			case ExprOpType::LoadMax:
-				stack.push_back(max_val);
-				break;
-			case ExprOpType::Add: {
-				if (stack.size() >= 2) {
-					float b = stack.back();
-					stack.pop_back();
-					stack.back() += b;
-				}
-				break;
-			}
-			case ExprOpType::Sub: {
-				if (stack.size() >= 2) {
-					float b = stack.back();
-					stack.pop_back();
-					stack.back() -= b;
-				}
-				break;
-			}
-			case ExprOpType::Mul: {
-				if (stack.size() >= 2) {
-					float b = stack.back();
-					stack.pop_back();
-					stack.back() *= b;
-				}
-				break;
-			}
-			case ExprOpType::Div: {
-				if (stack.size() >= 2) {
-					float b = stack.back();
-					stack.pop_back();
-					stack.back() = (b != 0.0f) ? (stack.back() / b) : 0.0f;
-				}
-				break;
-			}
-			case ExprOpType::Mod: {
-				if (stack.size() >= 2) {
-					float b = stack.back();
-					stack.pop_back();
-					stack.back() = (b != 0.0f) ? std::fmod(stack.back(), b) : 0.0f;
-				}
-				break;
-			}
-			case ExprOpType::Pow: {
-				if (stack.size() >= 2) {
-					float b = stack.back();
-					stack.pop_back();
-					float a = stack.back();
-					stack.back() = (a >= 0.0f || std::floor(b) == b) ? std::pow(a, b) : 0.0f;
-				}
-				break;
-			}
-			case ExprOpType::Neg: {
-				if (!stack.empty())
-					stack.back() = -stack.back();
-				break;
-			}
-			case ExprOpType::Abs: {
-				if (!stack.empty())
-					stack.back() = std::abs(stack.back());
-				break;
-			}
-			case ExprOpType::Min: {
-				if (stack.size() >= 2) {
-					float b = stack.back();
-					stack.pop_back();
-					stack.back() = std::min(stack.back(), b);
-				}
-				break;
-			}
-			case ExprOpType::Max: {
-				if (stack.size() >= 2) {
-					float b = stack.back();
-					stack.pop_back();
-					stack.back() = std::max(stack.back(), b);
-				}
-				break;
-			}
-			case ExprOpType::Clamp: {
-				if (stack.size() >= 3) {
-					float hi = stack.back();
-					stack.pop_back();
-					float lo = stack.back();
-					stack.pop_back();
-					float x = stack.back();
-					stack.back() = std::clamp(x, lo, hi);
-				}
-				break;
-			}
-			case ExprOpType::Floor: {
-				if (!stack.empty())
-					stack.back() = std::floor(stack.back());
-				break;
-			}
-			case ExprOpType::Ceil: {
-				if (!stack.empty())
-					stack.back() = std::ceil(stack.back());
-				break;
-			}
-			case ExprOpType::Round: {
-				if (!stack.empty())
-					stack.back() = std::round(stack.back());
-				break;
-			}
-		}
-	}
-	return stack.empty() ? self_val : stack.back();
+	return eval_expr_fast(ops, self_val, center_val, min_val, max_val, cur_attr, get_cell_attr);
 }
 
 void RuleDefinition::expand_top() {
@@ -952,9 +927,9 @@ void RuleDefinition::expand_top() {
 	int old_h = height();
 	min_dy--;
 	int new_h = height();
-	std::vector<std::vector<uint8_t>> new_when(old_w * new_h);
-	std::vector<std::vector<AttributeCondition>> new_when_attrs(old_w * new_h);
-	std::vector<uint8_t> new_then(old_w * new_h, 255);
+	std::vector<std::vector<MaterialID>> new_when(old_w * new_h);
+	std::vector<WhenCellAction> new_when_actions(old_w * new_h);
+	std::vector<MaterialID> new_then(old_w * new_h, MATERIAL_NONE);
 	std::vector<ThenCellAction> new_then_actions(old_w * new_h);
 	for (int y = 0; y < old_h; ++y) {
 		for (int x = 0; x < old_w; ++x) {
@@ -962,8 +937,8 @@ void RuleDefinition::expand_top() {
 			int new_i = (y + 1) * old_w + x;
 			if (old_i < static_cast<int>(when.size()))
 				new_when[new_i] = std::move(when[old_i]);
-			if (old_i < static_cast<int>(when_attrs.size()))
-				new_when_attrs[new_i] = std::move(when_attrs[old_i]);
+			if (old_i < static_cast<int>(when_actions.size()))
+				new_when_actions[new_i] = std::move(when_actions[old_i]);
 			if (old_i < static_cast<int>(then.size()))
 				new_then[new_i] = then[old_i];
 			if (old_i < static_cast<int>(then_actions.size()))
@@ -971,7 +946,7 @@ void RuleDefinition::expand_top() {
 		}
 	}
 	when = std::move(new_when);
-	when_attrs = std::move(new_when_attrs);
+	when_actions = std::move(new_when_actions);
 	then = std::move(new_then);
 	then_actions = std::move(new_then_actions);
 }
@@ -982,9 +957,9 @@ void RuleDefinition::shrink_top() {
 	int old_w = width();
 	min_dy++;
 	int new_h = height();
-	std::vector<std::vector<uint8_t>> new_when(old_w * new_h);
-	std::vector<std::vector<AttributeCondition>> new_when_attrs(old_w * new_h);
-	std::vector<uint8_t> new_then(old_w * new_h, 255);
+	std::vector<std::vector<MaterialID>> new_when(old_w * new_h);
+	std::vector<WhenCellAction> new_when_actions(old_w * new_h);
+	std::vector<MaterialID> new_then(old_w * new_h, MATERIAL_NONE);
 	std::vector<ThenCellAction> new_then_actions(old_w * new_h);
 	for (int y = 0; y < new_h; ++y) {
 		for (int x = 0; x < old_w; ++x) {
@@ -992,8 +967,8 @@ void RuleDefinition::shrink_top() {
 			int new_i = y * old_w + x;
 			if (old_i < static_cast<int>(when.size()))
 				new_when[new_i] = std::move(when[old_i]);
-			if (old_i < static_cast<int>(when_attrs.size()))
-				new_when_attrs[new_i] = std::move(when_attrs[old_i]);
+			if (old_i < static_cast<int>(when_actions.size()))
+				new_when_actions[new_i] = std::move(when_actions[old_i]);
 			if (old_i < static_cast<int>(then.size()))
 				new_then[new_i] = then[old_i];
 			if (old_i < static_cast<int>(then_actions.size()))
@@ -1001,7 +976,7 @@ void RuleDefinition::shrink_top() {
 		}
 	}
 	when = std::move(new_when);
-	when_attrs = std::move(new_when_attrs);
+	when_actions = std::move(new_when_actions);
 	then = std::move(new_then);
 	then_actions = std::move(new_then_actions);
 }
@@ -1011,8 +986,8 @@ void RuleDefinition::expand_bottom() {
 	max_dy++;
 	int new_h = height();
 	when.resize(old_w * new_h);
-	when_attrs.resize(old_w * new_h);
-	then.resize(old_w * new_h, 255);
+	when_actions.resize(old_w * new_h);
+	then.resize(old_w * new_h, MATERIAL_NONE);
 	then_actions.resize(old_w * new_h);
 }
 
@@ -1023,8 +998,8 @@ void RuleDefinition::shrink_bottom() {
 	max_dy--;
 	int new_h = height();
 	when.resize(old_w * new_h);
-	when_attrs.resize(old_w * new_h);
-	then.resize(old_w * new_h, 255);
+	when_actions.resize(old_w * new_h);
+	then.resize(old_w * new_h, MATERIAL_NONE);
 	then_actions.resize(old_w * new_h);
 }
 
@@ -1033,9 +1008,9 @@ void RuleDefinition::expand_left() {
 	int old_h = height();
 	min_dx--;
 	int new_w = width();
-	std::vector<std::vector<uint8_t>> new_when(new_w * old_h);
-	std::vector<std::vector<AttributeCondition>> new_when_attrs(new_w * old_h);
-	std::vector<uint8_t> new_then(new_w * old_h, 255);
+	std::vector<std::vector<MaterialID>> new_when(new_w * old_h);
+	std::vector<WhenCellAction> new_when_actions(new_w * old_h);
+	std::vector<MaterialID> new_then(new_w * old_h, MATERIAL_NONE);
 	std::vector<ThenCellAction> new_then_actions(new_w * old_h);
 	for (int y = 0; y < old_h; ++y) {
 		for (int x = 0; x < old_w; ++x) {
@@ -1043,8 +1018,8 @@ void RuleDefinition::expand_left() {
 			int new_i = y * new_w + (x + 1);
 			if (old_i < static_cast<int>(when.size()))
 				new_when[new_i] = std::move(when[old_i]);
-			if (old_i < static_cast<int>(when_attrs.size()))
-				new_when_attrs[new_i] = std::move(when_attrs[old_i]);
+			if (old_i < static_cast<int>(when_actions.size()))
+				new_when_actions[new_i] = std::move(when_actions[old_i]);
 			if (old_i < static_cast<int>(then.size()))
 				new_then[new_i] = then[old_i];
 			if (old_i < static_cast<int>(then_actions.size()))
@@ -1052,7 +1027,7 @@ void RuleDefinition::expand_left() {
 		}
 	}
 	when = std::move(new_when);
-	when_attrs = std::move(new_when_attrs);
+	when_actions = std::move(new_when_actions);
 	then = std::move(new_then);
 	then_actions = std::move(new_then_actions);
 }
@@ -1064,9 +1039,9 @@ void RuleDefinition::shrink_left() {
 	int old_h = height();
 	min_dx++;
 	int new_w = width();
-	std::vector<std::vector<uint8_t>> new_when(new_w * old_h);
-	std::vector<std::vector<AttributeCondition>> new_when_attrs(new_w * old_h);
-	std::vector<uint8_t> new_then(new_w * old_h, 255);
+	std::vector<std::vector<MaterialID>> new_when(new_w * old_h);
+	std::vector<WhenCellAction> new_when_actions(new_w * old_h);
+	std::vector<MaterialID> new_then(new_w * old_h, MATERIAL_NONE);
 	std::vector<ThenCellAction> new_then_actions(new_w * old_h);
 	for (int y = 0; y < old_h; ++y) {
 		for (int x = 0; x < new_w; ++x) {
@@ -1074,8 +1049,8 @@ void RuleDefinition::shrink_left() {
 			int new_i = y * new_w + x;
 			if (old_i < static_cast<int>(when.size()))
 				new_when[new_i] = std::move(when[old_i]);
-			if (old_i < static_cast<int>(when_attrs.size()))
-				new_when_attrs[new_i] = std::move(when_attrs[old_i]);
+			if (old_i < static_cast<int>(when_actions.size()))
+				new_when_actions[new_i] = std::move(when_actions[old_i]);
 			if (old_i < static_cast<int>(then.size()))
 				new_then[new_i] = then[old_i];
 			if (old_i < static_cast<int>(then_actions.size()))
@@ -1083,7 +1058,7 @@ void RuleDefinition::shrink_left() {
 		}
 	}
 	when = std::move(new_when);
-	when_attrs = std::move(new_when_attrs);
+	when_actions = std::move(new_when_actions);
 	then = std::move(new_then);
 	then_actions = std::move(new_then_actions);
 }
@@ -1093,9 +1068,9 @@ void RuleDefinition::expand_right() {
 	int old_h = height();
 	max_dx++;
 	int new_w = width();
-	std::vector<std::vector<uint8_t>> new_when(new_w * old_h);
-	std::vector<std::vector<AttributeCondition>> new_when_attrs(new_w * old_h);
-	std::vector<uint8_t> new_then(new_w * old_h, 255);
+	std::vector<std::vector<MaterialID>> new_when(new_w * old_h);
+	std::vector<WhenCellAction> new_when_actions(new_w * old_h);
+	std::vector<MaterialID> new_then(new_w * old_h, MATERIAL_NONE);
 	std::vector<ThenCellAction> new_then_actions(new_w * old_h);
 	for (int y = 0; y < old_h; ++y) {
 		for (int x = 0; x < old_w; ++x) {
@@ -1103,8 +1078,8 @@ void RuleDefinition::expand_right() {
 			int new_i = y * new_w + x;
 			if (old_i < static_cast<int>(when.size()))
 				new_when[new_i] = std::move(when[old_i]);
-			if (old_i < static_cast<int>(when_attrs.size()))
-				new_when_attrs[new_i] = std::move(when_attrs[old_i]);
+			if (old_i < static_cast<int>(when_actions.size()))
+				new_when_actions[new_i] = std::move(when_actions[old_i]);
 			if (old_i < static_cast<int>(then.size()))
 				new_then[new_i] = then[old_i];
 			if (old_i < static_cast<int>(then_actions.size()))
@@ -1112,7 +1087,7 @@ void RuleDefinition::expand_right() {
 		}
 	}
 	when = std::move(new_when);
-	when_attrs = std::move(new_when_attrs);
+	when_actions = std::move(new_when_actions);
 	then = std::move(new_then);
 	then_actions = std::move(new_then_actions);
 }
@@ -1124,9 +1099,9 @@ void RuleDefinition::shrink_right() {
 	int old_h = height();
 	max_dx--;
 	int new_w = width();
-	std::vector<std::vector<uint8_t>> new_when(new_w * old_h);
-	std::vector<std::vector<AttributeCondition>> new_when_attrs(new_w * old_h);
-	std::vector<uint8_t> new_then(new_w * old_h, 255);
+	std::vector<std::vector<MaterialID>> new_when(new_w * old_h);
+	std::vector<WhenCellAction> new_when_actions(new_w * old_h);
+	std::vector<MaterialID> new_then(new_w * old_h, MATERIAL_NONE);
 	std::vector<ThenCellAction> new_then_actions(new_w * old_h);
 	for (int y = 0; y < old_h; ++y) {
 		for (int x = 0; x < new_w; ++x) {
@@ -1134,8 +1109,8 @@ void RuleDefinition::shrink_right() {
 			int new_i = y * new_w + x;
 			if (old_i < static_cast<int>(when.size()))
 				new_when[new_i] = std::move(when[old_i]);
-			if (old_i < static_cast<int>(when_attrs.size()))
-				new_when_attrs[new_i] = std::move(when_attrs[old_i]);
+			if (old_i < static_cast<int>(when_actions.size()))
+				new_when_actions[new_i] = std::move(when_actions[old_i]);
 			if (old_i < static_cast<int>(then.size()))
 				new_then[new_i] = then[old_i];
 			if (old_i < static_cast<int>(then_actions.size()))
@@ -1143,7 +1118,7 @@ void RuleDefinition::shrink_right() {
 		}
 	}
 	when = std::move(new_when);
-	when_attrs = std::move(new_when_attrs);
+	when_actions = std::move(new_when_actions);
 	then = std::move(new_then);
 	then_actions = std::move(new_then_actions);
 }
@@ -1155,9 +1130,9 @@ void RuleDefinition::flip_x() {
 	int new_max_dy = static_cast<int>(max_dy);
 	int new_w = new_max_dx - new_min_dx + 1;
 	int new_h = height();
-	std::vector<std::vector<uint8_t>> new_when(new_w * new_h);
-	std::vector<std::vector<AttributeCondition>> new_when_attrs(new_w * new_h);
-	std::vector<uint8_t> new_then(new_w * new_h, 255);
+	std::vector<std::vector<MaterialID>> new_when(new_w * new_h);
+	std::vector<WhenCellAction> new_when_actions(new_w * new_h);
+	std::vector<MaterialID> new_then(new_w * new_h, MATERIAL_NONE);
 	std::vector<ThenCellAction> new_then_actions(new_w * new_h);
 
 	for (int dy = static_cast<int>(min_dy); dy <= static_cast<int>(max_dy); ++dy) {
@@ -1168,9 +1143,16 @@ void RuleDefinition::flip_x() {
 			int new_idx = (new_dy - new_min_dy) * new_w + (new_dx - new_min_dx);
 			if (old_idx >= 0 && old_idx < static_cast<int>(when.size()) && new_idx >= 0 && new_idx < new_w * new_h)
 				new_when[new_idx] = std::move(when[old_idx]);
-			if (old_idx >= 0 && old_idx < static_cast<int>(when_attrs.size()) && new_idx >= 0 &&
-				new_idx < new_w * new_h)
-				new_when_attrs[new_idx] = std::move(when_attrs[old_idx]);
+			if (old_idx >= 0 && old_idx < static_cast<int>(when_actions.size()) && new_idx >= 0 &&
+				new_idx < new_w * new_h) {
+				new_when_actions[new_idx] = when_actions[old_idx];
+				for (size_t a = 0; a < 3; ++a) {
+					if (!new_when_actions[new_idx].attr_exprs[a].empty()) {
+						new_when_actions[new_idx].attr_exprs[a] =
+							transform_expr_coords(new_when_actions[new_idx].attr_exprs[a], 0);
+					}
+				}
+			}
 			if (old_idx >= 0 && old_idx < static_cast<int>(then.size()) && new_idx >= 0 && new_idx < new_w * new_h)
 				new_then[new_idx] = then[old_idx];
 			if (old_idx >= 0 && old_idx < static_cast<int>(then_actions.size()) && new_idx >= 0 &&
@@ -1188,7 +1170,7 @@ void RuleDefinition::flip_x() {
 	min_dx = static_cast<int8_t>(new_min_dx);
 	max_dx = static_cast<int8_t>(new_max_dx);
 	when = std::move(new_when);
-	when_attrs = std::move(new_when_attrs);
+	when_actions = std::move(new_when_actions);
 	then = std::move(new_then);
 	then_actions = std::move(new_then_actions);
 }
@@ -1200,9 +1182,9 @@ void RuleDefinition::flip_y() {
 	int new_max_dy = -static_cast<int>(min_dy);
 	int new_w = width();
 	int new_h = new_max_dy - new_min_dy + 1;
-	std::vector<std::vector<uint8_t>> new_when(new_w * new_h);
-	std::vector<std::vector<AttributeCondition>> new_when_attrs(new_w * new_h);
-	std::vector<uint8_t> new_then(new_w * new_h, 255);
+	std::vector<std::vector<MaterialID>> new_when(new_w * new_h);
+	std::vector<WhenCellAction> new_when_actions(new_w * new_h);
+	std::vector<MaterialID> new_then(new_w * new_h, MATERIAL_NONE);
 	std::vector<ThenCellAction> new_then_actions(new_w * new_h);
 
 	for (int dy = static_cast<int>(min_dy); dy <= static_cast<int>(max_dy); ++dy) {
@@ -1213,9 +1195,16 @@ void RuleDefinition::flip_y() {
 			int new_idx = (new_dy - new_min_dy) * new_w + (new_dx - new_min_dx);
 			if (old_idx >= 0 && old_idx < static_cast<int>(when.size()) && new_idx >= 0 && new_idx < new_w * new_h)
 				new_when[new_idx] = std::move(when[old_idx]);
-			if (old_idx >= 0 && old_idx < static_cast<int>(when_attrs.size()) && new_idx >= 0 &&
-				new_idx < new_w * new_h)
-				new_when_attrs[new_idx] = std::move(when_attrs[old_idx]);
+			if (old_idx >= 0 && old_idx < static_cast<int>(when_actions.size()) && new_idx >= 0 &&
+				new_idx < new_w * new_h) {
+				new_when_actions[new_idx] = when_actions[old_idx];
+				for (size_t a = 0; a < 3; ++a) {
+					if (!new_when_actions[new_idx].attr_exprs[a].empty()) {
+						new_when_actions[new_idx].attr_exprs[a] =
+							transform_expr_coords(new_when_actions[new_idx].attr_exprs[a], 1);
+					}
+				}
+			}
 			if (old_idx >= 0 && old_idx < static_cast<int>(then.size()) && new_idx >= 0 && new_idx < new_w * new_h)
 				new_then[new_idx] = then[old_idx];
 			if (old_idx >= 0 && old_idx < static_cast<int>(then_actions.size()) && new_idx >= 0 &&
@@ -1233,7 +1222,7 @@ void RuleDefinition::flip_y() {
 	min_dy = static_cast<int8_t>(new_min_dy);
 	max_dy = static_cast<int8_t>(new_max_dy);
 	when = std::move(new_when);
-	when_attrs = std::move(new_when_attrs);
+	when_actions = std::move(new_when_actions);
 	then = std::move(new_then);
 	then_actions = std::move(new_then_actions);
 }
@@ -1245,9 +1234,9 @@ void RuleDefinition::rotate_cw() {
 	int new_max_dy = static_cast<int>(max_dx);
 	int new_w = new_max_dx - new_min_dx + 1;
 	int new_h = new_max_dy - new_min_dy + 1;
-	std::vector<std::vector<uint8_t>> new_when(new_w * new_h);
-	std::vector<std::vector<AttributeCondition>> new_when_attrs(new_w * new_h);
-	std::vector<uint8_t> new_then(new_w * new_h, 255);
+	std::vector<std::vector<MaterialID>> new_when(new_w * new_h);
+	std::vector<WhenCellAction> new_when_actions(new_w * new_h);
+	std::vector<MaterialID> new_then(new_w * new_h, MATERIAL_NONE);
 	std::vector<ThenCellAction> new_then_actions(new_w * new_h);
 
 	for (int dy = static_cast<int>(min_dy); dy <= static_cast<int>(max_dy); ++dy) {
@@ -1258,9 +1247,16 @@ void RuleDefinition::rotate_cw() {
 			int new_idx = (new_dy - new_min_dy) * new_w + (new_dx - new_min_dx);
 			if (old_idx >= 0 && old_idx < static_cast<int>(when.size()) && new_idx >= 0 && new_idx < new_w * new_h)
 				new_when[new_idx] = std::move(when[old_idx]);
-			if (old_idx >= 0 && old_idx < static_cast<int>(when_attrs.size()) && new_idx >= 0 &&
-				new_idx < new_w * new_h)
-				new_when_attrs[new_idx] = std::move(when_attrs[old_idx]);
+			if (old_idx >= 0 && old_idx < static_cast<int>(when_actions.size()) && new_idx >= 0 &&
+				new_idx < new_w * new_h) {
+				new_when_actions[new_idx] = when_actions[old_idx];
+				for (size_t a = 0; a < 3; ++a) {
+					if (!new_when_actions[new_idx].attr_exprs[a].empty()) {
+						new_when_actions[new_idx].attr_exprs[a] =
+							transform_expr_coords(new_when_actions[new_idx].attr_exprs[a], 2);
+					}
+				}
+			}
 			if (old_idx >= 0 && old_idx < static_cast<int>(then.size()) && new_idx >= 0 && new_idx < new_w * new_h)
 				new_then[new_idx] = then[old_idx];
 			if (old_idx >= 0 && old_idx < static_cast<int>(then_actions.size()) && new_idx >= 0 &&
@@ -1280,7 +1276,7 @@ void RuleDefinition::rotate_cw() {
 	min_dy = static_cast<int8_t>(new_min_dy);
 	max_dy = static_cast<int8_t>(new_max_dy);
 	when = std::move(new_when);
-	when_attrs = std::move(new_when_attrs);
+	when_actions = std::move(new_when_actions);
 	then = std::move(new_then);
 	then_actions = std::move(new_then_actions);
 }
@@ -1292,9 +1288,9 @@ void RuleDefinition::rotate_ccw() {
 	int new_max_dy = -static_cast<int>(min_dx);
 	int new_w = new_max_dx - new_min_dx + 1;
 	int new_h = new_max_dy - new_min_dy + 1;
-	std::vector<std::vector<uint8_t>> new_when(new_w * new_h);
-	std::vector<std::vector<AttributeCondition>> new_when_attrs(new_w * new_h);
-	std::vector<uint8_t> new_then(new_w * new_h, 255);
+	std::vector<std::vector<MaterialID>> new_when(new_w * new_h);
+	std::vector<WhenCellAction> new_when_actions(new_w * new_h);
+	std::vector<MaterialID> new_then(new_w * new_h, MATERIAL_NONE);
 	std::vector<ThenCellAction> new_then_actions(new_w * new_h);
 
 	for (int dy = static_cast<int>(min_dy); dy <= static_cast<int>(max_dy); ++dy) {
@@ -1305,9 +1301,16 @@ void RuleDefinition::rotate_ccw() {
 			int new_idx = (new_dy - new_min_dy) * new_w + (new_dx - new_min_dx);
 			if (old_idx >= 0 && old_idx < static_cast<int>(when.size()) && new_idx >= 0 && new_idx < new_w * new_h)
 				new_when[new_idx] = std::move(when[old_idx]);
-			if (old_idx >= 0 && old_idx < static_cast<int>(when_attrs.size()) && new_idx >= 0 &&
-				new_idx < new_w * new_h)
-				new_when_attrs[new_idx] = std::move(when_attrs[old_idx]);
+			if (old_idx >= 0 && old_idx < static_cast<int>(when_actions.size()) && new_idx >= 0 &&
+				new_idx < new_w * new_h) {
+				new_when_actions[new_idx] = when_actions[old_idx];
+				for (size_t a = 0; a < 3; ++a) {
+					if (!new_when_actions[new_idx].attr_exprs[a].empty()) {
+						new_when_actions[new_idx].attr_exprs[a] =
+							transform_expr_coords(new_when_actions[new_idx].attr_exprs[a], 3);
+					}
+				}
+			}
 			if (old_idx >= 0 && old_idx < static_cast<int>(then.size()) && new_idx >= 0 && new_idx < new_w * new_h)
 				new_then[new_idx] = then[old_idx];
 			if (old_idx >= 0 && old_idx < static_cast<int>(then_actions.size()) && new_idx >= 0 &&
@@ -1327,15 +1330,15 @@ void RuleDefinition::rotate_ccw() {
 	min_dy = static_cast<int8_t>(new_min_dy);
 	max_dy = static_cast<int8_t>(new_max_dy);
 	when = std::move(new_when);
-	when_attrs = std::move(new_when_attrs);
+	when_actions = std::move(new_when_actions);
 	then = std::move(new_then);
 	then_actions = std::move(new_then_actions);
 }
 
-void RuleDefinition::reset_to_3x3(uint8_t center_id) {
-	std::vector<std::vector<uint8_t>> new_when(9, std::vector<uint8_t>{});
-	std::vector<std::vector<AttributeCondition>> new_when_attrs(9, std::vector<AttributeCondition>{});
-	std::vector<uint8_t> new_then(9, 255);
+void RuleDefinition::reset_to_3x3(MaterialID center_id) {
+	std::vector<std::vector<MaterialID>> new_when(9, std::vector<MaterialID>{});
+	std::vector<WhenCellAction> new_when_actions(9, WhenCellAction{});
+	std::vector<MaterialID> new_then(9, MATERIAL_NONE);
 	std::vector<ThenCellAction> new_then_actions(9, ThenCellAction{});
 	for (int dy = -1; dy <= 1; ++dy) {
 		for (int dx = -1; dx <= 1; ++dx) {
@@ -1343,8 +1346,8 @@ void RuleDefinition::reset_to_3x3(uint8_t center_id) {
 			int new_idx = (dy + 1) * 3 + (dx + 1);
 			if (old_idx >= 0 && old_idx < static_cast<int>(when.size())) {
 				new_when[new_idx] = std::move(when[old_idx]);
-				if (old_idx < static_cast<int>(when_attrs.size()))
-					new_when_attrs[new_idx] = std::move(when_attrs[old_idx]);
+				if (old_idx < static_cast<int>(when_actions.size()))
+					new_when_actions[new_idx] = std::move(when_actions[old_idx]);
 				new_then[new_idx] = then[old_idx];
 				if (old_idx < static_cast<int>(then_actions.size()))
 					new_then_actions[new_idx] = then_actions[old_idx];
@@ -1356,7 +1359,7 @@ void RuleDefinition::reset_to_3x3(uint8_t center_id) {
 	min_dy = -1;
 	max_dy = 1;
 	when = std::move(new_when);
-	when_attrs = std::move(new_when_attrs);
+	when_actions = std::move(new_when_actions);
 	then = std::move(new_then);
 	then_actions = std::move(new_then_actions);
 	if (when[4].empty()) {
@@ -1368,7 +1371,7 @@ void MaterialDefinition::sync_rule_order() {
 	std::vector<RuleReference> valid_refs;
 
 	const MaterialDefinition* parent = nullptr;
-	if (inherits_from != 255) {
+	if (inherits_from != MATERIAL_NONE) {
 		const auto& p = MaterialManager::get_material(inherits_from);
 		if (p.id == inherits_from) {
 			parent = &p;
@@ -1426,7 +1429,7 @@ RuleDefinition MaterialDefinition::get_effective_rule(size_t order_idx) const {
 	}
 
 	const RuleReference& reference = rule_order[order_idx];
-	if (reference.is_inherited && inherits_from != 255) {
+	if (reference.is_inherited && inherits_from != MATERIAL_NONE) {
 		const auto& parent = MaterialManager::get_material(inherits_from);
 		if (parent.id == inherits_from && reference.index < parent.rules.size()) {
 			RuleDefinition r = parent.rules[reference.index];
@@ -1453,7 +1456,7 @@ RuleDefinition MaterialDefinition::get_effective_rule(size_t order_idx) const {
 	return dummy;
 }
 
-void MaterialManager::replace_self_references(RuleDefinition& rule, uint8_t old_id, uint8_t new_id) {
+void MaterialManager::replace_self_references(RuleDefinition& rule, MaterialID old_id, MaterialID new_id) {
 	for (auto& when_cell : rule.when) {
 		for (auto& id : when_cell) {
 			if (id == old_id) {
@@ -1468,25 +1471,34 @@ void MaterialManager::replace_self_references(RuleDefinition& rule, uint8_t old_
 	}
 }
 
-void MaterialManager::replace_self_references_in_material(MaterialDefinition& mat, uint8_t old_id, uint8_t new_id) {
+void MaterialManager::replace_self_references_in_material(MaterialDefinition& mat, MaterialID old_id, MaterialID new_id) {
 	for (auto& r : mat.rules) {
 		replace_self_references(r, old_id, new_id);
 	}
 }
 
-void MaterialManager::sync_inherited_rules(uint8_t id) {
-	uint8_t idx = material_by_id[id];
+void MaterialManager::sync_inherited_rules(MaterialID id) {
+	uint16_t idx = material_by_id[id];
 	if (idx < materials.size() && materials[idx].id == id) {
 		materials[idx].sync_rule_order();
 	}
 }
 
 static MaterialDefinition parse_material_from_json(const nlohmann::ordered_json& j, const std::string& default_name,
-												   uint8_t fallback_id) {
+												   MaterialID fallback_id) {
 	MaterialDefinition mat;
+	int fmt_ver = j.value("format_version", 1);
+	MaterialID none_sentinel = (fmt_ver >= 2) ? MATERIAL_NONE : static_cast<MaterialID>(255);
+
 	mat.name = j.value("name", default_name);
 	mat.id = j.value("id", fallback_id);
-	mat.inherits_from = j.value("inherits_from", 255);
+	if (fmt_ver < 2 && mat.id == 255) {
+		mat.id = MATERIAL_NONE;
+	}
+	mat.inherits_from = j.value("inherits_from", none_sentinel);
+	if (mat.inherits_from == none_sentinel) {
+		mat.inherits_from = MATERIAL_NONE;
+	}
 
 	if (j.contains("color")) {
 		mat.color = j["color"].get<std::array<uint8_t, 3>>();
@@ -1552,21 +1564,21 @@ static MaterialDefinition parse_material_from_json(const nlohmann::ordered_json&
 				r.min_dy = min_dy;
 				r.max_dy = max_dy;
 				int total = r.total_cells();
-				r.when.assign(total, std::vector<uint8_t>{});
-				r.when_attrs.assign(total, std::vector<AttributeCondition>{});
-				r.then.assign(total, 255);
+				r.when.assign(total, std::vector<MaterialID>{});
+				r.when_actions.assign(total, WhenCellAction{});
+				r.then.assign(total, MATERIAL_NONE);
 				r.then_actions.assign(total, ThenCellAction{});
 
 				if (r_j.contains("when") && r_j["when"].is_array()) {
 					const auto& when_arr = r_j["when"];
 					if (when_arr.size() == 25 && total != 25) {
-						for (int dy = static_cast<int>(min_dy); dy <= static_cast<int>(max_dy); ++dy) {
-							for (int dx = static_cast<int>(min_dx); dx <= static_cast<int>(max_dx); ++dx) {
+						for (int dy = static_cast<int>(min_dy); dy <= max_dy; ++dy) {
+							for (int dx = static_cast<int>(min_dx); dx <= max_dx; ++dx) {
 								if (dx >= -2 && dx <= 2 && dy >= -2 && dy <= 2) {
 									int old_idx = (dy + 2) * 5 + (dx + 2);
 									int new_idx = r.get_cell_idx(dx, dy);
 									if (new_idx >= 0 && new_idx < static_cast<int>(r.when.size())) {
-										r.when[new_idx] = when_arr[old_idx].get<std::vector<uint8_t>>();
+										r.when[new_idx] = when_arr[old_idx].get<std::vector<MaterialID>>();
 									}
 								}
 							}
@@ -1574,23 +1586,47 @@ static MaterialDefinition parse_material_from_json(const nlohmann::ordered_json&
 					} else {
 						size_t count = std::min(when_arr.size(), static_cast<size_t>(total));
 						for (size_t i = 0; i < count; ++i) {
-							r.when[i] = when_arr[i].get<std::vector<uint8_t>>();
+							r.when[i] = when_arr[i].get<std::vector<MaterialID>>();
 						}
 					}
 				}
 
-				if (r_j.contains("when_attrs") && r_j["when_attrs"].is_array()) {
+				if (r_j.contains("when_actions") && r_j["when_actions"].is_array()) {
+					const auto& wa_arr = r_j["when_actions"];
+					size_t count = std::min(wa_arr.size(), static_cast<size_t>(total));
+					for (size_t i = 0; i < count; ++i) {
+						const auto& act_j = wa_arr[i];
+						if (act_j.is_object() && act_j.contains("exprs") && act_j["exprs"].is_array()) {
+							for (size_t a = 0; a < std::min(act_j["exprs"].size(), size_t(3)); ++a) {
+								r.when_actions[i].attr_exprs[a] = act_j["exprs"][a].get<std::string>();
+							}
+						}
+					}
+				} else if (r_j.contains("when_attrs") && r_j["when_attrs"].is_array()) {
 					const auto& wa_arr = r_j["when_attrs"];
 					size_t count = std::min(wa_arr.size(), static_cast<size_t>(total));
 					for (size_t i = 0; i < count; ++i) {
 						if (wa_arr[i].is_array()) {
 							for (const auto& cond_j : wa_arr[i]) {
-								AttributeCondition ac;
-								ac.attr_index = cond_j.value("attr", uint8_t(0));
-								ac.op = static_cast<CompareOp>(cond_j.value("op", uint8_t(0)));
-								ac.target = static_cast<CompareTarget>(cond_j.value("target", uint8_t(0)));
-								ac.const_value = cond_j.value("val", 0.0);
-								r.when_attrs[i].push_back(ac);
+								uint8_t attr = cond_j.value("attr", uint8_t(0));
+								if (attr >= 3)
+									continue;
+								uint8_t op_val = cond_j.value("op", uint8_t(0));
+								uint8_t target_val = cond_j.value("target", uint8_t(0));
+								double val = cond_j.value("val", 0.0);
+								std::string op_str = "==";
+								if (op_val == 2)
+									op_str = "!=";
+								else if (op_val == 3)
+									op_str = "<";
+								else if (op_val == 4)
+									op_str = "<=";
+								else if (op_val == 5)
+									op_str = ">";
+								else if (op_val == 6)
+									op_str = ">=";
+								std::string rhs = (target_val == 0) ? "[0,0]" : fmt::format("{}", val);
+								r.when_actions[i].attr_exprs[attr] = fmt::format("{} {}", op_str, rhs);
 							}
 						}
 					}
@@ -1599,13 +1635,14 @@ static MaterialDefinition parse_material_from_json(const nlohmann::ordered_json&
 				if (r_j.contains("then") && r_j["then"].is_array()) {
 					const auto& then_arr = r_j["then"];
 					if (then_arr.size() == 25 && total != 25) {
-						for (int dy = static_cast<int>(min_dy); dy <= static_cast<int>(max_dy); ++dy) {
-							for (int dx = static_cast<int>(min_dx); dx <= static_cast<int>(max_dx); ++dx) {
+						for (int dy = static_cast<int>(min_dy); dy <= max_dy; ++dy) {
+							for (int dx = static_cast<int>(min_dx); dx <= max_dx; ++dx) {
 								if (dx >= -2 && dx <= 2 && dy >= -2 && dy <= 2) {
 									int old_idx = (dy + 2) * 5 + (dx + 2);
 									int new_idx = r.get_cell_idx(dx, dy);
 									if (new_idx >= 0 && new_idx < static_cast<int>(r.then.size())) {
-										r.then[new_idx] = then_arr[old_idx].get<uint8_t>();
+										MaterialID tv = then_arr[old_idx].get<MaterialID>();
+										r.then[new_idx] = (tv == none_sentinel) ? MATERIAL_NONE : tv;
 									}
 								}
 							}
@@ -1613,7 +1650,8 @@ static MaterialDefinition parse_material_from_json(const nlohmann::ordered_json&
 					} else {
 						size_t count = std::min(then_arr.size(), static_cast<size_t>(total));
 						for (size_t i = 0; i < count; ++i) {
-							r.then[i] = then_arr[i].get<uint8_t>();
+							MaterialID tv = then_arr[i].get<MaterialID>();
+							r.then[i] = (tv == none_sentinel) ? MATERIAL_NONE : tv;
 						}
 					}
 				}
@@ -1666,7 +1704,7 @@ static bool is_empty_material_default(const MaterialDefinition& m) {
 		return false;
 	if (!m.rules.empty() || !m.rule_order.empty())
 		return false;
-	if (m.inherits_from != 255)
+	if (m.inherits_from != MATERIAL_NONE)
 		return false;
 	for (int a = 0; a < 3; ++a) {
 		if (m.default_attributes[a] != 0.0)
@@ -1694,7 +1732,7 @@ void MaterialManager::load_all_materials(std::string_view directory_path) {
 
 				try {
 					nlohmann::ordered_json j = nlohmann::ordered_json::parse(file);
-					MaterialDefinition mat = parse_material_from_json(j, entry.path().stem().string(), 255);
+					MaterialDefinition mat = parse_material_from_json(j, entry.path().stem().string(), MATERIAL_NONE);
 
 					if (mat.id == 0 || entry.path().stem().string() == "empty") {
 						mat.id = 0;
@@ -1708,19 +1746,25 @@ void MaterialManager::load_all_materials(std::string_view directory_path) {
 		}
 	}
 
+	for (auto& r : empty_mat.rules) {
+		int c_idx = r.get_center_idx();
+		if (c_idx >= 0 && c_idx < static_cast<int>(r.when.size())) {
+			r.when[c_idx] = {0};
+		}
+	}
 	materials.push_back(empty_mat);
 
 	std::sort(loaded_mats.begin(), loaded_mats.end(),
 			  [](const MaterialDefinition& a, const MaterialDefinition& b) { return a.id < b.id; });
 
-	std::array<bool, 256> id_taken{};
-	id_taken[0] = true;
+	std::bitset<65536> id_taken{};
+	id_taken.set(0);
 
 	for (auto& mat : loaded_mats) {
-		if (mat.id == 0 || mat.id == 255 || id_taken[mat.id]) {
+		if (mat.id == 0 || mat.id == MATERIAL_NONE || id_taken.test(mat.id)) {
 			mat.id = get_unused_id();
 		}
-		id_taken[mat.id] = true;
+		id_taken.set(mat.id);
 		for (auto& r : mat.rules) {
 			int c_idx = r.get_center_idx();
 			if (c_idx >= 0 && c_idx < static_cast<int>(r.when.size())) {
@@ -1756,12 +1800,18 @@ void MaterialManager::save_all_materials(std::string_view directory_path) {
 		}
 	}
 
+	const bool use_v2_format = (get_max_material_id() >= 255);
+	const MaterialID serialized_none = use_v2_format ? MATERIAL_NONE : static_cast<MaterialID>(255);
+
 	for (const auto& mat : materials) {
 		if (is_empty_material_default(mat)) {
 			continue;
 		}
 
 		nlohmann::ordered_json j;
+		if (use_v2_format) {
+			j["format_version"] = 2;
+		}
 		j["name"] = mat.name;
 		j["id"] = mat.id;
 		j["color"] = mat.color;
@@ -1799,7 +1849,7 @@ void MaterialManager::save_all_materials(std::string_view directory_path) {
 			}
 			j["color_modifiers"] = cm_arr;
 		}
-		if (mat.inherits_from != 255) {
+		if (mat.inherits_from != MATERIAL_NONE) {
 			j["inherits_from"] = mat.inherits_from;
 			j["last_synced_parent_rule_count"] = mat.last_synced_parent_rule_count;
 		}
@@ -1820,31 +1870,30 @@ void MaterialManager::save_all_materials(std::string_view directory_path) {
 					}
 					r["when"] = when_copy;
 
-					bool has_when_attrs = false;
-					for (const auto& cell_conds : rule.when_attrs) {
-						if (!cell_conds.empty()) {
-							has_when_attrs = true;
+					bool has_custom_when_actions = false;
+					for (const auto& act : rule.when_actions) {
+						if (!act.attr_exprs[0].empty() || !act.attr_exprs[1].empty() || !act.attr_exprs[2].empty()) {
+							has_custom_when_actions = true;
 							break;
 						}
 					}
-					if (has_when_attrs) {
+					if (has_custom_when_actions) {
 						nlohmann::ordered_json wa_arr = nlohmann::ordered_json::array();
-						for (const auto& cell_conds : rule.when_attrs) {
-							nlohmann::ordered_json cell_arr = nlohmann::ordered_json::array();
-							for (const auto& ac : cell_conds) {
-								nlohmann::ordered_json cond_j;
-								cond_j["attr"] = ac.attr_index;
-								cond_j["op"] = static_cast<uint8_t>(ac.op);
-								cond_j["target"] = static_cast<uint8_t>(ac.target);
-								cond_j["val"] = ac.const_value;
-								cell_arr.push_back(cond_j);
-							}
-							wa_arr.push_back(cell_arr);
+						for (const auto& act : rule.when_actions) {
+							nlohmann::ordered_json act_j;
+							act_j["exprs"] = act.attr_exprs;
+							wa_arr.push_back(act_j);
 						}
-						r["when_attrs"] = wa_arr;
+						r["when_actions"] = wa_arr;
 					}
 
-					r["then"] = rule.then;
+					auto then_copy = rule.then;
+					for (auto& tv : then_copy) {
+						if (tv == MATERIAL_NONE) {
+							tv = serialized_none;
+						}
+					}
+					r["then"] = then_copy;
 
 					bool has_custom_then_actions = false;
 					for (const auto& act : rule.then_actions) {
@@ -1899,9 +1948,9 @@ void MaterialManager::save_all_materials(std::string_view directory_path) {
 	}
 }
 
-uint8_t MaterialManager::add_material(const MaterialDefinition& mat) {
+MaterialID MaterialManager::add_material(const MaterialDefinition& mat) {
 	MaterialDefinition m = mat;
-	uint8_t old_id = mat.id;
+	MaterialID old_id = mat.id;
 	m.id = get_unused_id();
 	replace_self_references_in_material(m, old_id, m.id);
 	for (auto& r : m.rules) {
@@ -1915,15 +1964,15 @@ uint8_t MaterialManager::add_material(const MaterialDefinition& mat) {
 	return m.id;
 }
 
-void MaterialManager::update_material_name(uint8_t id, std::string_view name) {
-	uint8_t idx = material_by_id[id];
+void MaterialManager::update_material_name(MaterialID id, std::string_view name) {
+	uint16_t idx = material_by_id[id];
 	if (idx < materials.size() && materials[idx].id == id) {
 		materials[idx].name = name;
 	}
 }
 
-void MaterialManager::update_material_rules(uint8_t id, const MaterialDefinition& mat) {
-	uint8_t idx = material_by_id[id];
+void MaterialManager::update_material_rules(MaterialID id, const MaterialDefinition& mat) {
+	uint16_t idx = material_by_id[id];
 	if (idx < materials.size() && materials[idx].id == id) {
 		materials[idx].rules = mat.rules;
 		materials[idx].rule_order = mat.rule_order;
@@ -1932,14 +1981,14 @@ void MaterialManager::update_material_rules(uint8_t id, const MaterialDefinition
 	}
 }
 
-void MaterialManager::set_material_inheritance(uint8_t id, uint8_t parent_id) {
-	uint8_t idx = material_by_id[id];
+void MaterialManager::set_material_inheritance(MaterialID id, MaterialID parent_id) {
+	uint16_t idx = material_by_id[id];
 	if (idx >= materials.size() || materials[idx].id != id)
 		return;
 
-	if (parent_id != 255) {
-		uint8_t curr = parent_id;
-		while (curr != 255) {
+	if (parent_id != MATERIAL_NONE) {
+		MaterialID curr = parent_id;
+		while (curr != MATERIAL_NONE) {
 			if (curr == id) {
 				return;
 			}
@@ -1956,7 +2005,7 @@ void MaterialManager::set_material_inheritance(uint8_t id, uint8_t parent_id) {
 	std::erase_if(mat.rule_order, [](const RuleReference& r) { return r.is_inherited; });
 	mat.last_synced_parent_rule_count = 0;
 
-	if (parent_id != 255) {
+	if (parent_id != MATERIAL_NONE) {
 		const auto& parent = get_material(parent_id);
 		if (parent.id == parent_id) {
 			std::vector<RuleReference> new_order;
@@ -1978,13 +2027,15 @@ void MaterialManager::set_material_inheritance(uint8_t id, uint8_t parent_id) {
 	rebuild_compiled_rules();
 }
 
-void MaterialManager::update_material_color(uint8_t id, const MaterialDefinition& mat) {
-	uint8_t idx = material_by_id[id];
+void MaterialManager::update_material_color(MaterialID id, const MaterialDefinition& mat) {
+	uint16_t idx = material_by_id[id];
 	if (idx >= materials.size() || materials[idx].id != id)
 		return;
 	materials[idx].color = mat.color;
-	runtime_materials[id].packed_color = pack_color(mat.color);
-	runtime_materials[id].base_color = mat.color;
+	if (id < runtime_materials.size()) {
+		runtime_materials[id].packed_color = pack_color(mat.color);
+		runtime_materials[id].base_color = mat.color;
+	}
 
 	if (Vulkan::is_available()) {
 		Vulkan::update_rules();
@@ -1993,14 +2044,17 @@ void MaterialManager::update_material_color(uint8_t id, const MaterialDefinition
 	Grid::draw_material(id);
 }
 
-void MaterialManager::remove_material(uint8_t id) {
-	uint8_t idx = material_by_id[id];
+void MaterialManager::remove_material(MaterialID id) {
+	uint16_t idx = material_by_id[id];
 	if (idx >= materials.size() || materials[idx].id != id)
 		return;
 
-	std::vector<uint8_t> old_to_new(256);
-	for (int i = 0; i < 256; ++i) {
-		old_to_new[i] = static_cast<uint8_t>(i);
+	size_t map_size = std::max<size_t>(256, static_cast<size_t>(max_material_id) + 1);
+	if (id >= map_size)
+		map_size = static_cast<size_t>(id) + 1;
+	std::vector<MaterialID> old_to_new(map_size);
+	for (size_t i = 0; i < map_size; ++i) {
+		old_to_new[i] = static_cast<MaterialID>(i);
 	}
 	old_to_new[id] = 0;
 
@@ -2011,7 +2065,7 @@ void MaterialManager::remove_material(uint8_t id) {
 
 	for (auto& m : materials) {
 		if (m.inherits_from == id) {
-			m.inherits_from = 255;
+			m.inherits_from = MATERIAL_NONE;
 			std::erase_if(m.rule_order, [](const RuleReference& r) { return r.is_inherited; });
 			m.last_synced_parent_rule_count = 0;
 		}
@@ -2021,7 +2075,7 @@ void MaterialManager::remove_material(uint8_t id) {
 			}
 			for (auto& then_cell : r.then) {
 				if (then_cell == id) {
-					then_cell = 255;
+					then_cell = MATERIAL_NONE;
 				}
 			}
 		}
@@ -2030,17 +2084,39 @@ void MaterialManager::remove_material(uint8_t id) {
 	rebuild_compiled_rules();
 }
 
+void MaterialManager::update_rule_offsets_for_width(uint32_t new_width) {
+	const int gw = static_cast<int>(new_width);
+	for (auto& rm : runtime_materials) {
+		for (auto& rule : rm.rules) {
+			for (auto& var : rule.variants) {
+				for (auto& cond : var.conditions) {
+					cond.offset = cond.dy * gw + cond.dx;
+				}
+				for (auto& act : var.actions) {
+					act.offset = act.dy * gw + act.dx;
+				}
+			}
+		}
+	}
+}
+
 void MaterialManager::rebuild_compiled_rules() {
-	material_by_id.fill(255);
+	material_by_id.fill(MATERIAL_NONE);
+	max_material_id = 0;
 	for (size_t i = 0; i < materials.size(); ++i) {
-		material_by_id[materials[i].id] = static_cast<uint8_t>(i);
+		MaterialID mid = materials[i].id;
+		material_by_id[mid] = static_cast<uint16_t>(i);
+		if (mid != MATERIAL_NONE && mid > max_material_id) {
+			max_material_id = mid;
+		}
 	}
 
 	for (size_t i = 0; i < materials.size(); ++i) {
 		materials[i].sync_rule_order();
 	}
 
-	runtime_materials.fill(default_runtime_empty);
+	size_t rt_size = std::max<size_t>(256, static_cast<size_t>(max_material_id) + 1);
+	runtime_materials.assign(rt_size, default_runtime_empty);
 
 	int max_rx = 1;
 	int max_ry = 1;
@@ -2059,8 +2135,25 @@ void MaterialManager::rebuild_compiled_rules() {
 			dst.max_dx = std::max(dst.max_dx, static_cast<int8_t>(ndx));
 			dst.min_dy = std::min(dst.min_dy, static_cast<int8_t>(ndy));
 			dst.max_dy = std::max(dst.max_dy, static_cast<int8_t>(ndy));
-			dst.conditions.push_back({ndy * gw + ndx, static_cast<int8_t>(ndx), static_cast<int8_t>(ndy), cond.allowed,
-									  cond.attr_conditions});
+			ConditionCheck dst_cond;
+			dst_cond.offset = ndy * gw + ndx;
+			dst_cond.dx = static_cast<int8_t>(ndx);
+			dst_cond.dy = static_cast<int8_t>(ndy);
+			dst_cond.allowed = cond.allowed;
+			dst_cond.invert_high = cond.invert_high;
+			dst_cond.high_allowed = cond.high_allowed;
+			dst_cond.has_attr_cond = cond.has_attr_cond;
+			for (size_t a = 0; a < 3; ++a) {
+				dst_cond.attr_conds[a] = cond.attr_conds[a];
+				for (auto& op : dst_cond.attr_conds[a].expr_ops) {
+					if (op.type == ExprOpType::LoadCellAttr) {
+						auto [ndx_op, ndy_op] = coord_func(op.dx, op.dy);
+						op.dx = static_cast<int8_t>(ndx_op);
+						op.dy = static_cast<int8_t>(ndy_op);
+					}
+				}
+			}
+			dst.conditions.push_back(dst_cond);
 		}
 		for (const auto& act : src.actions) {
 			auto [ndx, ndy] = coord_func(act.dx, act.dy);
@@ -2101,7 +2194,9 @@ void MaterialManager::rebuild_compiled_rules() {
 		for (size_t i = 0; i < a.conditions.size(); ++i) {
 			if (a.conditions[i].dx != b.conditions[i].dx || a.conditions[i].dy != b.conditions[i].dy ||
 				a.conditions[i].allowed != b.conditions[i].allowed ||
-				a.conditions[i].attr_conditions != b.conditions[i].attr_conditions)
+				a.conditions[i].invert_high != b.conditions[i].invert_high ||
+				a.conditions[i].high_allowed != b.conditions[i].high_allowed ||
+				a.conditions[i].attr_conds != b.conditions[i].attr_conds)
 				return false;
 		}
 		for (size_t i = 0; i < a.actions.size(); ++i) {
@@ -2157,14 +2252,30 @@ void MaterialManager::rebuild_compiled_rules() {
 					if (idx < 0 || idx >= static_cast<int>(ur.when.size()))
 						continue;
 					const auto& w_list = ur.when[idx];
-					uint8_t then_val = (idx < static_cast<int>(ur.then.size())) ? ur.then[idx] : 255;
-					const std::vector<AttributeCondition>& wa = (idx < static_cast<int>(ur.when_attrs.size()))
-																	? ur.when_attrs[idx]
-																	: std::vector<AttributeCondition>{};
+					MaterialID then_val = (idx < static_cast<int>(ur.then.size())) ? ur.then[idx] : MATERIAL_NONE;
+					const WhenCellAction& wa =
+						(idx < static_cast<int>(ur.when_actions.size())) ? ur.when_actions[idx] : WhenCellAction{};
 					const ThenCellAction& ta =
 						(idx < static_cast<int>(ur.then_actions.size())) ? ur.then_actions[idx] : ThenCellAction{};
 
-					if (!wa.empty()) {
+					bool has_when_cond = false;
+					std::array<CompiledCondition, 3> cell_conds = {};
+					for (size_t a = 0; a < 3; ++a) {
+						if (!wa.attr_exprs[a].empty()) {
+							CompareOp op = CompareOp::None;
+							std::vector<ExprOp> ops;
+							if (parse_comparison_expr(wa.attr_exprs[a], static_cast<uint8_t>(a), op, ops, nullptr, dx,
+													  dy) &&
+								op != CompareOp::None) {
+								cell_conds[a].op = op;
+								cell_conds[a].attr_index = static_cast<uint8_t>(a);
+								cell_conds[a].expr_ops = std::move(ops);
+								has_when_cond = true;
+							}
+						}
+					}
+
+					if (has_when_cond) {
 						base_rule.has_attribute_logic = true;
 					}
 					bool has_attr_act =
@@ -2174,16 +2285,21 @@ void MaterialManager::rebuild_compiled_rules() {
 					}
 
 					if (dx == 0 && dy == 0) {
-						if (!wa.empty()) {
+						if (has_when_cond) {
 							ConditionCheck cond;
 							cond.offset = 0;
 							cond.dx = 0;
 							cond.dy = 0;
-							cond.allowed.set(m.id);
-							cond.attr_conditions = wa;
+							if (m.id < 256) {
+								cond.allowed.set(m.id);
+							} else {
+								cond.high_allowed.push_back(m.id);
+							}
+							cond.attr_conds = cell_conds;
+							cond.has_attr_cond = true;
 							base_rule.conditions.push_back(cond);
 						}
-						if (then_val != 255 || has_attr_act || ta.updated) {
+						if (then_val != MATERIAL_NONE || has_attr_act || ta.updated) {
 							OutputAction act;
 							act.offset = 0;
 							act.dx = 0;
@@ -2204,24 +2320,37 @@ void MaterialManager::rebuild_compiled_rules() {
 						continue;
 					}
 
-					if (!w_list.empty() || !wa.empty()) {
+					if (!w_list.empty() || has_when_cond) {
 						ConditionCheck cond;
 						cond.offset = dy * gw + dx;
 						cond.dx = static_cast<int8_t>(dx);
 						cond.dy = static_cast<int8_t>(dy);
 						if (w_list.empty()) {
 							cond.allowed.set();
+							cond.invert_high = true;
 						} else {
 							cond.allowed.reset();
-							for (uint8_t wid : w_list) {
-								cond.allowed.set(wid);
+							cond.invert_high = false;
+							for (MaterialID wid : w_list) {
+								if (wid < 256) {
+									cond.allowed.set(wid);
+								} else if (wid != MATERIAL_NONE) {
+									cond.high_allowed.push_back(wid);
+								}
+							}
+							if (!cond.high_allowed.empty()) {
+								std::sort(cond.high_allowed.begin(), cond.high_allowed.end());
+								cond.high_allowed.erase(
+									std::unique(cond.high_allowed.begin(), cond.high_allowed.end()),
+									cond.high_allowed.end());
 							}
 						}
-						cond.attr_conditions = wa;
+						cond.attr_conds = cell_conds;
+						cond.has_attr_cond = has_when_cond;
 						base_rule.conditions.push_back(cond);
 					}
 
-					if (then_val != 255 || has_attr_act) {
+					if (then_val != MATERIAL_NONE || has_attr_act) {
 						OutputAction act;
 						act.offset = dy * gw + dx;
 						act.dx = static_cast<int8_t>(dx);
@@ -2301,6 +2430,7 @@ void MaterialManager::rebuild_compiled_rules() {
 	}
 
 	Grid::set_max_rule_radius(max_rx, max_ry);
+	Grid::update_attr_layout();
 
 	if (Vulkan::is_available()) {
 		Vulkan::update_rules();
@@ -2310,17 +2440,24 @@ void MaterialManager::rebuild_compiled_rules() {
 	}
 }
 
-const MaterialDefinition& MaterialManager::get_material(uint8_t id) {
-	uint8_t idx = material_by_id[id];
+const MaterialDefinition& MaterialManager::get_material(MaterialID id) {
+	uint16_t idx = material_by_id[id];
 	if (idx < materials.size() && materials[idx].id == id) {
 		return materials[idx];
 	}
 	return default_empty;
 }
 
-const RuntimeMaterial& MaterialManager::get_runtime_material(uint8_t id) { return runtime_materials[id]; }
+const RuntimeMaterial& MaterialManager::get_runtime_material(MaterialID id) {
+	if (id < runtime_materials.size()) [[likely]] {
+		return runtime_materials[id];
+	}
+	return default_runtime_empty;
+}
 
-uint8_t MaterialManager::get_material_count() { return static_cast<uint8_t>(materials.size()); }
+size_t MaterialManager::get_material_count() { return materials.size(); }
+
+MaterialID MaterialManager::get_max_material_id() { return max_material_id; }
 
 std::vector<MaterialDefinition>& MaterialManager::get_materials() { return materials; }
 
@@ -2334,16 +2471,11 @@ void MaterialManager::on_attribute_removed(size_t removed_idx) {
 		mat.attr_color_modifiers.back() = AttributeColorModifier{};
 
 		for (auto& rule : mat.rules) {
-			for (auto& cell_conds : rule.when_attrs) {
-				auto it = std::remove_if(cell_conds.begin(), cell_conds.end(), [removed_idx](const AttributeCondition& cond) {
-					return cond.attr_index == removed_idx;
-				});
-				cell_conds.erase(it, cell_conds.end());
-				for (auto& cond : cell_conds) {
-					if (cond.attr_index > removed_idx) {
-						cond.attr_index--;
-					}
+			for (auto& wa : rule.when_actions) {
+				for (size_t i = removed_idx; i + 1 < wa.attr_exprs.size(); ++i) {
+					wa.attr_exprs[i] = std::move(wa.attr_exprs[i + 1]);
 				}
+				wa.attr_exprs.back().clear();
 			}
 			for (auto& ta : rule.then_actions) {
 				for (size_t i = removed_idx; i + 1 < ta.attr_exprs.size(); ++i) {

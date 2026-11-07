@@ -185,7 +185,6 @@ void UIOnboarding::render() {
 				ImGui::BeginChild(fmt::format("SetCard_{}", i).c_str(), ImVec2(card_w, card_h),
 								  ImGuiChildFlags_Borders);
 
-				// Thumbnail and metadata header
 				ImVec2 thumb_sz(64.0f, 64.0f);
 				SDL_Texture* tex = UIWorkshop::get_or_load_thumbnail(item);
 				if (tex) {

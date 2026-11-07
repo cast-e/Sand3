@@ -98,7 +98,7 @@ namespace ZipUtil {
 
 			std::ofstream out(out_path, std::ios::binary);
 			if (out.is_open()) {
-				out.write(reinterpret_cast<const char*>(p), uncomp_size);
+				out.write(reinterpret_cast<const char*>(p), static_cast<int>(uncomp_size));
 				out.close();
 			} else {
 				all_ok = false;

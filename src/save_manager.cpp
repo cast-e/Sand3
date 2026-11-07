@@ -8,10 +8,12 @@
 #include <iostream>
 #include <thread>
 
+#include "config_manager.hpp"
 #include "grid.hpp"
 #include "miniz.h"
 #include "set_manager.hpp"
 #include "sha256.hpp"
+#include "ui.hpp"
 #include "undo_manager.hpp"
 #include "window.hpp"
 #include "workshop_cache.hpp"
@@ -48,7 +50,7 @@ void SaveManager::bwt_encode(const uint8_t* in_data, size_t N, std::vector<uint8
 	}
 
 	std::vector<uint16_t> indices(N);
-	for (uint16_t i = 0; i < N; ++i) {
+	for (uint16_t i = 0; static_cast<size_t>(i) < N; ++i) {
 		indices[i] = i;
 	}
 
@@ -154,7 +156,7 @@ bool SaveManager::write_chunked_data(std::ofstream& file, const uint8_t* data, s
 
 		file.write(reinterpret_cast<const char*>(&primary_id), sizeof(primary_id));
 		file.write(reinterpret_cast<const char*>(&compressed_size), sizeof(compressed_size));
-		file.write(reinterpret_cast<const char*>(rle_data.data()), rle_data.size());
+		file.write(reinterpret_cast<const char*>(rle_data.data()), static_cast<int>(rle_data.size()));
 	}
 	return true;
 }
@@ -188,9 +190,68 @@ bool SaveManager::read_chunked_data(std::ifstream& file, uint32_t num_blocks, si
 }
 
 constexpr uint32_t SAVE_MAGIC = 0x53334346;
+
+static uint8_t compute_mat_pack_bits(MaterialID max_mat) {
+	if (max_mat <= 1)
+		return 1;
+	if (max_mat <= 3)
+		return 2;
+	if (max_mat <= 15)
+		return 4;
+	if (max_mat <= 255)
+		return 8;
+	return 16;
+}
+
+static void pack_materials_buffer(const std::vector<Cell>& cells, size_t N, const CellBitLayout& layout,
+								  uint8_t mat_pack_bits, std::vector<uint8_t>& mat_buffer) {
+	switch (mat_pack_bits) {
+		case 1: {
+			mat_buffer.assign((N + 7) / 8, 0);
+			for (size_t i = 0; i < N; ++i) {
+				MaterialID m = cells[i].get_material(layout);
+				mat_buffer[i >> 3] |= static_cast<uint8_t>((m & 1u) << (i & 7));
+			}
+			break;
+		}
+		case 2: {
+			mat_buffer.assign((N + 3) / 4, 0);
+			for (size_t i = 0; i < N; ++i) {
+				MaterialID m = cells[i].get_material(layout);
+				mat_buffer[i >> 2] |= static_cast<uint8_t>((m & 3u) << ((i & 3) * 2));
+			}
+			break;
+		}
+		case 4: {
+			mat_buffer.assign((N + 1) / 2, 0);
+			for (size_t i = 0; i < N; ++i) {
+				MaterialID m = cells[i].get_material(layout);
+				mat_buffer[i >> 1] |= static_cast<uint8_t>((m & 15u) << ((i & 1) * 4));
+			}
+			break;
+		}
+		case 8: {
+			mat_buffer.resize(N);
+			for (size_t i = 0; i < N; ++i) {
+				mat_buffer[i] = static_cast<uint8_t>(cells[i].get_material(layout) & 0xFFu);
+			}
+			break;
+		}
+		default: {
+			mat_buffer.resize(N * 2);
+			for (size_t i = 0; i < N; ++i) {
+				MaterialID m = cells[i].get_material(layout);
+				mat_buffer[i * 2] = static_cast<uint8_t>(m & 0xFFu);
+				mat_buffer[i * 2 + 1] = static_cast<uint8_t>((m >> 8) & 0xFFu);
+			}
+			break;
+		}
+	}
+}
+
 static bool write_cells_file(const std::string& filepath, const std::string& current_set,
 							 const std::vector<Cell>& cells, uint32_t width, uint32_t height,
-							 CompressionQuality quality) {
+							 CompressionQuality quality, const CellBitLayout& layout = Grid::get_cell_layout()) {
 	std::ofstream file(filepath, std::ios::binary);
 	if (!file.is_open())
 		return false;
@@ -202,14 +263,26 @@ static bool write_cells_file(const std::string& filepath, const std::string& cur
 		return false;
 	}
 
-	std::vector<uint8_t> mat_buffer(N);
+	const uint8_t total_attr_bits =
+		static_cast<uint8_t>(layout.attr_bits[0] + layout.attr_bits[1] + layout.attr_bits[2]);
+	const uint64_t attr_mask_rel =
+		(total_attr_bits == 0) ? 0ULL : ((total_attr_bits >= 64) ? ~0ULL : ((1ULL << total_attr_bits) - 1ULL));
+
+	MaterialID max_mat = 0;
 	bool has_attr = false;
 	for (size_t i = 0; i < N; ++i) {
-		mat_buffer[i] = cells[i].material;
-		if (cells[i].a_aux != 0 || cells[i].a_prim != 0) {
+		MaterialID m = cells[i].get_material(layout);
+		if (m > max_mat) {
+			max_mat = m;
+		}
+		if (((cells[i].raw >> layout.mat_bits) & attr_mask_rel) != 0) {
 			has_attr = true;
 		}
 	}
+
+	const uint8_t mat_pack_bits = compute_mat_pack_bits(max_mat);
+	std::vector<uint8_t> mat_buffer;
+	pack_materials_buffer(cells, N, layout, mat_pack_bits, mat_buffer);
 
 	int deflate_level = MZ_DEFAULT_LEVEL;
 	if (quality == CompressionQuality::Low) {
@@ -218,35 +291,38 @@ static bool write_cells_file(const std::string& filepath, const std::string& cur
 		deflate_level = MZ_BEST_COMPRESSION;
 	}
 
-	mz_ulong mat_bound = mz_compressBound(N);
+	mz_ulong mat_bound = mz_compressBound(static_cast<mz_ulong>(mat_buffer.size()));
 	std::vector<uint8_t> mat_compressed(mat_bound);
 	mz_ulong mat_comp_size = mat_bound;
-	if (mz_compress2(mat_compressed.data(), &mat_comp_size, mat_buffer.data(), N, deflate_level) != MZ_OK) {
+	if (mz_compress2(mat_compressed.data(), &mat_comp_size, mat_buffer.data(), static_cast<mz_ulong>(mat_buffer.size()),
+					 deflate_level) != MZ_OK) {
 		return false;
 	}
 	mat_compressed.resize(mat_comp_size);
 
 	std::vector<uint8_t> attr_compressed;
 	uint8_t flags = 0;
-	if (has_attr) {
+	if (has_attr && total_attr_bits > 0) {
 		flags |= 1;
-		std::vector<uint8_t> raw_attrs(N * 6);
-		int16_t* aux_p = reinterpret_cast<int16_t*>(raw_attrs.data());
-		int32_t* prim_p = reinterpret_cast<int32_t*>(raw_attrs.data() + N * 2);
+		const size_t attr_bytes_per_cell = (total_attr_bits + 7) / 8;
+		std::vector<uint8_t> raw_attrs(N * attr_bytes_per_cell);
 		for (size_t i = 0; i < N; ++i) {
-			aux_p[i] = cells[i].a_aux;
-			prim_p[i] = cells[i].a_prim;
+			uint64_t a_val = (cells[i].raw >> layout.mat_bits) & attr_mask_rel;
+			uint8_t* dst = raw_attrs.data() + i * attr_bytes_per_cell;
+			for (size_t b = 0; b < attr_bytes_per_cell; ++b) {
+				dst[b] = static_cast<uint8_t>((a_val >> (b * 8)) & 0xFFu);
+			}
 		}
 
 		if (quality == CompressionQuality::Low) {
 			flags |= 2;
 			attr_compressed = std::move(raw_attrs);
 		} else {
-			mz_ulong attr_bound = mz_compressBound(raw_attrs.size());
+			mz_ulong attr_bound = mz_compressBound(static_cast<mz_ulong>(raw_attrs.size()));
 			attr_compressed.resize(attr_bound);
 			mz_ulong a_comp_size = attr_bound;
-			if (mz_compress2(attr_compressed.data(), &a_comp_size, raw_attrs.data(), raw_attrs.size(), deflate_level) !=
-				MZ_OK) {
+			if (mz_compress2(attr_compressed.data(), &a_comp_size, raw_attrs.data(),
+							 static_cast<mz_ulong>(raw_attrs.size()), deflate_level) != MZ_OK) {
 				return false;
 			}
 			attr_compressed.resize(a_comp_size);
@@ -254,10 +330,11 @@ static bool write_cells_file(const std::string& filepath, const std::string& cur
 	}
 
 	uint32_t magic = SAVE_MAGIC;
-	uint16_t version = 1;
+	uint16_t version = 2;
 	uint8_t quality_u8 = static_cast<uint8_t>(quality);
 	uint32_t m_size = static_cast<uint32_t>(mat_compressed.size());
 	uint32_t a_size = static_cast<uint32_t>(attr_compressed.size());
+	uint8_t v2_meta[4] = {mat_pack_bits, layout.attr_bits[0], layout.attr_bits[1], layout.attr_bits[2]};
 
 	file.write(reinterpret_cast<const char*>(&magic), sizeof(magic));
 	file.write(reinterpret_cast<const char*>(&version), sizeof(version));
@@ -267,16 +344,27 @@ static bool write_cells_file(const std::string& filepath, const std::string& cur
 	file.write(reinterpret_cast<const char*>(&height), sizeof(height));
 	file.write(reinterpret_cast<const char*>(&m_size), sizeof(m_size));
 	file.write(reinterpret_cast<const char*>(&a_size), sizeof(a_size));
+	file.write(reinterpret_cast<const char*>(v2_meta), sizeof(v2_meta));
 
-	file.write(reinterpret_cast<const char*>(mat_compressed.data()), mat_compressed.size());
+	file.write(reinterpret_cast<const char*>(mat_compressed.data()), static_cast<int>(m_size));
 	if (a_size > 0) {
-		file.write(reinterpret_cast<const char*>(attr_compressed.data()), attr_compressed.size());
+		file.write(reinterpret_cast<const char*>(attr_compressed.data()), static_cast<int>(a_size));
 	}
 	return file.good();
 }
 
-static bool read_cells_file(const std::string& filepath, std::string& loaded_set, std::vector<Cell>& out_cells,
-							uint32_t& out_width, uint32_t& out_height) {
+struct RawCellsFile {
+	std::string loaded_set;
+	uint32_t width = 0;
+	uint32_t height = 0;
+	uint16_t version = 1;
+	std::array<uint8_t, 3> saved_attr_bits = {0, 0, 0};
+	bool has_attrs = false;
+	std::vector<MaterialID> materials;
+	std::vector<uint64_t> attr_bits_raw;
+};
+
+static bool read_raw_cells_file(const std::string& filepath, RawCellsFile& out) {
 	std::ifstream file(filepath, std::ios::binary);
 	if (!file.is_open())
 		return false;
@@ -287,7 +375,7 @@ static bool read_cells_file(const std::string& filepath, std::string& loaded_set
 	while (!set_line.empty() && (set_line.back() == '\r' || set_line.back() == '\n' || set_line.back() == ' ')) {
 		set_line.pop_back();
 	}
-	loaded_set = set_line;
+	out.loaded_set = set_line;
 
 	uint32_t val1 = 0;
 	file.read(reinterpret_cast<char*>(&val1), sizeof(val1));
@@ -300,9 +388,9 @@ static bool read_cells_file(const std::string& filepath, std::string& loaded_set
 		file.read(reinterpret_cast<char*>(&version), sizeof(version));
 		file.read(reinterpret_cast<char*>(&quality_u8), sizeof(quality_u8));
 		file.read(reinterpret_cast<char*>(&flags), sizeof(flags));
-		file.read(reinterpret_cast<char*>(&out_width), sizeof(out_width));
-		file.read(reinterpret_cast<char*>(&out_height), sizeof(out_height));
-		if (!file || out_width == 0 || out_height == 0)
+		file.read(reinterpret_cast<char*>(&out.width), sizeof(out.width));
+		file.read(reinterpret_cast<char*>(&out.height), sizeof(out.height));
+		if (!file || out.width == 0 || out.height == 0)
 			return false;
 
 		uint32_t mat_comp_size = 0, attr_comp_size = 0;
@@ -311,80 +399,279 @@ static bool read_cells_file(const std::string& filepath, std::string& loaded_set
 		if (!file || mat_comp_size == 0)
 			return false;
 
-		size_t N = static_cast<size_t>(out_width) * out_height;
+		uint8_t mat_pack_bits = 8;
+		out.version = version;
+		out.saved_attr_bits = {0, 0, 0};
+		if (version >= 2) {
+			uint8_t v2_meta[4] = {8, 0, 0, 0};
+			file.read(reinterpret_cast<char*>(v2_meta), sizeof(v2_meta));
+			if (!file)
+				return false;
+			mat_pack_bits = v2_meta[0];
+			out.saved_attr_bits = {v2_meta[1], v2_meta[2], v2_meta[3]};
+		}
+
+		const size_t N = static_cast<size_t>(out.width) * out.height;
+		size_t expected_mat_bytes = N;
+		if (mat_pack_bits == 1)
+			expected_mat_bytes = (N + 7) / 8;
+		else if (mat_pack_bits == 2)
+			expected_mat_bytes = (N + 3) / 4;
+		else if (mat_pack_bits == 4)
+			expected_mat_bytes = (N + 1) / 2;
+		else if (mat_pack_bits == 16)
+			expected_mat_bytes = N * 2;
+
 		std::vector<uint8_t> mat_compressed(mat_comp_size);
 		file.read(reinterpret_cast<char*>(mat_compressed.data()), mat_comp_size);
 		if (!file)
 			return false;
 
-		std::vector<uint8_t> uncompressed_mats(N);
-		mz_ulong uncomp_mat_len = N;
+		std::vector<uint8_t> uncompressed_mats(expected_mat_bytes);
+		mz_ulong uncomp_mat_len = static_cast<mz_ulong>(expected_mat_bytes);
 		if (mz_uncompress(uncompressed_mats.data(), &uncomp_mat_len, mat_compressed.data(), mat_comp_size) != MZ_OK ||
-			uncomp_mat_len != N) {
+			uncomp_mat_len != expected_mat_bytes) {
 			return false;
 		}
 
-		std::vector<uint8_t> uncompressed_attrs;
+		out.materials.resize(N);
+		switch (mat_pack_bits) {
+			case 1:
+				for (size_t i = 0; i < N; ++i) {
+					out.materials[i] = static_cast<MaterialID>((uncompressed_mats[i >> 3] >> (i & 7)) & 1u);
+				}
+				break;
+			case 2:
+				for (size_t i = 0; i < N; ++i) {
+					out.materials[i] = static_cast<MaterialID>((uncompressed_mats[i >> 2] >> ((i & 3) * 2)) & 3u);
+				}
+				break;
+			case 4:
+				for (size_t i = 0; i < N; ++i) {
+					out.materials[i] = static_cast<MaterialID>((uncompressed_mats[i >> 1] >> ((i & 1) * 4)) & 15u);
+				}
+				break;
+			case 16:
+				for (size_t i = 0; i < N; ++i) {
+					out.materials[i] = static_cast<MaterialID>(uncompressed_mats[i * 2]) |
+									   (static_cast<MaterialID>(uncompressed_mats[i * 2 + 1]) << 8);
+				}
+				break;
+			default:
+				for (size_t i = 0; i < N; ++i) {
+					out.materials[i] = static_cast<MaterialID>(uncompressed_mats[i]);
+				}
+				break;
+		}
+
+		out.has_attrs = false;
+		out.attr_bits_raw.clear();
 		if ((flags & 1) && attr_comp_size > 0) {
 			std::vector<uint8_t> attr_compressed(attr_comp_size);
 			file.read(reinterpret_cast<char*>(attr_compressed.data()), attr_comp_size);
 			if (!file)
 				return false;
 
-			uncompressed_attrs.resize(N * 6);
-			if (flags & 2) {
-				if (attr_comp_size != N * 6)
-					return false;
-				std::memcpy(uncompressed_attrs.data(), attr_compressed.data(), N * 6);
-			} else {
-				mz_ulong uncomp_attr_len = N * 6;
-				if (mz_uncompress(uncompressed_attrs.data(), &uncomp_attr_len, attr_compressed.data(),
-								  attr_comp_size) != MZ_OK ||
-					uncomp_attr_len != N * 6) {
-					return false;
-				}
+			size_t attr_bytes_per_cell = 6;
+			if (version >= 2) {
+				uint16_t tot_bits = out.saved_attr_bits[0] + out.saved_attr_bits[1] + out.saved_attr_bits[2];
+				attr_bytes_per_cell = (tot_bits + 7) / 8;
 			}
-		}
+			if (attr_bytes_per_cell > 0 && attr_bytes_per_cell <= 8) {
+				const size_t expected_attr_bytes = N * attr_bytes_per_cell;
+				std::vector<uint8_t> uncompressed_attrs(expected_attr_bytes);
+				if (flags & 2) {
+					if (attr_comp_size != expected_attr_bytes)
+						return false;
+					std::memcpy(uncompressed_attrs.data(), attr_compressed.data(), expected_attr_bytes);
+				} else {
+					mz_ulong uncomp_attr_len = static_cast<mz_ulong>(expected_attr_bytes);
+					if (mz_uncompress(uncompressed_attrs.data(), &uncomp_attr_len, attr_compressed.data(),
+									  attr_comp_size) != MZ_OK ||
+						uncomp_attr_len != expected_attr_bytes) {
+						return false;
+					}
+				}
 
-		out_cells.resize(N);
-		const int16_t* aux_p =
-			uncompressed_attrs.empty() ? nullptr : reinterpret_cast<const int16_t*>(uncompressed_attrs.data());
-		const int32_t* prim_p =
-			uncompressed_attrs.empty() ? nullptr : reinterpret_cast<const int32_t*>(uncompressed_attrs.data() + N * 2);
-
-		for (size_t i = 0; i < N; ++i) {
-			out_cells[i].material = uncompressed_mats[i];
-			if (aux_p && prim_p) {
-				out_cells[i].a_aux = aux_p[i];
-				out_cells[i].a_prim = prim_p[i];
-			} else {
-				out_cells[i].a_aux = 0;
-				out_cells[i].a_prim = 0;
+				out.has_attrs = true;
+				out.attr_bits_raw.resize(N, 0);
+				if (version == 1) {
+					const int16_t* aux_p = reinterpret_cast<const int16_t*>(uncompressed_attrs.data());
+					const int32_t* prim_p = reinterpret_cast<const int32_t*>(uncompressed_attrs.data() + N * 2);
+					for (size_t i = 0; i < N; ++i) {
+						out.attr_bits_raw[i] = static_cast<uint64_t>(static_cast<uint16_t>(aux_p[i])) |
+											   (static_cast<uint64_t>(static_cast<uint32_t>(prim_p[i])) << 16);
+					}
+				} else {
+					for (size_t i = 0; i < N; ++i) {
+						uint64_t val = 0;
+						const uint8_t* src = uncompressed_attrs.data() + i * attr_bytes_per_cell;
+						for (size_t b = 0; b < attr_bytes_per_cell; ++b) {
+							val |= static_cast<uint64_t>(src[b]) << (b * 8);
+						}
+						out.attr_bits_raw[i] = val;
+					}
+				}
 			}
 		}
 		return true;
 	} else {
-		out_width = val1;
-		file.read(reinterpret_cast<char*>(&out_height), sizeof(out_height));
+		out.width = val1;
+		file.read(reinterpret_cast<char*>(&out.height), sizeof(out.height));
 		uint32_t num_blocks = 0;
 		file.read(reinterpret_cast<char*>(&num_blocks), sizeof(num_blocks));
-		if (!file || out_width == 0 || out_height == 0)
+		if (!file || out.width == 0 || out.height == 0)
 			return false;
 
-		size_t N = static_cast<size_t>(out_width) * out_height;
+		size_t N = static_cast<size_t>(out.width) * out.height;
 		std::vector<uint8_t> raw_mats(N);
 		if (!SaveManager::read_chunked_data(file, num_blocks, N, raw_mats.data())) {
 			return false;
 		}
 
-		out_cells.resize(N);
+		out.version = 0;
+		out.has_attrs = false;
+		out.materials.resize(N);
 		for (size_t i = 0; i < N; ++i) {
-			out_cells[i].material = raw_mats[i];
-			out_cells[i].a_aux = 0;
-			out_cells[i].a_prim = 0;
+			out.materials[i] = static_cast<MaterialID>(raw_mats[i]);
 		}
 		return true;
 	}
+}
+
+static void pack_raw_cells_to_current_layout(const RawCellsFile& raw, std::vector<Cell>& out_cells) {
+	const CellBitLayout& layout = Grid::get_cell_layout();
+	const size_t N = raw.materials.size();
+	out_cells.assign(N, Cell{0});
+	const uint64_t mat_mask = (1ULL << layout.mat_bits) - 1ULL;
+
+	if (!raw.has_attrs || layout.attr_count == 0 || raw.attr_bits_raw.size() < N) {
+		for (size_t i = 0; i < N; ++i) {
+			out_cells[i].raw = static_cast<uint64_t>(raw.materials[i]) & mat_mask;
+		}
+		return;
+	}
+
+	if (raw.version >= 2 && raw.saved_attr_bits == layout.attr_bits) {
+		const uint8_t tot_bits = static_cast<uint8_t>(layout.attr_bits[0] + layout.attr_bits[1] + layout.attr_bits[2]);
+		const uint64_t attr_mask_rel = (tot_bits >= 64) ? ~0ULL : ((1ULL << tot_bits) - 1ULL);
+		for (size_t i = 0; i < N; ++i) {
+			out_cells[i].raw = (static_cast<uint64_t>(raw.materials[i]) & mat_mask) |
+							   ((raw.attr_bits_raw[i] & attr_mask_rel) << layout.mat_bits);
+		}
+		return;
+	}
+
+	CellBitLayout src_layout = layout;
+	src_layout.mat_bits = 0;
+	if (raw.version == 1) {
+		if (layout.attr_count == 1) {
+			src_layout.attr_bits = {32, 0, 0};
+			src_layout.attr_offsets = {16, 48, 48};
+		} else if (layout.attr_count == 2) {
+			src_layout.attr_bits = {32, 16, 0};
+			src_layout.attr_offsets = {16, 0, 48};
+		} else {
+			src_layout.attr_bits = {16, 16, 16};
+			src_layout.attr_offsets = {0, 16, 32};
+		}
+	} else {
+		src_layout.attr_bits = raw.saved_attr_bits;
+		src_layout.attr_offsets[0] = 0;
+		src_layout.attr_offsets[1] = src_layout.attr_bits[0];
+		src_layout.attr_offsets[2] = static_cast<uint8_t>(src_layout.attr_bits[0] + src_layout.attr_bits[1]);
+	}
+
+	for (size_t i = 0; i < N; ++i) {
+		Cell dst_c{};
+		dst_c.raw = static_cast<uint64_t>(raw.materials[i]) & mat_mask;
+		Cell src_c{raw.attr_bits_raw[i]};
+		for (size_t a = 0; a < layout.attr_count; ++a) {
+			if (src_layout.attr_bits[a] > 0) {
+				dst_c.set_attr_f(a, src_c.get_attr_f(a, src_layout), layout);
+			}
+		}
+		out_cells[i] = dst_c;
+	}
+}
+
+static bool read_cells_file(const std::string& filepath, std::string& loaded_set, std::vector<Cell>& out_cells,
+							uint32_t& out_width, uint32_t& out_height) {
+	RawCellsFile raw;
+	if (!read_raw_cells_file(filepath, raw)) {
+		return false;
+	}
+	loaded_set = raw.loaded_set;
+	out_width = raw.width;
+	out_height = raw.height;
+	pack_raw_cells_to_current_layout(raw, out_cells);
+	return true;
+}
+
+void SaveManager::save_session_state() {
+	auto& cfg = ConfigManager::get_config();
+	std::string current_set = SetManager::get_current_set();
+	if (current_set.empty()) {
+		return;
+	}
+	std::string session_file = "./sets/.session_state.save";
+	std::error_code ec;
+	std::filesystem::create_directories("./sets", ec);
+
+	if (Grid::get_processing_mode() == ProcessingMode::GPU) {
+		Grid::sync_from_gpu();
+	}
+	std::vector<Cell> cells = Grid::get_all_cells_full();
+	bool ok = write_cells_file(session_file, current_set, cells, Grid::get_width(), Grid::get_height(),
+							   CompressionQuality::Low);
+	if (ok) {
+		cfg.last_session_set = current_set;
+		auto save_files = get_save_files(current_set);
+		if (UI::selected_save_id >= 0 && UI::selected_save_id < static_cast<int>(save_files.size())) {
+			cfg.last_session_save = save_files[UI::selected_save_id].filename;
+		} else {
+			cfg.last_session_save = "";
+		}
+		cfg.has_saved_session = true;
+		cfg.last_session_width = Grid::get_width();
+		cfg.last_session_height = Grid::get_height();
+		ConfigManager::save();
+	}
+}
+
+bool SaveManager::restore_session_state() {
+	auto& cfg = ConfigManager::get_config();
+	std::string session_file = "./sets/.session_state.save";
+	if (!std::filesystem::exists(session_file)) {
+		return false;
+	}
+	std::string loaded_set;
+	bool ok = load_from_file(session_file, "", loaded_set, LoadPlacement::ResizeGrid);
+	if (ok) {
+		if (!cfg.last_session_save.empty()) {
+			auto save_files = get_save_files(SetManager::get_current_set());
+			for (size_t i = 0; i < save_files.size(); ++i) {
+				if (save_files[i].filename == cfg.last_session_save) {
+					UI::selected_save_id = static_cast<int>(i);
+					break;
+				}
+			}
+		}
+		return true;
+	}
+	return false;
+}
+
+void SaveManager::clear_session_state() {
+	auto& cfg = ConfigManager::get_config();
+	cfg.has_saved_session = false;
+	cfg.last_session_set = "";
+	cfg.last_session_save = "";
+	cfg.last_session_width = 0;
+	cfg.last_session_height = 0;
+	std::error_code ec;
+	std::filesystem::remove("./sets/.session_state.save", ec);
+	ConfigManager::save();
 }
 
 std::string SaveManager::get_saves_directory(const std::string& current_set) {
@@ -409,7 +696,7 @@ bool SaveManager::save_to_file(const std::string& name, const std::string& curre
 }
 
 void SaveManager::save_to_file_async(const std::string& name, const std::string& current_set,
-									 CompressionQuality quality, std::function<void(bool success)> callback) {
+									 CompressionQuality quality, const std::function<void(bool success)>& callback) {
 	Window::increment_busy();
 
 	std::string saves_dir = get_saves_directory(current_set);
@@ -423,13 +710,11 @@ void SaveManager::save_to_file_async(const std::string& name, const std::string&
 
 	uint32_t width = Grid::get_width();
 	uint32_t height = Grid::get_height();
-	if (Grid::get_processing_mode() == ProcessingMode::GPU) {
-		Grid::sync_from_gpu();
-	}
+	CellBitLayout layout = Grid::get_cell_layout();
 	std::vector<Cell> cells = Grid::get_all_cells_full();
 
-	std::thread([filepath, current_set, width, height, cells = std::move(cells), quality, callback]() {
-		bool ok = write_cells_file(filepath, current_set, cells, width, height, quality);
+	std::thread([filepath, current_set, width, height, layout, cells = std::move(cells), quality, callback]() {
+		bool ok = write_cells_file(filepath, current_set, cells, width, height, quality, layout);
 
 		WorkshopClient::enqueue_main_thread([callback, ok]() {
 			Window::decrement_busy();
@@ -450,15 +735,20 @@ bool SaveManager::load_from_file(const std::string& path_or_name, const std::str
 		filepath += ".save";
 	}
 
-	uint32_t saved_width = 0, saved_height = 0;
-	std::vector<Cell> saved_cells;
-	if (!read_cells_file(filepath, loaded_set, saved_cells, saved_width, saved_height)) {
+	RawCellsFile raw;
+	if (!read_raw_cells_file(filepath, raw)) {
 		return false;
 	}
+	loaded_set = raw.loaded_set;
+	uint32_t saved_width = raw.width;
+	uint32_t saved_height = raw.height;
 
 	if (loaded_set != current_set) {
 		SetManager::set_current_set(loaded_set);
 	}
+
+	std::vector<Cell> saved_cells;
+	pack_raw_cells_to_current_layout(raw, saved_cells);
 
 	if (placement == LoadPlacement::ResizeGrid &&
 		(saved_width != Grid::get_width() || saved_height != Grid::get_height())) {
@@ -501,9 +791,9 @@ bool SaveManager::load_from_file(const std::string& path_or_name, const std::str
 	return true;
 }
 
-void SaveManager::load_from_file_async(const std::string& path_or_name, const std::string& current_set,
-									   LoadPlacement placement,
-									   std::function<void(bool success, const std::string& loaded_set)> callback) {
+void SaveManager::load_from_file_async(
+	const std::string& path_or_name, const std::string& current_set, LoadPlacement placement,
+	const std::function<void(bool success, const std::string& loaded_set)>& callback) {
 	Window::increment_busy();
 
 	std::string filepath = path_or_name;
@@ -515,13 +805,10 @@ void SaveManager::load_from_file_async(const std::string& path_or_name, const st
 	}
 
 	std::thread([filepath, current_set, placement, callback]() {
-		std::string loaded_set;
-		uint32_t saved_width = 0, saved_height = 0;
-		std::vector<Cell> saved_cells;
-		bool read_ok = read_cells_file(filepath, loaded_set, saved_cells, saved_width, saved_height);
+		RawCellsFile raw;
+		bool read_ok = read_raw_cells_file(filepath, raw);
 
-		WorkshopClient::enqueue_main_thread([callback, read_ok, loaded_set, current_set, placement, saved_width,
-											 saved_height, saved_cells = std::move(saved_cells)]() {
+		WorkshopClient::enqueue_main_thread([callback, read_ok, current_set, placement, raw = std::move(raw)]() {
 			Window::decrement_busy();
 			if (!read_ok) {
 				if (callback) {
@@ -530,9 +817,16 @@ void SaveManager::load_from_file_async(const std::string& path_or_name, const st
 				return;
 			}
 
+			const std::string& loaded_set = raw.loaded_set;
+			uint32_t saved_width = raw.width;
+			uint32_t saved_height = raw.height;
+
 			if (loaded_set != current_set) {
 				SetManager::set_current_set(loaded_set);
 			}
+
+			std::vector<Cell> saved_cells;
+			pack_raw_cells_to_current_layout(raw, saved_cells);
 
 			if (placement == LoadPlacement::ResizeGrid &&
 				(saved_width != Grid::get_width() || saved_height != Grid::get_height())) {
@@ -837,7 +1131,7 @@ bool SaveManager::migrate_save_file(const std::string& filename, const std::stri
 
 	out << target_set << "\n";
 	if (!remaining_data.empty()) {
-		out.write(remaining_data.data(), remaining_data.size());
+		out.write(remaining_data.data(), static_cast<int>(remaining_data.size()));
 	}
 	out.close();
 
@@ -892,7 +1186,7 @@ bool SaveManager::fork_save_to_set(const std::string& src_filepath, const std::s
 
 	out << target_set << "\n";
 	if (!remaining_data.empty()) {
-		out.write(remaining_data.data(), remaining_data.size());
+		out.write(remaining_data.data(), static_cast<int>(remaining_data.size()));
 	}
 	out.close();
 
@@ -933,18 +1227,18 @@ bool SaveManager::save_stamp_to_file(const std::string& name, const std::string&
 bool SaveManager::save_stamp_to_file(const std::string& name, const std::string& current_set,
 									 const std::vector<uint8_t>& cells, uint32_t width, uint32_t height,
 									 CompressionQuality quality) {
+	const CellBitLayout& layout = Grid::get_cell_layout();
 	std::vector<Cell> full_cells(cells.size());
 	for (size_t i = 0; i < cells.size(); ++i) {
-		full_cells[i].material = cells[i];
-		full_cells[i].a_aux = 0;
-		full_cells[i].a_prim = 0;
+		full_cells[i].set_material(cells[i], layout);
 	}
 	return save_stamp_to_file(name, current_set, full_cells, width, height, quality);
 }
 
 void SaveManager::save_stamp_to_file_async(const std::string& name, const std::string& current_set,
 										   const std::vector<Cell>& cells, uint32_t width, uint32_t height,
-										   CompressionQuality quality, std::function<void(bool success)> callback) {
+										   CompressionQuality quality,
+										   const std::function<void(bool success)>& callback) {
 	if (cells.empty() || width == 0 || height == 0 || cells.size() != static_cast<size_t>(width) * height) {
 		if (callback) {
 			callback(false);
@@ -961,9 +1255,10 @@ void SaveManager::save_stamp_to_file_async(const std::string& name, const std::s
 		filename += ".stamp";
 	}
 	std::string filepath = saves_dir + filename;
+	CellBitLayout layout = Grid::get_cell_layout();
 
-	std::thread([filepath, current_set, width, height, cells, quality, callback]() {
-		bool ok = write_cells_file(filepath, current_set, cells, width, height, quality);
+	std::thread([filepath, current_set, width, height, layout, cells, quality, callback]() {
+		bool ok = write_cells_file(filepath, current_set, cells, width, height, quality, layout);
 
 		WorkshopClient::enqueue_main_thread([callback, ok]() {
 			Window::decrement_busy();
@@ -976,15 +1271,13 @@ void SaveManager::save_stamp_to_file_async(const std::string& name, const std::s
 
 void SaveManager::save_stamp_to_file_async(const std::string& name, const std::string& current_set,
 										   const std::vector<uint8_t>& cells, uint32_t width, uint32_t height,
-										   std::function<void(bool success)> callback) {
+										   const std::function<void(bool success)>& callback) {
+	const CellBitLayout& layout = Grid::get_cell_layout();
 	std::vector<Cell> full_cells(cells.size());
 	for (size_t i = 0; i < cells.size(); ++i) {
-		full_cells[i].material = cells[i];
-		full_cells[i].a_aux = 0;
-		full_cells[i].a_prim = 0;
+		full_cells[i].set_material(cells[i], layout);
 	}
-	save_stamp_to_file_async(name, current_set, full_cells, width, height, CompressionQuality::High,
-							 std::move(callback));
+	save_stamp_to_file_async(name, current_set, full_cells, width, height, CompressionQuality::High, callback);
 }
 
 bool SaveManager::load_stamp_from_file(const std::string& path_or_name, const std::string& current_set,
@@ -1007,16 +1300,17 @@ bool SaveManager::load_stamp_from_file(const std::string& path_or_name, const st
 	if (!load_stamp_from_file(path_or_name, current_set, full_cells, out_width, out_height)) {
 		return false;
 	}
+	const CellBitLayout& layout = Grid::get_cell_layout();
 	out_cells.resize(full_cells.size());
 	for (size_t i = 0; i < full_cells.size(); ++i) {
-		out_cells[i] = full_cells[i].material;
+		out_cells[i] = static_cast<uint8_t>(full_cells[i].get_material(layout) & 0xFFu);
 	}
 	return true;
 }
 
-void SaveManager::load_stamp_from_file_async(
-	const std::string& path_or_name, const std::string& current_set,
-	std::function<void(bool success, const std::vector<Cell>& cells, uint32_t width, uint32_t height)> callback) {
+void SaveManager::load_stamp_from_file_async(const std::string& path_or_name, const std::string& current_set,
+											 const std::function<void(bool success, const std::vector<Cell>& cells,
+																	  uint32_t width, uint32_t height)>& callback) {
 	Window::increment_busy();
 
 	std::string filepath = path_or_name;
@@ -1028,30 +1322,33 @@ void SaveManager::load_stamp_from_file_async(
 	}
 
 	std::thread([filepath, callback]() {
-		std::vector<Cell> cells;
-		uint32_t width = 0, height = 0;
-		std::string loaded_set;
-		bool ok = read_cells_file(filepath, loaded_set, cells, width, height);
+		RawCellsFile raw;
+		bool ok = read_raw_cells_file(filepath, raw);
 
-		WorkshopClient::enqueue_main_thread([callback, ok, cells = std::move(cells), width, height]() {
+		WorkshopClient::enqueue_main_thread([callback, ok, raw = std::move(raw)]() {
 			Window::decrement_busy();
 			if (callback) {
-				callback(ok, cells, width, height);
+				std::vector<Cell> cells;
+				if (ok) {
+					pack_raw_cells_to_current_layout(raw, cells);
+				}
+				callback(ok, cells, raw.width, raw.height);
 			}
 		});
 	}).detach();
 }
 
-void SaveManager::load_stamp_from_file_async(
-	const std::string& path_or_name, const std::string& current_set,
-	std::function<void(bool success, const std::vector<uint8_t>& cells, uint32_t width, uint32_t height)> callback) {
+void SaveManager::load_stamp_from_file_async(const std::string& path_or_name, const std::string& current_set,
+											 const std::function<void(bool success, const std::vector<uint8_t>& cells,
+																	  uint32_t width, uint32_t height)>& callback) {
 	load_stamp_from_file_async(path_or_name, current_set,
 							   [callback](bool ok, const std::vector<Cell>& cells, uint32_t width, uint32_t height) {
 								   if (!callback)
 									   return;
+								   const CellBitLayout& layout = Grid::get_cell_layout();
 								   std::vector<uint8_t> mats(cells.size());
 								   for (size_t i = 0; i < cells.size(); ++i) {
-									   mats[i] = cells[i].material;
+									   mats[i] = static_cast<uint8_t>(cells[i].get_material(layout) & 0xFFu);
 								   }
 								   callback(ok, mats, width, height);
 							   });
@@ -1213,7 +1510,7 @@ bool SaveManager::migrate_stamp_file(const std::string& filename, const std::str
 
 	out << target_set << "\n";
 	if (!remaining_data.empty()) {
-		out.write(remaining_data.data(), remaining_data.size());
+		out.write(remaining_data.data(), static_cast<int>(remaining_data.size()));
 	}
 	out.close();
 
@@ -1268,7 +1565,7 @@ bool SaveManager::fork_stamp_to_set(const std::string& src_filepath, const std::
 
 	out << target_set << "\n";
 	if (!remaining_data.empty()) {
-		out.write(remaining_data.data(), remaining_data.size());
+		out.write(remaining_data.data(), static_cast<int>(remaining_data.size()));
 	}
 	out.close();
 
@@ -1291,31 +1588,41 @@ bool SaveManager::fork_stamp_to_set(const std::string& src_filepath, const std::
 
 void SaveManager::estimate_save_size(uint32_t width, uint32_t height, CompressionQuality quality, size_t& out_orig_size,
 									 size_t& out_final_size) {
-	out_orig_size = static_cast<size_t>(width) * height * sizeof(Cell);
-	if (Grid::get_processing_mode() == ProcessingMode::GPU) {
-		Grid::sync_from_gpu();
-	}
 	std::vector<Cell> cells = Grid::get_all_cells_full();
 	estimate_stamp_size(cells, width, height, quality, out_orig_size, out_final_size);
 }
 
 void SaveManager::estimate_stamp_size(const std::vector<Cell>& cells, uint32_t width, uint32_t height,
 									  CompressionQuality quality, size_t& out_orig_size, size_t& out_final_size) {
-	out_orig_size = static_cast<size_t>(width) * height * sizeof(Cell);
+	const CellBitLayout& layout = Grid::get_cell_layout();
+	const size_t total_cells = static_cast<size_t>(width) * height;
+	out_orig_size = (total_cells * layout.total_data_bits + 7) / 8;
 	if (cells.empty() || width == 0 || height == 0) {
 		out_final_size = 0;
 		return;
 	}
 
-	size_t N = std::min(cells.size(), static_cast<size_t>(width) * height);
-	std::vector<uint8_t> mat_buffer(N);
+	size_t N = std::min(cells.size(), total_cells);
+	const uint8_t total_attr_bits =
+		static_cast<uint8_t>(layout.attr_bits[0] + layout.attr_bits[1] + layout.attr_bits[2]);
+	const uint64_t attr_mask_rel =
+		(total_attr_bits == 0) ? 0ULL : ((total_attr_bits >= 64) ? ~0ULL : ((1ULL << total_attr_bits) - 1ULL));
+
+	MaterialID max_mat = 0;
 	bool has_attr = false;
 	for (size_t i = 0; i < N; ++i) {
-		mat_buffer[i] = cells[i].material;
-		if (cells[i].a_aux != 0 || cells[i].a_prim != 0) {
+		MaterialID m = cells[i].get_material(layout);
+		if (m > max_mat) {
+			max_mat = m;
+		}
+		if (((cells[i].raw >> layout.mat_bits) & attr_mask_rel) != 0) {
 			has_attr = true;
 		}
 	}
+
+	const uint8_t mat_pack_bits = compute_mat_pack_bits(max_mat);
+	std::vector<uint8_t> mat_buffer;
+	pack_materials_buffer(cells, N, layout, mat_pack_bits, mat_buffer);
 
 	int deflate_level = MZ_DEFAULT_LEVEL;
 	if (quality == CompressionQuality::Low) {
@@ -1324,33 +1631,37 @@ void SaveManager::estimate_stamp_size(const std::vector<Cell>& cells, uint32_t w
 		deflate_level = MZ_BEST_COMPRESSION;
 	}
 
-	mz_ulong mat_bound = mz_compressBound(N);
+	mz_ulong mat_bound = mz_compressBound(static_cast<mz_ulong>(mat_buffer.size()));
 	std::vector<uint8_t> mat_comp(mat_bound);
 	mz_ulong mat_comp_len = mat_bound;
-	mz_compress2(mat_comp.data(), &mat_comp_len, mat_buffer.data(), N, deflate_level);
+	mz_compress2(mat_comp.data(), &mat_comp_len, mat_buffer.data(), static_cast<mz_ulong>(mat_buffer.size()),
+				 deflate_level);
 
 	size_t attr_size = 0;
-	if (has_attr) {
-		std::vector<uint8_t> raw_attrs(N * 6);
-		int16_t* aux_p = reinterpret_cast<int16_t*>(raw_attrs.data());
-		int32_t* prim_p = reinterpret_cast<int32_t*>(raw_attrs.data() + N * 2);
+	if (has_attr && total_attr_bits > 0) {
+		const size_t attr_bytes_per_cell = (total_attr_bits + 7) / 8;
+		std::vector<uint8_t> raw_attrs(N * attr_bytes_per_cell);
 		for (size_t i = 0; i < N; ++i) {
-			aux_p[i] = cells[i].a_aux;
-			prim_p[i] = cells[i].a_prim;
+			uint64_t a_val = (cells[i].raw >> layout.mat_bits) & attr_mask_rel;
+			uint8_t* dst = raw_attrs.data() + i * attr_bytes_per_cell;
+			for (size_t b = 0; b < attr_bytes_per_cell; ++b) {
+				dst[b] = static_cast<uint8_t>((a_val >> (b * 8)) & 0xFFu);
+			}
 		}
 
 		if (quality == CompressionQuality::Low) {
 			attr_size = raw_attrs.size();
 		} else {
-			mz_ulong attr_bound = mz_compressBound(raw_attrs.size());
+			mz_ulong attr_bound = mz_compressBound(static_cast<mz_ulong>(raw_attrs.size()));
 			std::vector<uint8_t> attr_comp(attr_bound);
 			mz_ulong attr_comp_len = attr_bound;
-			mz_compress2(attr_comp.data(), &attr_comp_len, raw_attrs.data(), raw_attrs.size(), deflate_level);
+			mz_compress2(attr_comp.data(), &attr_comp_len, raw_attrs.data(), static_cast<mz_ulong>(raw_attrs.size()),
+						 deflate_level);
 			attr_size = attr_comp_len;
 		}
 	}
 
-	size_t header_size = 32;
+	size_t header_size = 36;
 	out_final_size = header_size + mat_comp_len + attr_size;
 }
 
@@ -1407,7 +1718,7 @@ bool SaveManager::recompress_to_highest(std::vector<uint8_t>& in_out_bytes, cons
 		std::ofstream fout(tmp_in, std::ios::binary);
 		if (!fout.is_open())
 			return false;
-		fout.write(reinterpret_cast<const char*>(in_out_bytes.data()), in_out_bytes.size());
+		fout.write(reinterpret_cast<const char*>(in_out_bytes.data()), static_cast<int>(in_out_bytes.size()));
 	}
 
 	std::string loaded_set;

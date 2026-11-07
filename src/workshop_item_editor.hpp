@@ -8,9 +8,9 @@ class WorkshopItemEditor {
 public:
 	WorkshopItemEditor() = delete;
 
-	static void open_edit_modal(const WorkshopItemClient& item, std::function<void()> on_success = nullptr);
-	static void open_update_modal(const WorkshopItemClient& item, std::function<void()> on_success = nullptr);
-	static void open_delete_modal(const WorkshopItemClient& item, std::function<void()> on_success = nullptr);
+	static void open_edit_modal(const WorkshopItemClient& item, const std::function<void()>& on_success = nullptr);
+	static void open_update_modal(const WorkshopItemClient& item, const std::function<void()>& on_success = nullptr);
+	static void open_delete_modal(const WorkshopItemClient& item, const std::function<void()>& on_success = nullptr);
 
 	static void render();
 

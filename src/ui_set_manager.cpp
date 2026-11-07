@@ -1,6 +1,7 @@
 #include "ui_set_manager.hpp"
 
 #include <fmt/format.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -58,7 +59,6 @@ static std::vector<std::string> get_forked_sets_for(const std::string& set_name)
 
 void UISetManager::render(int forced_sidebar_tab) {
 	const std::string& current_set = SetManager::get_current_set();
-	SetMetadata meta = SetManager::get_current_metadata();
 	Config& cfg = ConfigManager::get_config();
 	ImGuiIO& io = ImGui::GetIO();
 
@@ -105,10 +105,13 @@ void UISetManager::render(int forced_sidebar_tab) {
 			bool show_download = is_online && is_transient;
 
 			int num_buttons = (show_share ? 1 : 0) + (show_update ? 1 : 0) + (show_download ? 1 : 0);
-			float total_btn_w = (num_buttons > 0) ? (num_buttons * btn_sz + num_buttons * btn_gap) : 0.0f;
+			float total_btn_w =
+				(num_buttons > 0)
+					? (static_cast<float>(num_buttons) * btn_sz + static_cast<float>(num_buttons) * btn_gap)
+					: 0.0f;
 			float selectable_w = std::max(20.0f, avail_w - total_btn_w);
 
-			if (ImGui::Selectable((display_name + "##selectable_set_" + s).c_str(), s == current_set, 0,
+			if (ImGui::Selectable(fmt::format("{}##selectable_set_{}", display_name, s).c_str(), s == current_set, 0,
 								  ImVec2(selectable_w, 0.0f))) {
 				if (s != current_set) {
 					if (unsaved_changes) {
@@ -130,7 +133,8 @@ void UISetManager::render(int forced_sidebar_tab) {
 			if (show_share) {
 				ImGui::SameLine(0, btn_gap);
 				ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
-				if (UIWidgets::button_with_icon("##share_set", IconManager::get(IconID::Transmit), ImVec2(sel_h, sel_h))) {
+				if (UIWidgets::button_with_icon("##share_set", IconManager::get(IconID::Transmit),
+												ImVec2(sel_h, sel_h))) {
 					UIModals::open_workshop_share_set(s);
 				}
 				if (ImGui::IsItemHovered()) {
@@ -141,7 +145,8 @@ void UISetManager::render(int forced_sidebar_tab) {
 			if (show_update) {
 				ImGui::SameLine(0, btn_gap);
 				ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
-				if (UIWidgets::button_with_icon("##update_set", IconManager::get(IconID::Update), ImVec2(sel_h, sel_h))) {
+				if (UIWidgets::button_with_icon("##update_set", IconManager::get(IconID::Update),
+												ImVec2(sel_h, sel_h))) {
 					if (!s_meta.workshop_id.empty()) {
 						std::string wid = s_meta.workshop_id;
 						std::string wset = s;
@@ -155,9 +160,10 @@ void UISetManager::render(int forced_sidebar_tab) {
 								it.title = s_meta.name.empty() ? wset : s_meta.name;
 								it.description = s_meta.description;
 								it.type = "set";
-								it.version = s_meta.version;
+								it.version = static_cast<int>(s_meta.version);
 								it.author = s_meta.author;
-								WorkshopItemEditor::open_update_modal(it, []() { UIWorkshop::refresh_workshop_items(); });
+								WorkshopItemEditor::open_update_modal(it,
+																	  []() { UIWorkshop::refresh_workshop_items(); });
 							}
 						});
 					} else {
@@ -172,7 +178,8 @@ void UISetManager::render(int forced_sidebar_tab) {
 			if (show_download) {
 				ImGui::SameLine(0, btn_gap);
 				ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
-				if (UIWidgets::button_with_icon("##download_set", IconManager::get(IconID::Save), ImVec2(sel_h, sel_h))) {
+				if (UIWidgets::button_with_icon("##download_set", IconManager::get(IconID::Save),
+												ImVec2(sel_h, sel_h))) {
 					std::string wid = s_meta.workshop_id;
 					std::string wset = s;
 					WorkshopClient::check_item_exists(wid, [wset, wid, s_meta](bool exists, int http_status) {
@@ -297,21 +304,41 @@ void UISetManager::render(int forced_sidebar_tab) {
 		ImGui::Spacing();
 
 		ImGui::Text("Set Settings:");
+		SetMetadata meta = SetManager::get_current_metadata();
 
-		char set_rename_buf[64];
-		std::strncpy(set_rename_buf, current_set.c_str(), sizeof(set_rename_buf));
-		set_rename_buf[sizeof(set_rename_buf) - 1] = '\0';
-		if (ImGui::InputText("Name##set_rename_input", set_rename_buf, sizeof(set_rename_buf))) {
-			std::string new_name = set_rename_buf;
-			new_name = sanitize_name(new_name);
+		static char s_set_rename_buf[64] = "";
+		static std::string s_last_current_set;
+		if (s_last_current_set != current_set) {
+			s_last_current_set = current_set;
+			std::strncpy(s_set_rename_buf, current_set.c_str(), sizeof(s_set_rename_buf));
+			s_set_rename_buf[sizeof(s_set_rename_buf) - 1] = '\0';
+		}
+
+		float rename_btn_w = 75.0f;
+		float rename_btn_h = UITheme::get_button_height(-6.0f);
+		float rename_input_w = ImGui::GetContentRegionAvail().x - rename_btn_w - UITheme::get_spacing();
+		ImGui::SetNextItemWidth(std::max(100.0f, rename_input_w));
+		bool enter_pressed = ImGui::InputText("##set_rename_input", s_set_rename_buf, sizeof(s_set_rename_buf),
+											  ImGuiInputTextFlags_EnterReturnsTrue);
+		if (ImGui::IsItemHovered()) {
+			ImGui::SetTooltip("Name of this set. Click Rename or press Enter to apply.");
+		}
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
+		bool rename_clicked =
+			UIWidgets::button_with_icon("Rename", IconManager::get(IconID::Save), ImVec2(rename_btn_w, rename_btn_h));
+		if (enter_pressed || rename_clicked) {
+			std::string new_name = sanitize_name(s_set_rename_buf);
 			if (!new_name.empty() && new_name != current_set) {
-				if (SetManager::rename_set(current_set, new_name)) {
+				if (std::filesystem::exists("./sets/" + new_name)) {
+					ToastManager::error("A set named '" + new_name + "' already exists.");
+				} else if (SetManager::rename_set(current_set, new_name)) {
+					ToastManager::success("Set renamed to '" + new_name + "'.");
+					s_last_current_set = new_name;
 					UI::set_unsaved_changes(false);
+				} else {
+					ToastManager::error("Failed to rename set.");
 				}
 			}
-		}
-		if (ImGui::IsItemHovered()) {
-			ImGui::SetTooltip("Name of this set.");
 		}
 
 		char s_author[128];
@@ -350,6 +377,115 @@ void UISetManager::render(int forced_sidebar_tab) {
 
 		ImGui::Spacing();
 		ImGui::Separator();
+		ImGui::Spacing();
+		const auto& layout = Grid::get_cell_layout();
+		ImGui::Text("Cell Bandwidth & Bit Budget:");
+		ImGui::SameLine();
+		ImGui::TextDisabled("(CPU: %u B/cell | GPU: %u B/cell | Save: %u b/mat, %u/%u bits)",
+							layout.cpu_stride_bytes, layout.gpu_stride_u32 * 4u, layout.save_mat_bits,
+							layout.total_data_bits, layout.gpu_stride_u32 * 32u - 1u);
+
+		ImGui::Text("Bandwidth:");
+		ImGui::SameLine();
+		const char* bw_modes[] = {"Auto (Balanced)", "Compact (Low Memory)", "Max Precision"};
+		int bw_idx = static_cast<int>(meta.bandwidth_mode);
+		ImGui::SetNextItemWidth(165.0f);
+		if (ImGui::Combo("##bw_mode", &bw_idx, bw_modes, IM_ARRAYSIZE(bw_modes))) {
+			meta.bandwidth_mode = static_cast<CellBandwidthMode>(bw_idx);
+			SetManager::update_current_metadata(meta);
+			UI::set_unsaved_changes(true);
+		}
+		if (ImGui::IsItemHovered()) {
+			ImGui::SetTooltip(
+				"Controls how cell bits are allocated across materials and attributes:\n"
+				"- Auto (Balanced): Fits within 32-bit GPU/CPU cells when possible, scaling up to 64-bit if needed.\n"
+				"- Compact (Low Memory): Minimizes cell stride (1-8 B CPU, 4-8 B GPU) and save/stamp bit-packing.\n"
+				"- Max Precision: Allocates maximum precision bits for floating-point attributes.");
+		}
+
+		ImGui::SameLine();
+		ImGui::Text("Material Bits:");
+		ImGui::SameLine();
+		std::string mat_bits_preview =
+			(meta.material_bit_override == 0)
+				? fmt::format("Auto ({}b, max {})", layout.mat_bits, (1u << layout.mat_bits) - 1u)
+				: fmt::format("{} bits (max {})", meta.material_bit_override,
+							  (meta.material_bit_override >= 16) ? MAX_MATERIALS
+																 : ((1u << meta.material_bit_override) - 1u));
+		ImGui::SetNextItemWidth(155.0f);
+		if (ImGui::BeginCombo("##mat_bits_override", mat_bits_preview.c_str())) {
+			if (ImGui::Selectable("Auto (Fit Active Materials)", meta.material_bit_override == 0)) {
+				meta.material_bit_override = 0;
+				SetManager::update_current_metadata(meta);
+				UI::set_unsaved_changes(true);
+			}
+			for (uint8_t b = 1; b <= 16; ++b) {
+				uint32_t max_m = (b >= 16) ? static_cast<uint32_t>(MAX_MATERIALS) : ((1u << b) - 1u);
+				std::string lbl = fmt::format("{} bits (up to {} materials)", b, max_m);
+				if (ImGui::Selectable(lbl.c_str(), meta.material_bit_override == b)) {
+					meta.material_bit_override = b;
+					SetManager::update_current_metadata(meta);
+					UI::set_unsaved_changes(true);
+				}
+			}
+			ImGui::EndCombo();
+		}
+		if (ImGui::IsItemHovered()) {
+			ImGui::SetTooltip(
+				"Override material ID bit width (1 to 16 bits, up to 65,535 materials).\n"
+				"Fewer material bits free up space in the cell word for high-precision attributes\n"
+				"and reduce memory & save/stamp disk usage.");
+		}
+
+		{
+			ImDrawList* dl = ImGui::GetWindowDrawList();
+			const auto& style = ImGui::GetStyle();
+			float bar_w = ImGui::GetContentRegionAvail().x;
+			float bar_h = 18.0f;
+			ImVec2 p_min = ImGui::GetCursorScreenPos();
+			ImVec2 p_max(p_min.x + bar_w, p_min.y + bar_h);
+			uint32_t capacity_bits = static_cast<uint32_t>(layout.cpu_stride_bytes) * 8u;
+			if (UI::has_attributes) {
+				capacity_bits = std::max(capacity_bits, layout.gpu_stride_u32 * 32u);
+			}
+			dl->AddRectFilled(p_min, p_max, ImGui::GetColorU32(ImGuiCol_FrameBg), style.FrameRounding);
+
+			float cur_x = p_min.x;
+			auto draw_segment = [&](uint8_t bits, ImGuiCol col_idx, const std::string& label) {
+				if (bits == 0 || capacity_bits == 0)
+					return;
+				float seg_w = (static_cast<float>(bits) / static_cast<float>(capacity_bits)) * bar_w;
+				ImVec2 s_min(cur_x, p_min.y);
+				ImVec2 s_max(cur_x + seg_w, p_max.y);
+				dl->AddRectFilled(s_min, s_max, ImGui::GetColorU32(col_idx), style.FrameRounding);
+				dl->AddRect(s_min, s_max, ImGui::GetColorU32(ImGuiCol_Border), style.FrameRounding);
+				ImVec2 tsz = ImGui::CalcTextSize(label.c_str());
+				if (tsz.x + 6.0f <= seg_w) {
+					dl->AddText(ImVec2(cur_x + (seg_w - tsz.x) * 0.5f, p_min.y + (bar_h - tsz.y) * 0.5f),
+								ImGui::GetColorU32(ImGuiCol_Text), label.c_str());
+				}
+				cur_x += seg_w;
+			};
+
+			draw_segment(layout.mat_bits, ImGuiCol_ButtonActive, fmt::format("Mat {}b", layout.mat_bits));
+			const ImGuiCol attr_cols[3] = {ImGuiCol_PlotHistogram, ImGuiCol_HeaderActive, ImGuiCol_SliderGrabActive};
+			for (size_t a = 0; a < meta.attributes.size() && a < 3; ++a) {
+				draw_segment(layout.attr_bits[a], attr_cols[a],
+							 fmt::format("{} {}b", meta.attributes[a].name, layout.attr_bits[a]));
+			}
+			dl->AddRect(p_min, p_max, ImGui::GetColorU32(ImGuiCol_Border), style.FrameRounding);
+			ImGui::InvisibleButton("##bit_budget_bar", ImVec2(bar_w, bar_h));
+			if (ImGui::IsItemHovered()) {
+				ImGui::SetTooltip(
+					"Active Cell Bit Layout (%u / %u bits used):\n"
+					"- Material ID: %u bits (Save packing: %u bits/cell)\n"
+					"- CPU Cell Stride: %u bytes/cell\n"
+					"- GPU Cell Stride: %u bytes/cell (1 bit reserved for update flag)",
+					layout.total_data_bits, capacity_bits, layout.mat_bits, layout.save_mat_bits,
+					layout.cpu_stride_bytes, layout.gpu_stride_u32 * 4u);
+			}
+		}
+
 		ImGui::Spacing();
 		ImGui::Text("Cell Attributes (%zu / 3):", meta.attributes.size());
 		if (meta.attributes.empty()) {
@@ -447,9 +583,35 @@ void UISetManager::render(int forced_sidebar_tab) {
 				}
 
 				ImGui::SameLine();
+				std::string attr_bits_lbl = (attr.bit_width == 0)
+												? fmt::format("Auto ({}b)", layout.attr_bits[a_idx])
+												: fmt::format("{}b", attr.bit_width);
+				ImGui::SetNextItemWidth(78.0f);
+				if (ImGui::BeginCombo("##attr_bits", attr_bits_lbl.c_str())) {
+					if (ImGui::Selectable("Auto", attr.bit_width == 0)) {
+						attr.bit_width = 0;
+						SetManager::update_current_metadata(meta);
+						UI::set_unsaved_changes(true);
+					}
+					for (uint8_t b = 1; b <= 32; ++b) {
+						std::string bl = fmt::format("{} bits", b);
+						if (ImGui::Selectable(bl.c_str(), attr.bit_width == b)) {
+							attr.bit_width = b;
+							SetManager::update_current_metadata(meta);
+							UI::set_unsaved_changes(true);
+						}
+					}
+					ImGui::EndCombo();
+				}
+				if (ImGui::IsItemHovered()) {
+					ImGui::SetTooltip("Bit width for '%s' (Auto or 1..32 bits; active: %u bits)", attr.name.c_str(),
+									  layout.attr_bits[a_idx]);
+				}
+
+				ImGui::SameLine();
 				ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.5f, 0.15f, 0.15f, 1.0f));
 				if (UIWidgets::button_with_icon("##DelAttr", IconManager::get(IconID::Cross), ImVec2(22.0f, 22.0f))) {
-					meta.attributes.erase(meta.attributes.begin() + a_idx);
+					meta.attributes.erase(meta.attributes.begin() + static_cast<int>(a_idx));
 					SetManager::update_current_metadata(meta);
 					MaterialManager::on_attribute_removed(a_idx);
 					UI::update_attribute_status();
@@ -489,18 +651,41 @@ void UISetManager::render(int forced_sidebar_tab) {
 			ImGui::Spacing();
 			ImGui::Separator();
 			ImGui::Spacing();
-			ImGui::Text("Heatmap Gradient Palette:");
-			ImGui::SameLine();
+			ImGui::Text("Heatmap Gradient Palettes:");
+
+			static int s_selected_heatmap_attr = 0;
+			if (s_selected_heatmap_attr >= static_cast<int>(meta.attributes.size())) {
+				s_selected_heatmap_attr = 0;
+			}
+
+			if (meta.attributes.size() > 1) {
+				ImGui::Text("Select Attribute Heatmap:");
+				ImGui::SameLine();
+				std::string preview = meta.attributes[s_selected_heatmap_attr].name;
+				ImGui::SetNextItemWidth(140.0f);
+				if (ImGui::BeginCombo("##hm_attr_select", preview.c_str())) {
+					for (size_t a = 0; a < meta.attributes.size(); ++a) {
+						if (ImGui::Selectable(meta.attributes[a].name.c_str(), s_selected_heatmap_attr == static_cast<int>(a))) {
+							s_selected_heatmap_attr = static_cast<int>(a);
+						}
+					}
+					ImGui::EndCombo();
+				}
+				ImGui::SameLine();
+			}
+
 			float reset_btn_sz = ImGui::GetFrameHeight();
 			float g_avail_w = ImGui::GetContentRegionAvail().x;
 			if (g_avail_w > reset_btn_sz) {
 				ImGui::SetCursorPosX(ImGui::GetCursorPosX() + g_avail_w - reset_btn_sz);
 			}
-			auto hm_min = static_cast<float>(cur_meta.attributes[0].min_val);
-			auto hm_max = static_cast<float>(cur_meta.attributes[0].max_val);
+
+			auto& selected_attr = meta.attributes[s_selected_heatmap_attr];
+			auto hm_min = static_cast<float>(selected_attr.min_val);
+			auto hm_max = static_cast<float>(selected_attr.max_val);
 			if (UIWidgets::button_with_icon("##reset_heatmap_grad", IconManager::get(IconID::ColorWheel),
 											ImVec2(reset_btn_sz, reset_btn_sz))) {
-				meta.heatmap_gradient = ColorGradient::default_heatmap(hm_min, hm_max);
+				selected_attr.heatmap_gradient = ColorGradient::default_heatmap(hm_min, hm_max);
 				SetManager::update_current_metadata(meta);
 				Vulkan::update_rules();
 				Grid::draw();
@@ -508,10 +693,11 @@ void UISetManager::render(int forced_sidebar_tab) {
 				UI::set_unsaved_changes(true);
 			}
 			if (ImGui::IsItemHovered()) {
-				ImGui::SetTooltip("Reset to default heatmap colors");
+				ImGui::SetTooltip("Reset %s to default heatmap colors", selected_attr.name.c_str());
 			}
 
-			if (UIWidgets::gradient_editor("##cfg_heatmap_grad", meta.heatmap_gradient, hm_min, hm_max)) {
+			std::string grad_widget_id = "##cfg_heatmap_grad_" + std::to_string(s_selected_heatmap_attr);
+			if (UIWidgets::gradient_editor(grad_widget_id.c_str(), selected_attr.heatmap_gradient, hm_min, hm_max)) {
 				SetManager::update_current_metadata(meta);
 				Vulkan::update_rules();
 				Grid::draw();
@@ -523,9 +709,18 @@ void UISetManager::render(int forced_sidebar_tab) {
 		ImGui::Spacing();
 		if (UIWidgets::button_with_icon("Save Current Set", IconManager::get(IconID::Save),
 										ImVec2(-1, UITheme::get_button_height(0.0f)))) {
+			std::string new_name = sanitize_name(s_set_rename_buf);
+			if (!new_name.empty() && new_name != current_set) {
+				if (std::filesystem::exists("./sets/" + new_name)) {
+					ToastManager::error("A set named '" + new_name + "' already exists. Could not rename.");
+				} else {
+					SetManager::rename_set(current_set, new_name);
+					s_last_current_set = new_name;
+				}
+			}
 			SetManager::update_current_metadata(meta);
-			MaterialManager::save_all_materials("./sets/" + current_set);
-			UI::set_unsaved_changes(false);
+			SetManager::save_current_set();
+			ToastManager::success("Set '" + SetManager::get_current_set() + "' saved successfully!");
 		}
 		if (ImGui::IsItemHovered()) {
 			ImGui::SetTooltip("Saves all materials and set configuration.");

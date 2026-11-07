@@ -1,5 +1,6 @@
 #include "shortcut_manager.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <sstream>
 
@@ -276,8 +277,8 @@ void ShortcutManager::init() {
 		"[");
 	add(ShortcutAction::CycleDisplayMode, "cycle_display_mode", "Cycle Display Mode (Normal / Heatmaps)", "General",
 		"H");
-	add(ShortcutAction::ToggleBrushOption, "toggle_brush_option", "Toggle Overwrite / Attribute Mode", "Brush",
-		"O");
+	add(ShortcutAction::ToggleBrushOption, "toggle_brush_option", "Toggle Overwrite / Attribute Mode", "Brush", "O");
+	add(ShortcutAction::ToggleAirMask, "toggle_air_mask", "Toggle Air Mask", "Brush", "");
 
 	s_initialized = true;
 }
@@ -335,11 +336,8 @@ bool ShortcutManager::is_modified(ShortcutAction action) {
 
 bool ShortcutManager::any_modified() {
 	init();
-	for (const auto& s : s_shortcuts) {
-		if (s.current_key != s.default_key)
-			return true;
-	}
-	return false;
+	return std::any_of(s_shortcuts.begin(), s_shortcuts.end(),
+					   [](const ShortcutDef& s) { return s.current_key != s.default_key; });
 }
 
 void ShortcutManager::load_from_config(const std::string& id, const std::string& key_str) {
