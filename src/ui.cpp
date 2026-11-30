@@ -39,16 +39,6 @@
 #include "workshop_cache.hpp"
 #include "workshop_client.hpp"
 
-void UI::apply_theme_style(ImGuiStyle& style, const UIConfig& cfg) { UITheme::apply_theme_style(style, cfg); }
-
-float UI::get_spacing(float offset) { return UITheme::get_spacing(offset); }
-
-float UI::get_button_height(float offset) { return UITheme::get_button_height(offset); }
-
-const ImVec4* UI::get_default_colors() { return UITheme::get_default_colors(); }
-
-void UI::reset_theme_colors() { UITheme::reset_theme_colors(); }
-
 struct GridRect {
 	int x, y, w, h;
 };
@@ -1354,7 +1344,7 @@ void UI::render_floating_toolbar() {
 							  ShortcutManager::get_key_string(ShortcutAction::ToolBrush).c_str());
 		}
 
-		ImGui::SameLine(0.0f, get_spacing());
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 
 		if (is_select) {
 			ImGui::PushStyleColor(ImGuiCol_Button, btn_active_col);
@@ -1371,7 +1361,7 @@ void UI::render_floating_toolbar() {
 							  ShortcutManager::get_key_string(ShortcutAction::ToolSelect).c_str());
 		}
 
-		ImGui::SameLine(0.0f, get_spacing());
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 
 		if (!has_attrs) {
 			ImGui::BeginDisabled();
@@ -1398,7 +1388,7 @@ void UI::render_floating_toolbar() {
 			}
 		}
 
-		ImGui::SameLine(0.0f, get_spacing());
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 
 		ImGui::Separator();
 		ImGui::Spacing();
@@ -1430,7 +1420,7 @@ void UI::render_floating_toolbar() {
 								"default values. ({})",
 								ShortcutManager::get_key_string(ShortcutAction::ToggleBrushOption));
 				custom_checkbox("Overwrite##_ow_brush", &brush_overwrite_attributes, IconID::Cog, ow_tip.c_str());
-				ImGui::SameLine(0.0f, get_spacing(2.0f));
+				ImGui::SameLine(0.0f, UITheme::get_spacing(2.0f));
 			}
 			std::string air_tip = fmt::format("When checked, painting only places material into empty air cells "
 											  "without replacing existing materials. ({})",
@@ -1454,7 +1444,7 @@ void UI::render_floating_toolbar() {
 			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 				ImGui::SetTooltip("Copy (%s)", ShortcutManager::get_key_string(ShortcutAction::Copy).c_str());
 
-			ImGui::SameLine(0.0f, get_spacing(-2.0f));
+			ImGui::SameLine(0.0f, UITheme::get_spacing(-2.0f));
 			if (!has_selection)
 				ImGui::BeginDisabled();
 			if (button_with_icon("##CutSel", IconManager::get(IconID::Cut), act_btn_sz))
@@ -1464,7 +1454,7 @@ void UI::render_floating_toolbar() {
 			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 				ImGui::SetTooltip("Cut (%s)", ShortcutManager::get_key_string(ShortcutAction::Cut).c_str());
 
-			ImGui::SameLine(0.0f, get_spacing(-2.0f));
+			ImGui::SameLine(0.0f, UITheme::get_spacing(-2.0f));
 			if (!has_clipboard)
 				ImGui::BeginDisabled();
 			if (button_with_icon("##PasteSel", IconManager::get(IconID::Paste), act_btn_sz))
@@ -1474,7 +1464,7 @@ void UI::render_floating_toolbar() {
 			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 				ImGui::SetTooltip("Paste (%s)", ShortcutManager::get_key_string(ShortcutAction::Paste).c_str());
 
-			ImGui::SameLine(0.0f, get_spacing(-2.0f));
+			ImGui::SameLine(0.0f, UITheme::get_spacing(-2.0f));
 			if (!has_selection)
 				ImGui::BeginDisabled();
 			if (button_with_icon("##DeleteSel", IconManager::get(IconID::Delete), act_btn_sz)) {
@@ -1495,7 +1485,7 @@ void UI::render_floating_toolbar() {
 			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 				ImGui::SetTooltip("Fill (%s)", ShortcutManager::get_key_string(ShortcutAction::Fill).c_str());
 
-			ImGui::SameLine(0.0f, get_spacing(-2.0f));
+			ImGui::SameLine(0.0f, UITheme::get_spacing(-2.0f));
 			if (!has_selection)
 				ImGui::BeginDisabled();
 			if (button_with_icon("##TransparentSel", IconManager::get(IconID::Select), act_btn_sz))
@@ -1507,7 +1497,7 @@ void UI::render_floating_toolbar() {
 								  "overwrite existing cells. (%s)",
 								  ShortcutManager::get_key_string(ShortcutAction::ToggleTransparent).c_str());
 
-			ImGui::SameLine(0.0f, get_spacing(-2.0f));
+			ImGui::SameLine(0.0f, UITheme::get_spacing(-2.0f));
 			if (!can_rotate)
 				ImGui::BeginDisabled();
 			if (button_with_icon("##RotateCWSel", IconManager::get(IconID::RotateCW), act_btn_sz))
@@ -1517,7 +1507,7 @@ void UI::render_floating_toolbar() {
 			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 				ImGui::SetTooltip("Rotate CW (%s)", ShortcutManager::get_key_string(ShortcutAction::RotateCW).c_str());
 
-			ImGui::SameLine(0.0f, get_spacing(-2.0f));
+			ImGui::SameLine(0.0f, UITheme::get_spacing(-2.0f));
 			if (!can_rotate)
 				ImGui::BeginDisabled();
 			if (button_with_icon("##RotateCCWSel", IconManager::get(IconID::RotateCCW), act_btn_sz))
@@ -2726,7 +2716,7 @@ void UI::render_header(ImGuiIO& io) {
 
 	if (cfg.ui.show_active_cells) {
 		if (!first_stat)
-			ImGui::SameLine(0.0f, get_spacing(4.0f));
+			ImGui::SameLine(0.0f, UITheme::get_spacing(4.0f));
 		ImGui::Text("Cells: %u", Grid::get_changed_cells());
 		first_stat = false;
 	}
@@ -2739,7 +2729,7 @@ void UI::render_header(ImGuiIO& io) {
 								  : ("Heatmap: " + set_meta.attributes[cur_hm].name);
 		float avail_w = ImGui::GetContentRegionAvail().x;
 		float combo_w = (cur_hm >= 0) ? std::min(130.0f, avail_w * 0.40f) : std::min(160.0f, avail_w * 0.50f);
-		ImGui::SameLine(0.0f, get_spacing(4.0f));
+		ImGui::SameLine(0.0f, UITheme::get_spacing(4.0f));
 		ImGui::SetNextItemWidth(combo_w);
 		if (ImGui::BeginCombo("##heatmap_combo", preview.c_str())) {
 			if (ImGui::Selectable("Normal Colors", cur_hm == -1)) {
@@ -2788,15 +2778,15 @@ void UI::render_header(ImGuiIO& io) {
 	} else {
 		Grid::set_hovered_cell(-1, -1);
 	}
-	ImGui::SameLine(0.0f, get_spacing(4.0f));
+	ImGui::SameLine(0.0f, UITheme::get_spacing(4.0f));
 	ImGui::TextDisabled("%s", info_str.c_str());
 
 	float help_btn_sz = ImGui::GetFrameHeight();
 	float avail_help_x = ImGui::GetContentRegionAvail().x;
-	if (avail_help_x > help_btn_sz + get_spacing()) {
+	if (avail_help_x > help_btn_sz + UITheme::get_spacing()) {
 		ImGui::SameLine(ImGui::GetCursorPosX() + avail_help_x - help_btn_sz);
 	} else {
-		ImGui::SameLine(0.0f, get_spacing());
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 	}
 	if (button_with_icon("##OpenHelpHeader", IconManager::get(IconID::Information), ImVec2(help_btn_sz, help_btn_sz))) {
 		UIOnboarding::open();
@@ -2838,7 +2828,7 @@ void UI::render_sim_content() {
 		}
 	}
 
-	ImGui::SameLine();
+	ImGui::SameLine(0.0f, UITheme::get_spacing());
 	if (update) {
 		ImGui::BeginDisabled();
 	}
@@ -2853,7 +2843,7 @@ void UI::render_sim_content() {
 		ImGui::EndDisabled();
 	}
 
-	ImGui::SameLine();
+	ImGui::SameLine(0.0f, UITheme::get_spacing());
 	if (button_with_icon("##SimClear", IconManager::get(IconID::Clear), sim_btn_sz)) {
 		Grid::clear();
 		UndoManager::push_snapshot("Clear Grid");

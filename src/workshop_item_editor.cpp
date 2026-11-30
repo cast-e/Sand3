@@ -15,6 +15,7 @@
 #include "set_manager.hpp"
 #include "toast_manager.hpp"
 #include "ui.hpp"
+#include "ui_theme.hpp"
 #include "workshop_cache.hpp"
 #include "zip_util.hpp"
 
@@ -247,7 +248,7 @@ void WorkshopItemEditor::render_edit_modal() {
 			ImGui::EndDisabled();
 		}
 
-		ImGui::SameLine();
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		if (ImGui::Button("Cancel", ImVec2(80, 26))) {
 			s_show_edit_modal = false;
 		}
@@ -272,14 +273,14 @@ void WorkshopItemEditor::render_update_modal() {
 		ImGui::Spacing();
 
 		ImGui::Text("New Version:");
-		ImGui::SameLine();
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		ImGui::SetNextItemWidth(90);
 		if (ImGui::InputInt("##update_ver", &s_update_version)) {
 			if (s_update_version <= s_update_item.version) {
 				s_update_version = s_update_item.version + 1;
 			}
 		}
-		ImGui::SameLine();
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		ImGui::TextColored(ImVec4(0.6f, 0.6f, 0.6f, 1.0f), "(Current: v%d)", s_update_item.version);
 
 		ImGui::Spacing();
@@ -505,7 +506,7 @@ void WorkshopItemEditor::render_update_modal() {
 			ImGui::EndDisabled();
 		}
 
-		ImGui::SameLine();
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		if (ImGui::Button("Cancel", ImVec2(80, 26))) {
 			s_show_update_modal = false;
 		}
@@ -597,7 +598,7 @@ void WorkshopItemEditor::render_delete_modal() {
 
 		ImGui::PopStyleColor(3);
 
-		ImGui::SameLine();
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		if (ImGui::Button("Cancel", ImVec2(80, 26))) {
 			s_show_delete_modal = false;
 		}

@@ -68,10 +68,8 @@ void UISetManager::render(int forced_sidebar_tab) {
 	}
 
 	if (ImGui::BeginTabItem("Sets", nullptr, tab_flags)) {
-		ImGui::Spacing();
 		bool unsaved_changes = UI::has_unsaved_changes();
 
-		ImGui::Text("Available Sets:");
 		float list_h = static_cast<float>(cfg.ui.set_list_height > 0 ? cfg.ui.set_list_height : 200);
 		ImGui::BeginChild("SetsListScroll", ImVec2(0, list_h), true);
 		float avail_w = ImGui::GetContentRegionAvail().x;
@@ -131,7 +129,7 @@ void UISetManager::render(int forced_sidebar_tab) {
 			const float sel_h = ImGui::GetItemRectSize().y;
 
 			if (show_share) {
-				ImGui::SameLine(0, btn_gap);
+				ImGui::SameLine(0.0f, btn_gap);
 				ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
 				if (UIWidgets::button_with_icon("##share_set", IconManager::get(IconID::Transmit),
 												ImVec2(sel_h, sel_h))) {
@@ -143,7 +141,7 @@ void UISetManager::render(int forced_sidebar_tab) {
 			}
 
 			if (show_update) {
-				ImGui::SameLine(0, btn_gap);
+				ImGui::SameLine(0.0f, btn_gap);
 				ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
 				if (UIWidgets::button_with_icon("##update_set", IconManager::get(IconID::Update),
 												ImVec2(sel_h, sel_h))) {
@@ -176,7 +174,7 @@ void UISetManager::render(int forced_sidebar_tab) {
 			}
 
 			if (show_download) {
-				ImGui::SameLine(0, btn_gap);
+				ImGui::SameLine(0.0f, btn_gap);
 				ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
 				if (UIWidgets::button_with_icon("##download_set", IconManager::get(IconID::Save),
 												ImVec2(sel_h, sel_h))) {
@@ -299,11 +297,7 @@ void UISetManager::render(int forced_sidebar_tab) {
 			ImGui::EndDisabled();
 		}
 
-		ImGui::Spacing();
 		ImGui::Separator();
-		ImGui::Spacing();
-
-		ImGui::Text("Set Settings:");
 		SetMetadata meta = SetManager::get_current_metadata();
 
 		static char s_set_rename_buf[64] = "";
@@ -387,7 +381,7 @@ void UISetManager::render(int forced_sidebar_tab) {
 				ImGui::PushID(static_cast<int>(a_idx + 5000));
 				auto& attr = meta.attributes[a_idx];
 				ImGui::Text("Slot %zu:", a_idx);
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 
 				char a_name[32];
 				std::strncpy(a_name, attr.name.c_str(), sizeof(a_name));
@@ -401,7 +395,7 @@ void UISetManager::render(int forced_sidebar_tab) {
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip("Attribute name (e.g. density, temperature, life)");
 
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 				const char* type_names[] = {"Int", "Float"};
 				int type_idx = (attr.type == AttributeType::Float) ? 1 : 0;
 				ImGui::SetNextItemWidth(65.0f);
@@ -430,9 +424,9 @@ void UISetManager::render(int forced_sidebar_tab) {
 					UI::set_unsaved_changes(true);
 				};
 
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 				ImGui::Text("Min:");
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 				ImGui::SetNextItemWidth(65.0f);
 				if (attr.type == AttributeType::Float) {
 					auto f_min = static_cast<float>(attr.min_val);
@@ -448,9 +442,9 @@ void UISetManager::render(int forced_sidebar_tab) {
 					}
 				}
 
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 				ImGui::Text("Max:");
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 				ImGui::SetNextItemWidth(65.0f);
 				if (attr.type == AttributeType::Float) {
 					auto f_max = static_cast<float>(attr.max_val);
@@ -466,9 +460,9 @@ void UISetManager::render(int forced_sidebar_tab) {
 					}
 				}
 
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 				ImGui::Text("Def:");
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 				ImGui::SetNextItemWidth(65.0f);
 				if (attr.type == AttributeType::Float) {
 					auto f_def = static_cast<float>(attr.default_val);
@@ -486,7 +480,7 @@ void UISetManager::render(int forced_sidebar_tab) {
 					}
 				}
 
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 				ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.5f, 0.15f, 0.15f, 1.0f));
 				if (UIWidgets::button_with_icon("##DelAttr", IconManager::get(IconID::Cross), ImVec2(22.0f, 22.0f))) {
 					meta.attributes.erase(meta.attributes.begin() + static_cast<int>(a_idx));
@@ -538,18 +532,19 @@ void UISetManager::render(int forced_sidebar_tab) {
 
 			if (meta.attributes.size() > 1) {
 				ImGui::Text("Select Attribute Heatmap:");
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 				std::string preview = meta.attributes[s_selected_heatmap_attr].name;
 				ImGui::SetNextItemWidth(140.0f);
 				if (ImGui::BeginCombo("##hm_attr_select", preview.c_str())) {
 					for (size_t a = 0; a < meta.attributes.size(); ++a) {
-						if (ImGui::Selectable(meta.attributes[a].name.c_str(), s_selected_heatmap_attr == static_cast<int>(a))) {
+						if (ImGui::Selectable(meta.attributes[a].name.c_str(),
+											  s_selected_heatmap_attr == static_cast<int>(a))) {
 							s_selected_heatmap_attr = static_cast<int>(a);
 						}
 					}
 					ImGui::EndCombo();
 				}
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 			}
 
 			float reset_btn_sz = ImGui::GetFrameHeight();

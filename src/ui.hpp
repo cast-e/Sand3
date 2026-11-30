@@ -22,13 +22,23 @@ struct SelectionBox {
 	int current_x = 0;
 	int current_y = 0;
 
-	[[nodiscard]] int min_x() const { return std::clamp(std::min(start_x, current_x), 0, static_cast<int>(Grid::get_width()) - 1); }
-	[[nodiscard]] int max_x() const { return std::clamp(std::max(start_x, current_x), 0, static_cast<int>(Grid::get_width()) - 1); }
-	[[nodiscard]] int min_y() const { return std::clamp(std::min(start_y, current_y), 0, static_cast<int>(Grid::get_height()) - 1); }
-	[[nodiscard]] int max_y() const { return std::clamp(std::max(start_y, current_y), 0, static_cast<int>(Grid::get_height()) - 1); }
+	[[nodiscard]] int min_x() const {
+		return std::clamp(std::min(start_x, current_x), 0, static_cast<int>(Grid::get_width()) - 1);
+	}
+	[[nodiscard]] int max_x() const {
+		return std::clamp(std::max(start_x, current_x), 0, static_cast<int>(Grid::get_width()) - 1);
+	}
+	[[nodiscard]] int min_y() const {
+		return std::clamp(std::min(start_y, current_y), 0, static_cast<int>(Grid::get_height()) - 1);
+	}
+	[[nodiscard]] int max_y() const {
+		return std::clamp(std::max(start_y, current_y), 0, static_cast<int>(Grid::get_height()) - 1);
+	}
 	[[nodiscard]] int width() const { return max_x() - min_x() + 1; }
 	[[nodiscard]] int height() const { return max_y() - min_y() + 1; }
-	[[nodiscard]] bool contains(int x, int y) const { return x >= min_x() && x <= max_x() && y >= min_y() && y <= max_y(); }
+	[[nodiscard]] bool contains(int x, int y) const {
+		return x >= min_x() && x <= max_x() && y >= min_y() && y <= max_y();
+	}
 };
 
 struct ClipboardData {
@@ -78,12 +88,6 @@ public:
 	static void on_step_completed();
 	static void reset_stepping_sequence() { stepping_sequence_active = false; }
 	static bool is_stepping_sequence_active() { return stepping_sequence_active; }
-
-	static const ImVec4* get_default_colors();
-	static void reset_theme_colors();
-	static float get_spacing(float offset = 0.0f);
-	static float get_button_height(float offset = 0.0f);
-	static void apply_theme_style(ImGuiStyle& style, const struct UIConfig& cfg);
 
 	static BrushShape get_brush_shape() { return brush_shape; }
 	static MaterialID get_selected_id() { return selected_id; }

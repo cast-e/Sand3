@@ -127,23 +127,6 @@ static void draw_ellipsis_dots(ImDrawList* dl, ImVec2 c_min, ImVec2 c_max, int o
 	}
 }
 
-static void draw_matrix_brackets(ImDrawList* dl, ImVec2 g_min, ImVec2 g_max, float pad, float scale, ImU32 col) {
-	float thickness = std::max(1.25f, 1.5f * scale);
-	float serif = std::max(3.5f, 4.5f * scale);
-	float lx = g_min.x - pad + 1.0f;
-	float rx = g_max.x + pad - 1.0f;
-	float ty = g_min.y - 1.0f;
-	float by = g_max.y + 1.0f;
-
-	dl->AddLine(ImVec2(lx, ty), ImVec2(lx, by), col, thickness);
-	dl->AddLine(ImVec2(lx, ty), ImVec2(lx + serif, ty), col, thickness);
-	dl->AddLine(ImVec2(lx, by), ImVec2(lx + serif, by), col, thickness);
-
-	dl->AddLine(ImVec2(rx, ty), ImVec2(rx, by), col, thickness);
-	dl->AddLine(ImVec2(rx, ty), ImVec2(rx - serif, ty), col, thickness);
-	dl->AddLine(ImVec2(rx, by), ImVec2(rx - serif, by), col, thickness);
-}
-
 static bool render_dyn_toggle_btn(const char* id, bool enabled, bool vertical_dots, const ImVec2& sz,
 								  const char* tooltip) {
 	const auto& style = ImGui::GetStyle();
@@ -390,7 +373,7 @@ static void render_dyn_side_formula_section(const char* side_name, int side_id, 
 	if (avail > remove_w + 8.0f) {
 		ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - remove_w);
 	} else {
-		ImGui::SameLine();
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 	}
 	ImGui::PushStyleColor(ImGuiCol_Button, color_with_alpha(style.Colors[ImGuiCol_PlotLinesHovered], 0.35f));
 	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, color_with_alpha(style.Colors[ImGuiCol_PlotLinesHovered], 0.65f));
@@ -433,7 +416,7 @@ static void render_dyn_side_formula_section(const char* side_name, int side_id, 
 		const auto& meta = SetManager::get_current_metadata();
 		if (!meta.attributes.empty()) {
 			ImGui::TextDisabled("Attributes:");
-			ImGui::SameLine();
+			ImGui::SameLine(0.0f, UITheme::get_spacing());
 			float max_x = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
 			for (size_t a = 0; a < meta.attributes.size(); ++a) {
 				const std::string& aname = meta.attributes[a].name;
@@ -466,7 +449,7 @@ static void render_dyn_side_formula_section(const char* side_name, int side_id, 
 
 	ImGui::AlignTextToFramePadding();
 	ImGui::TextUnformatted("Max Limit");
-	ImGui::SameLine();
+	ImGui::SameLine(0.0f, UITheme::get_spacing());
 	ImGui::SetNextItemWidth(std::round(105.0f * scale));
 	int max_d = side.max_dist;
 	if (ImGui::InputInt("##dyn_max_dist", &max_d, 1, 4)) {
@@ -527,7 +510,7 @@ static void render_attr_expr_row(ActiveEqTarget target_kind, int r_id, int c_id,
 		s_active_eq_rule_id = r_id;
 		s_active_eq_cell_id = c_id;
 	}
-	ImGui::SameLine();
+	ImGui::SameLine(0.0f, UITheme::get_spacing());
 
 	const float clear_sz = ImGui::GetFrameHeight();
 	const float avail_expr_w = std::max(120.0f, ImGui::GetContentRegionAvail().x - clear_sz - style.ItemSpacing.x);
@@ -553,7 +536,7 @@ static void render_attr_expr_row(ActiveEqTarget target_kind, int r_id, int c_id,
 			rebuild_needed = true;
 			unsaved_changes = true;
 		}
-		ImGui::SameLine();
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		if (ImGui::SmallButton("Done")) {
 			s_active_raw_edit_attr = -1;
 		}
@@ -622,7 +605,7 @@ static void render_attr_expr_row(ActiveEqTarget target_kind, int r_id, int c_id,
 		popup_dl->PopClipRect();
 	}
 
-	ImGui::SameLine();
+	ImGui::SameLine(0.0f, UITheme::get_spacing());
 	if (UIWidgets::button_with_icon("##clr_expr", IconManager::get(IconID::Cross), ImVec2(clear_sz, clear_sz))) {
 		UndoManager::push_snapshot(is_when ? "Clear Attribute Condition" : "Clear Attribute Function");
 		expr_ref.clear();
@@ -687,7 +670,7 @@ static void draw_inline_icon(IconID icon_id) {
 	ImVec2 cur = ImGui::GetCursorPos();
 	ImGui::SetCursorPos(ImVec2(cur.x, cur.y + y_off));
 	ImGui::Image(reinterpret_cast<ImTextureID>(tex), ImVec2(sz, sz));
-	ImGui::SameLine(0.0f, 5.0f);
+	ImGui::SameLine(0.0f, UITheme::get_spacing());
 	ImGui::SetCursorPosY(cur.y);
 }
 
@@ -700,7 +683,7 @@ static bool icon_menu_item(IconID icon_id, const char* label) {
 		ImVec2 cur = ImGui::GetCursorPos();
 		ImGui::SetCursorPosY(cur.y + y_off);
 		ImGui::Image(reinterpret_cast<ImTextureID>(tex), ImVec2(sz, sz));
-		ImGui::SameLine(0.0f, 6.0f);
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		ImGui::SetCursorPosY(cur.y);
 	}
 	return ImGui::MenuItem(label);
@@ -964,19 +947,7 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 		ImGui::EndDisabled();
 	}
 
-	ImGui::SameLine(0.0f, hdr_gap);
-	if (!can_reorder) {
-		ImGui::BeginDisabled(true);
-	}
-	UIWidgets::button_with_icon("##DragRule", IconManager::get(IconID::ArrowInOut), ImVec2(hdr_btn, hdr_btn));
-	if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-		ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
-		ImGui::SetTooltip("Drag anywhere on this rule card to reorder (or drop into/out of groups)");
-	}
 	attach_rule_drag_source();
-	if (!can_reorder) {
-		ImGui::EndDisabled();
-	}
 
 	const std::string opt_popup_id = "rule_options_" + std::to_string(r_id);
 	const bool has_non_default_opts = (rule.chance < 99.9999f) || rule.symmetry.flip_x || rule.symmetry.flip_y ||
@@ -1096,7 +1067,7 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 		draw_inline_icon(IconID::Lightning);
 		ImGui::AlignTextToFramePadding();
 		ImGui::TextUnformatted("Chance");
-		ImGui::SameLine();
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		ImGui::SetNextItemWidth(-1.0f);
 		char format_buf[32];
 		if (std::abs(rule.chance) < 0.01f && rule.chance != 0.0f) {
@@ -1250,35 +1221,31 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 	float arrow_w = ImGui::CalcTextSize("->").x;
 	float min_cell = std::round(16.0f * scale);
 	float max_cell = std::round(26.0f * scale);
-	float bracket_pad = rule.has_dynamic_expansion() ? std::round(6.0f * scale) : 0.0f;
 	float btn_bar_3_w = tiny_sz.x * 3.0f + ctrl_gap * 2.0f;
 	float side_btn_stack_h = tiny_sz.y * 3.0f + ctrl_gap * 2.0f;
 	float left_col_btn_w = tiny_sz.x + ctrl_gap;
 
 	auto calc_layout = [&](int cols, bool& out_stacked, float& out_cell_sz, bool& out_need_hscroll) {
-		float fixed_sbs_w = left_col_btn_w * 2.0f + bracket_pad * 4.0f + arrow_w + spacing_x * 2.0f +
+		float fixed_sbs_w = left_col_btn_w * 2.0f + arrow_w + spacing_x * 2.0f +
 							static_cast<float>(std::max(cols, 1) - 1) * cell_gap * 2.0f + 8.0f;
 		float fit_sbs = std::floor((avail_w - fixed_sbs_w) / static_cast<float>(std::max(cols, 1) * 2));
 		float min_sbs_grid_w =
 			static_cast<float>(std::max(cols, 1)) * min_cell + static_cast<float>(std::max(cols, 1) - 1) * cell_gap;
-		float min_when_w = left_col_btn_w * 2.0f + std::max(min_sbs_grid_w + bracket_pad * 2.0f, btn_bar_3_w);
-		float min_then_w = min_sbs_grid_w + bracket_pad * 2.0f;
-		float min_total_sbs = min_when_w + spacing_x * 2.0f + arrow_w + min_then_w + 4.0f;
+		float min_when_w = left_col_btn_w * 2.0f + std::max(min_sbs_grid_w, btn_bar_3_w);
+		float min_total_sbs = min_when_w + spacing_x * 2.0f + arrow_w + min_sbs_grid_w + 4.0f;
 
 		if (min_total_sbs <= avail_w) {
 			out_stacked = false;
 			out_need_hscroll = false;
 			out_cell_sz = std::clamp(fit_sbs, min_cell, max_cell);
 			float g_w = static_cast<float>(cols) * out_cell_sz + static_cast<float>(cols - 1) * cell_gap;
-			float total_w = left_col_btn_w * 2.0f + std::max(g_w + bracket_pad * 2.0f, btn_bar_3_w) + spacing_x * 2.0f +
-							arrow_w + g_w + bracket_pad * 2.0f;
+			float total_w = left_col_btn_w * 2.0f + std::max(g_w, btn_bar_3_w) + spacing_x * 2.0f + arrow_w + g_w;
 			if (total_w > avail_w) {
 				out_cell_sz = min_cell;
 			}
 		} else {
 			out_stacked = true;
-			float fixed_stack_w = left_col_btn_w * 2.0f + bracket_pad * 2.0f +
-								  static_cast<float>(std::max(cols, 1) - 1) * cell_gap + 8.0f;
+			float fixed_stack_w = left_col_btn_w * 2.0f + static_cast<float>(std::max(cols, 1) - 1) * cell_gap + 8.0f;
 			float fit_single = std::floor((avail_w - fixed_stack_w) / static_cast<float>(std::max(cols, 1)));
 			if (fit_single >= min_cell) {
 				out_cell_sz = std::clamp(fit_single, min_cell, max_cell);
@@ -1307,7 +1274,6 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 	auto remap_active_eq_after = [&](bool had_active, const VirtualSlot& active_xs, const VirtualSlot& active_ys) {
 		grid_cols = rule.width();
 		grid_rows = rule.height();
-		bracket_pad = rule.has_dynamic_expansion() ? std::round(6.0f * scale) : 0.0f;
 		calc_layout(grid_cols, stacked_layout, cell_sz, need_hscroll);
 		if (had_active) {
 			s_active_eq_cell_id =
@@ -1524,8 +1490,8 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 	const float row_band_h = std::max(grid_px_h, side_btn_stack_h);
 	const float grid_v_pad = std::max(0.0f, (row_band_h - grid_px_h) * 0.5f);
 	const float side_v_pad = std::max(0.0f, (row_band_h - side_btn_stack_h) * 0.5f);
-	const float inner_box_w = std::max(grid_px_w + bracket_pad * 2.0f, btn_bar_3_w);
-	const float grid_h_pad = std::max(0.0f, (inner_box_w - (grid_px_w + bracket_pad * 2.0f)) * 0.5f);
+	const float inner_box_w = std::max(grid_px_w, btn_bar_3_w);
+	const float grid_h_pad = std::max(0.0f, (inner_box_w - grid_px_w) * 0.5f);
 	const float top_btn_pad_x = left_col_btn_w + std::max(0.0f, (inner_box_w - btn_bar_3_w) * 0.5f);
 
 	const bool opened_hscroll = need_hscroll;
@@ -1541,7 +1507,7 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 	ImDrawList* dl = ImGui::GetWindowDrawList();
 
 	ImGui::BeginGroup();
-	ImGui::Dummy(ImVec2(left_col_btn_w + bracket_pad + grid_h_pad, 0.0f));
+	ImGui::Dummy(ImVec2(left_col_btn_w + grid_h_pad, 0.0f));
 	ImGui::SameLine(0.0f, 0.0f);
 	ImGui::TextUnformatted("When");
 
@@ -1612,7 +1578,7 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 	ImGui::EndGroup();
 	ImGui::PopStyleVar(2);
 
-	ImGui::SameLine(0.0f, ctrl_gap + bracket_pad + grid_h_pad);
+	ImGui::SameLine(0.0f, ctrl_gap + grid_h_pad);
 
 	ImGui::BeginGroup();
 	if (grid_v_pad > 0.0f)
@@ -1853,7 +1819,7 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 						!rule.when[c_id].empty() ||
 						(c_id < static_cast<int>(rule.when_actions.size()) && rule.when_actions[c_id].has_any_expr());
 					if (has_any_inbetween) {
-						ImGui::SameLine();
+						ImGui::SameLine(0.0f, UITheme::get_spacing());
 						if (ImGui::SmallButton("Reset to Wildcard")) {
 							UndoManager::push_snapshot("Clear In-Between When Cell");
 							rule.when[c_id].clear();
@@ -2049,7 +2015,7 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 			}
 
 			if (vcol < grid_cols - 1) {
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 			}
 			ImGui::PopID();
 		}
@@ -2058,13 +2024,9 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 	ImGui::EndGroup();
 
 	ImVec2 when_cells_end(when_cells_start.x + grid_px_w, when_cells_start.y + grid_px_h);
-	if (rule.has_dynamic_expansion()) {
-		draw_matrix_brackets(dl, when_cells_start, when_cells_end, bracket_pad, scale,
-							 color_with_alpha(style.Colors[ImGuiCol_TextDisabled], 0.85f));
-	}
 	s_rule_when_rect[r_id] = ImRect(when_cells_start, when_cells_end);
 
-	ImGui::SameLine(0.0f, ctrl_gap + bracket_pad + grid_h_pad);
+	ImGui::SameLine(0.0f, ctrl_gap + grid_h_pad);
 
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ctrl_gap, ctrl_gap));
@@ -2146,7 +2108,7 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 		ImGui::SameLine(0.0f, spacing_x);
 	} else {
 		ImGui::Spacing();
-		float center_arrow_x = left_col_btn_w + bracket_pad + grid_h_pad + std::max(0.0f, (grid_px_w - arrow_w) * 0.5f);
+		float center_arrow_x = left_col_btn_w + grid_h_pad + std::max(0.0f, (grid_px_w - arrow_w) * 0.5f);
 		ImGui::Dummy(ImVec2(center_arrow_x, 0.0f));
 		ImGui::SameLine(0.0f, 0.0f);
 		ImGui::TextDisabled("v");
@@ -2155,19 +2117,15 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 
 	ImGui::BeginGroup();
 	if (use_stacked) {
-		ImGui::Dummy(ImVec2(left_col_btn_w + bracket_pad + grid_h_pad, 0.0f));
+		ImGui::Dummy(ImVec2(left_col_btn_w + grid_h_pad, 0.0f));
 		ImGui::SameLine(0.0f, 0.0f);
 		ImGui::TextUnformatted("Then");
 	} else {
-		if (bracket_pad > 0.0f) {
-			ImGui::Dummy(ImVec2(bracket_pad, 0.0f));
-			ImGui::SameLine(0.0f, 0.0f);
-		}
 		ImGui::TextUnformatted("Then");
 		ImGui::Dummy(ImVec2(0.0f, tiny_sz.y + ctrl_gap + grid_v_pad));
 	}
 
-	float then_left_pad = use_stacked ? (left_col_btn_w + bracket_pad + grid_h_pad) : bracket_pad;
+	float then_left_pad = use_stacked ? (left_col_btn_w + grid_h_pad) : 0.0f;
 	if (then_left_pad > 0.0f) {
 		ImGui::Dummy(ImVec2(then_left_pad, 0.0f));
 		ImGui::SameLine(0.0f, 0.0f);
@@ -2378,7 +2336,7 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 						then_id != MATERIAL_NONE ||
 						(c_id < static_cast<int>(rule.then_actions.size()) && rule.then_actions[c_id].has_any_expr());
 					if (has_any_then_inbetween) {
-						ImGui::SameLine();
+						ImGui::SameLine(0.0f, UITheme::get_spacing());
 						if (ImGui::SmallButton("Reset to Unchanged")) {
 							UndoManager::push_snapshot("Reset In-Between Then Cell");
 							rule.then[c_id] = MATERIAL_NONE;
@@ -2562,7 +2520,7 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 			}
 
 			if (vcol < grid_cols - 1) {
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 			}
 			ImGui::PopID();
 		}
@@ -2571,10 +2529,6 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 	ImGui::EndGroup();
 
 	ImVec2 then_cells_end(then_cells_start.x + grid_px_w, then_cells_start.y + grid_px_h);
-	if (rule.has_dynamic_expansion()) {
-		draw_matrix_brackets(dl, then_cells_start, then_cells_end, bracket_pad, scale,
-							 color_with_alpha(style.Colors[ImGuiCol_TextDisabled], 0.85f));
-	}
 	s_rule_then_rect[r_id] = ImRect(then_cells_start, then_cells_end);
 
 	ImGui::EndGroup();
@@ -3037,7 +2991,7 @@ static bool render_group_card(const RuleNodePath& path, int grp_uid, RuleGroupDe
 		draw_inline_icon(IconID::Tag);
 		ImGui::AlignTextToFramePadding();
 		ImGui::TextUnformatted("Name");
-		ImGui::SameLine();
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		ImGui::SetNextItemWidth(-1.0f);
 		if (ImGui::InputText("##grp_name", name_buf, sizeof(name_buf))) {
 			if (s_grp_name_active_id != grp_uid) {
@@ -3096,7 +3050,7 @@ static bool render_group_card(const RuleNodePath& path, int grp_uid, RuleGroupDe
 		draw_inline_icon(IconID::Lightning);
 		ImGui::AlignTextToFramePadding();
 		ImGui::TextUnformatted("Chance");
-		ImGui::SameLine();
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		ImGui::SetNextItemWidth(-1.0f);
 		char g_fmt[32];
 		if (std::abs(group.chance) < 0.01f && group.chance != 0.0f) {
@@ -3157,12 +3111,12 @@ static bool render_group_card(const RuleNodePath& path, int grp_uid, RuleGroupDe
 		if (group.entries.empty()) {
 			ImGui::TextDisabled("No rules in this group yet. Drag rules or groups here.");
 			if (!is_inherited) {
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 				if (ImGui::SmallButton("+ Add Rule")) {
 					deferred_grp_action = GroupCardAction::AddRule;
 				}
 				if (can_nest) {
-					ImGui::SameLine();
+					ImGui::SameLine(0.0f, UITheme::get_spacing());
 					if (ImGui::SmallButton("+ Sub-Group")) {
 						deferred_grp_action = GroupCardAction::AddSubGroup;
 					}

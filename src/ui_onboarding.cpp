@@ -172,7 +172,7 @@ void UIOnboarding::render() {
 
 			for (size_t i = 0; i < s_popular_sets.size(); ++i) {
 				if (i > 0)
-					ImGui::SameLine();
+					ImGui::SameLine(0, UITheme::get_spacing());
 
 				const auto& item = s_popular_sets[i];
 				bool is_activating = (s_activating_id == item.id);

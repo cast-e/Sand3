@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "icon_manager.hpp"
+#include "ui_theme.hpp"
 
 std::vector<ToastNotification> ToastManager::s_toasts;
 std::mutex ToastManager::s_mutex;
@@ -108,7 +109,7 @@ void ToastManager::render() {
 			SDL_Texture* toast_icon = IconManager::get(toast_icon_id);
 			if (toast_icon) {
 				ImGui::Image((ImTextureID)toast_icon, ImVec2(16, 16));
-				ImGui::SameLine(0, 8);
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 			}
 
 			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 320.0f);
@@ -117,7 +118,7 @@ void ToastManager::render() {
 			ImGui::PopStyleColor();
 			ImGui::PopTextWrapPos();
 
-			ImGui::SameLine(0, 10);
+			ImGui::SameLine(0.0f, UITheme::get_spacing());
 			std::string close_lbl = "x##toast_close_" + std::to_string(t.id);
 			ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.6f, 0.6f, 0.6f, alpha));
 			if (ImGui::SmallButton(close_lbl.c_str())) {

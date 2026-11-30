@@ -186,10 +186,10 @@ void UIShortcuts::render() {
 			bool mod = ShortcutManager::is_modified(s.action);
 			if (mod) {
 				ImGui::TextColored(ImVec4(0.4f, 0.8f, 1.0f, 1.0f), "*");
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 			}
 			ImGui::Text("%s:", s.display_name.c_str());
-			ImGui::SameLine(240);
+			ImGui::SameLine(240.0f);
 
 			char key_buf[32];
 			std::snprintf(key_buf, sizeof(key_buf), "%s", s.current_key.c_str());
@@ -206,7 +206,7 @@ void UIShortcuts::render() {
 			}
 
 			if (mod) {
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 				if (ImGui::SmallButton("Reset##key")) {
 					ShortcutManager::reset_to_default(s.action);
 					ConfigManager::save();
@@ -241,7 +241,7 @@ void UIShortcuts::render() {
 			}
 
 			ImGui::Text("%s:", entry.action.c_str());
-			ImGui::SameLine(240);
+			ImGui::SameLine(240.0f);
 			ImGui::TextColored(ImVec4(0.45f, 0.75f, 1.0f, 1.0f), "%s", entry.control.c_str());
 			if (ImGui::IsItemHovered()) {
 				ImGui::SetTooltip("%s", entry.description.c_str());
@@ -278,21 +278,21 @@ void UIShortcuts::render() {
 			ImVec4 col(static_cast<float>(mat.color[0]) / 255.f, static_cast<float>(mat.color[1]) / 255.f,
 					   static_cast<float>(mat.color[2]) / 255.f, 1.0f);
 			ImGui::ColorButton("##swatch", col, ImGuiColorEditFlags_NoTooltip, ImVec2(15, 15));
-			ImGui::SameLine();
+			ImGui::SameLine(0.0f, UITheme::get_spacing());
 
 			if (item.is_custom) {
 				ImGui::TextColored(ImVec4(0.4f, 0.8f, 1.0f, 1.0f), "*");
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 			}
 			ImGui::Text("%s:", item.name.c_str());
-			ImGui::SameLine(180);
+			ImGui::SameLine(180.0f);
 
 			if (item.is_custom) {
 				ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "[Custom]");
 			} else {
 				ImGui::TextDisabled("[Auto]");
 			}
-			ImGui::SameLine(240);
+			ImGui::SameLine(240.0f);
 
 			char mat_buf[32];
 			std::snprintf(mat_buf, sizeof(mat_buf), "%s", item.effective_shortcut.c_str());
@@ -317,7 +317,7 @@ void UIShortcuts::render() {
 			}
 
 			if (item.is_custom) {
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 				if (ImGui::SmallButton("Reset##mat_reset")) {
 					SetManager::remove_current_material_shortcut(item.name);
 				}

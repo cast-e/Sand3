@@ -419,7 +419,7 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 		ImGui::Dummy(thumb_sz);
 	}
 
-	ImGui::SameLine(0, 10);
+	ImGui::SameLine(0.0f, UITheme::get_spacing());
 	ImGui::BeginGroup();
 
 	IconID type_icon = IconID::Save;
@@ -442,29 +442,29 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 	SDL_Texture* t_tex = IconManager::get(type_icon);
 	if (t_tex) {
 		ImGui::Image((ImTextureID)t_tex, ImVec2(13, 13));
-		ImGui::SameLine(0, 4);
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 	}
 	ImGui::TextColored(type_col, "[%s]", type_str);
-	ImGui::SameLine(0, 5);
+	ImGui::SameLine(0.0f, UITheme::get_spacing());
 	if (item.version > 1) {
 		ImGui::TextColored(ImVec4(0.6f, 0.65f, 0.75f, 1.0f), "v%d", item.version);
-		ImGui::SameLine(0, 5);
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 	}
 	if (item.is_private) {
 		ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.2f, 1.0f), "[Private]");
 		if (ImGui::IsItemHovered()) {
 			ImGui::SetTooltip("This item is private and only visible to you.");
 		}
-		ImGui::SameLine(0, 5);
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 	}
 	ImGui::TextWrapped("%s", item.title.c_str());
 
 	if (is_update) {
-		ImGui::SameLine(0, 5);
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		SDL_Texture* upd_tex = IconManager::get(IconID::Update);
 		if (upd_tex) {
 			ImGui::Image((ImTextureID)upd_tex, ImVec2(13, 13));
-			ImGui::SameLine(0, 3);
+			ImGui::SameLine(0.0f, UITheme::get_spacing());
 		}
 		ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.2f, 1.0f), "[New v%d!]", item.version);
 		if (ImGui::IsItemHovered()) {
@@ -483,11 +483,11 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 	ImGui::TextColored(ImVec4(0.55f, 0.6f, 0.68f, 1.0f), "by %s", item.author.c_str());
 
 	if (!item.forked_from_author.empty() || !item.forked_from_title.empty()) {
-		ImGui::SameLine(0, 6);
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		SDL_Texture* br_tex = IconManager::get(IconID::Branch);
 		if (br_tex) {
 			ImGui::Image((ImTextureID)br_tex, ImVec2(12, 12));
-			ImGui::SameLine(0, 3);
+			ImGui::SameLine(0.0f, UITheme::get_spacing());
 		}
 		std::string fa = item.forked_from_author.empty() ? "Community" : item.forked_from_author;
 		ImGui::TextColored(ImVec4(0.45f, 0.7f, 0.95f, 1.0f), "fork of %s", fa.c_str());
@@ -498,7 +498,7 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 	}
 
 	if (!item.parent_set_title.empty()) {
-		ImGui::SameLine(0, 6);
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		ImGui::TextColored(ImVec4(0.5f, 0.75f, 0.95f, 1.0f), "• Set: %s", item.parent_set_title.c_str());
 	}
 
@@ -508,7 +508,7 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 			mat_count = item.meta["materials_count"].get<int>();
 		}
 		if (mat_count > 0) {
-			ImGui::SameLine(0, 6);
+			ImGui::SameLine(0.0f, UITheme::get_spacing());
 			ImGui::TextColored(ImVec4(0.5f, 0.75f, 0.5f, 1.0f), "• %d materials", mat_count);
 		}
 	} else {
@@ -520,7 +520,7 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 			h = item.meta["height"].get<int>();
 		}
 		if (w > 0 && h > 0) {
-			ImGui::SameLine(0, 6);
+			ImGui::SameLine(0.0f, UITheme::get_spacing());
 			ImGui::TextColored(ImVec4(0.5f, 0.7f, 0.9f, 1.0f), "• %d×%d px", w, h);
 		}
 	}
@@ -546,7 +546,7 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 
 	auto place_btn = [](float needed_w) {
 		if (ImGui::GetContentRegionAvail().x >= needed_w + 4.0f) {
-			ImGui::SameLine(0, 4);
+			ImGui::SameLine(0.0f, UITheme::get_spacing());
 		}
 	};
 
@@ -968,7 +968,7 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 	const float report_btn_w = 74.0f;
 	float current_avail = ImGui::GetContentRegionAvail().x;
 	if (current_avail >= report_btn_w + 4.0f) {
-		ImGui::SameLine();
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		float right_target_x = ImGui::GetWindowContentRegionMax().x - report_btn_w;
 		if (right_target_x > ImGui::GetCursorPosX()) {
 			ImGui::SetCursorPosX(right_target_x);
@@ -1183,19 +1183,16 @@ void UIWorkshop::render() {
 			refresh_workshop_items();
 		}
 
-		ImGui::Spacing();
 		const auto& style = ImGui::GetStyle();
-		ImGui::Text("Community Workshop");
-		ImGui::TextDisabled("Browse, load, and share community items.");
 
 		if (WorkshopClient::is_logged_in()) {
 			SDL_Texture* u_icon = IconManager::get(IconID::User);
 			if (u_icon) {
-				ImGui::Image((ImTextureID)u_icon, ImVec2(14, 14));
-				ImGui::SameLine(0, 4);
+				ImGui::Image((ImTextureID)u_icon, ImVec2(140.0f, UITheme::get_button_height()));
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 			}
 			ImGui::Text("User: %s", WorkshopClient::get_logged_in_username().c_str());
-			ImGui::SameLine(0, 8);
+			ImGui::SameLine(0.0f, UITheme::get_spacing());
 			if (ImGui::SmallButton("Log out")) {
 				WorkshopClient::logout();
 				ConfigManager::get_config().workshop.token = "";
@@ -1226,7 +1223,7 @@ void UIWorkshop::render() {
 				ImGui::SetTooltip("Show only items created by you");
 			}
 
-			ImGui::SameLine(0, 4.0f);
+			ImGui::SameLine(0.0f, UITheme::get_spacing());
 
 			bool fav_active = s_workshop_favorites;
 			if (fav_active) {
@@ -1249,7 +1246,7 @@ void UIWorkshop::render() {
 											ImVec2(0.0f, 0.0f))) {
 				UIModals::open_workshop_auth(false);
 			}
-			ImGui::SameLine(0, 8);
+			ImGui::SameLine(0.0f, UITheme::get_spacing());
 			bool fav_active = s_workshop_favorites;
 			if (fav_active) {
 				ImGui::PushStyleColor(ImGuiCol_Button, style.Colors[ImGuiCol_ButtonActive]);
@@ -1279,7 +1276,7 @@ void UIWorkshop::render() {
 									 sizeof(s_workshop_search))) {
 			refresh_workshop_items();
 		}
-		ImGui::SameLine(0, 4.0f);
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		if (UIWidgets::button_with_icon("##ws_refresh_btn", IconManager::get(IconID::Refresh),
 										ImVec2(btn_sz, btn_sz))) {
 			refresh_workshop_items();
@@ -1294,7 +1291,7 @@ void UIWorkshop::render() {
 		if (ImGui::Combo("##ws_type_filter", &s_workshop_type_filter, type_labels, IM_ARRAYSIZE(type_labels))) {
 			refresh_workshop_items();
 		}
-		ImGui::SameLine(0, 6.0f);
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		const char* sort_labels[] = {"Popular", "Most Liked", "Favorites", "Newest", "Downloads"};
 		ImGui::SetNextItemWidth(half_w);
 		if (ImGui::Combo("##ws_sort_filter", &s_workshop_sort_idx, sort_labels, IM_ARRAYSIZE(sort_labels))) {

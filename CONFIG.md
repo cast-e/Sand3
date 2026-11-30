@@ -320,7 +320,7 @@ Material rule actions (`THEN`) can execute custom mathematical expressions to up
 
 Rules can expand any side (**Left**, **Right**, **Top**, **Bottom**) dynamically at runtime using a formula evaluated from the center cell's attributes (ideal for moving particles with velocity, fast-spreading liquids, or variable-range beams):
 
-- **Infinite-Matrix UI**: Click the `⋯` / `⋮` toggle button next to `+` / `-` on any side of the **WHEN** grid to enable dynamic expansion on both **WHEN** and **THEN**. The grid displays matrix brackets `[ ... ]` with an ellipsis band (`⋯`, `⋮`, `⋱`, `⋰`) for the in-between cells and a far-edge band (`L`, `R`, `T`, `B`).
+- **Matrix UI**: Click the `⋯` / `⋮` toggle button next to `+` / `-` on any side of the **WHEN** grid to enable dynamic expansion on both **WHEN** and **THEN**. The grid displays an ellipsis band (`⋯`, `⋮`, `⋱`, `⋰`) for the in-between cells and a far-edge band (`L`, `R`, `T`, `B`).
 - **Expansion Formula Popup**: Click any ellipsis cell to edit the side's formula (e.g. `vy`, `abs(vx)`, `min(speed, 16)`).
   - Bare attribute names evaluate on the center cell `(0,0)`; neighbor attributes (`[0,1].attr`) and all math functions are supported.
   - Negative or non-finite results reject the rule; `0` collapses the side (rejecting if any active dynamic check/action overlaps the fixed box).

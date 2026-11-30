@@ -71,8 +71,6 @@ void UISaveManager::render(int forced_sidebar_tab) {
 
 		if (ImGui::BeginTabBar("SavesSubTabBar")) {
 			if (ImGui::BeginTabItem("Saves")) {
-				ImGui::Spacing();
-				ImGui::Text("Save Current Simulation:");
 				ImGui::InputText("Save Name##save_name", UI::save_file_name_buf, sizeof(UI::save_file_name_buf));
 				if (ImGui::IsItemHovered()) {
 					ImGui::SetTooltip("Input a name for the save file.");
@@ -227,7 +225,7 @@ void UISaveManager::render(int forced_sidebar_tab) {
 					const float sel_h = ImGui::GetItemRectSize().y;
 
 					if (show_share) {
-						ImGui::SameLine(0, btn_gap);
+						ImGui::SameLine(0.0f, btn_gap);
 						ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
 						if (UIWidgets::button_with_icon("##share_save", IconManager::get(IconID::Transmit),
 														ImVec2(sel_h, sel_h))) {
@@ -241,7 +239,7 @@ void UISaveManager::render(int forced_sidebar_tab) {
 					}
 
 					if (show_update) {
-						ImGui::SameLine(0, btn_gap);
+						ImGui::SameLine(0.0f, btn_gap);
 						ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
 						if (UIWidgets::button_with_icon("##update_save", IconManager::get(IconID::Update),
 														ImVec2(sel_h, sel_h))) {
@@ -281,7 +279,7 @@ void UISaveManager::render(int forced_sidebar_tab) {
 					}
 
 					if (show_download) {
-						ImGui::SameLine(0, btn_gap);
+						ImGui::SameLine(0.0f, btn_gap);
 						ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
 						if (UIWidgets::button_with_icon("##download_save", IconManager::get(IconID::Save),
 														ImVec2(sel_h, sel_h))) {
@@ -312,7 +310,7 @@ void UISaveManager::render(int forced_sidebar_tab) {
 					}
 
 					if (show_migrate) {
-						ImGui::SameLine(0, btn_gap);
+						ImGui::SameLine(0.0f, btn_gap);
 						ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
 						if (UIWidgets::button_with_icon("##migrate_save", IconManager::get(IconID::Branch),
 														ImVec2(sel_h, sel_h))) {
@@ -425,10 +423,8 @@ void UISaveManager::render(int forced_sidebar_tab) {
 			}
 
 			if (ImGui::BeginTabItem("Stamps")) {
-				ImGui::Spacing();
 				bool has_selection = (UI::get_selection_state() == SelectionState::Selected);
 				if (has_selection) {
-					ImGui::Text("Save Active Selection as Stamp Prefab:");
 					static char stamp_tab_name[64] = "";
 					ImGui::InputText("Stamp Name##tab_stamp", stamp_tab_name, sizeof(stamp_tab_name));
 
@@ -605,7 +601,7 @@ void UISaveManager::render(int forced_sidebar_tab) {
 					const float sel_h = ImGui::GetItemRectSize().y;
 
 					if (show_share) {
-						ImGui::SameLine(0, btn_gap);
+						ImGui::SameLine(0.0f, btn_gap);
 						ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
 						if (UIWidgets::button_with_icon("##share_stamp", IconManager::get(IconID::Transmit),
 														ImVec2(sel_h, sel_h))) {
@@ -619,7 +615,7 @@ void UISaveManager::render(int forced_sidebar_tab) {
 					}
 
 					if (show_update) {
-						ImGui::SameLine(0, btn_gap);
+						ImGui::SameLine(0.0f, btn_gap);
 						ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
 						if (UIWidgets::button_with_icon("##update_stamp", IconManager::get(IconID::Update),
 														ImVec2(sel_h, sel_h))) {
@@ -659,7 +655,7 @@ void UISaveManager::render(int forced_sidebar_tab) {
 					}
 
 					if (show_download) {
-						ImGui::SameLine(0, btn_gap);
+						ImGui::SameLine(0.0f, btn_gap);
 						ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
 						if (UIWidgets::button_with_icon("##download_stamp", IconManager::get(IconID::Save),
 														ImVec2(sel_h, sel_h))) {
@@ -690,7 +686,7 @@ void UISaveManager::render(int forced_sidebar_tab) {
 					}
 
 					if (show_migrate) {
-						ImGui::SameLine(0, btn_gap);
+						ImGui::SameLine(0.0f, btn_gap);
 						ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, sel_min.y));
 						if (UIWidgets::button_with_icon("##migrate_stamp", IconManager::get(IconID::Branch),
 														ImVec2(sel_h, sel_h))) {

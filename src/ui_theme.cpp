@@ -13,6 +13,7 @@
 #include "config_manager.hpp"
 #include "icon_manager.hpp"
 #include "toast_manager.hpp"
+#include "ui.hpp"
 #include "ui_modals.hpp"
 #include "ui_widgets.hpp"
 #include "window.hpp"
@@ -353,94 +354,93 @@ void UITheme::render_theme_preview_window() {
 		ImGui::TextDisabled("Live preview of current UI styling & palette:");
 		ImGui::Spacing();
 
-		if (ImGui::CollapsingHeader("Typography & Text", ImGuiTreeNodeFlags_DefaultOpen)) {
-			ImGui::Text("Standard Text: %s", "The quick brown fox jumps");
-			ImGui::TextDisabled("Disabled Text: Secondary details and hints");
-			ImGui::TextColored(style.Colors[ImGuiCol_TextLink], "Link / Accent: Interactive element");
-			ImGui::Separator();
-		}
+		ImGui::SeparatorText("Typography & Text");
+		ImGui::Text("Standard Text: %s", "The quick brown fox jumps");
+		ImGui::TextDisabled("Disabled Text: Secondary details and hints");
+		ImGui::TextColored(style.Colors[ImGuiCol_TextLink], "Link / Accent: Interactive element");
+		ImGui::Separator();
 
-		if (ImGui::CollapsingHeader("Buttons & Interactive", ImGuiTreeNodeFlags_DefaultOpen)) {
-			if (UIWidgets::button("Button", ImVec2(0.0f, 0.0f))) {}
-			ImGui::SameLine(0, 4.0f);
-			if (UIWidgets::button_with_icon("Action", IconManager::get(IconID::Play), ImVec2(0.0f, 0.0f))) {}
-			ImGui::SameLine(0, 4.0f);
-			if (UIWidgets::button_with_icon("##prev_sq", IconManager::get(IconID::Save), ImVec2(btn_h, btn_h))) {}
+		ImGui::Spacing();
+		ImGui::SeparatorText("Buttons & Interactive");
+		if (UIWidgets::button("Button", ImVec2(0.0f, 0.0f))) {}
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
+		if (UIWidgets::button_with_icon("Action", IconManager::get(IconID::Play), ImVec2(0.0f, 0.0f))) {}
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
+		if (UIWidgets::button_with_icon("##prev_sq", IconManager::get(IconID::Save), ImVec2(btn_h, btn_h))) {}
 
-			ImGui::BeginDisabled();
-			UIWidgets::button("Disabled Button", ImVec2(0.0f, 0.0f));
-			ImGui::EndDisabled();
-		}
+		ImGui::BeginDisabled();
+		UIWidgets::button("Disabled Button", ImVec2(0.0f, 0.0f));
+		ImGui::EndDisabled();
 
-		if (ImGui::CollapsingHeader("Inputs, Sliders & Toggles", ImGuiTreeNodeFlags_DefaultOpen)) {
-			static char sample_text[64] = "Sample text input";
-			static float sample_slider = 45.0f;
-			static int sample_int = 4;
-			static int sample_combo = 0;
-			static bool sample_chk = true;
-			static bool sample_custom_chk = true;
+		ImGui::Spacing();
+		ImGui::SeparatorText("Inputs, Sliders & Toggles");
+		static char sample_text[64] = "Sample text input";
+		static float sample_slider = 45.0f;
+		static int sample_int = 4;
+		static int sample_combo = 0;
+		static bool sample_chk = true;
+		static bool sample_custom_chk = true;
 
-			ImGui::SetNextItemWidth(-1.0f);
-			ImGui::InputTextWithHint("##prev_txt", "Text input...", sample_text, sizeof(sample_text));
+		ImGui::SetNextItemWidth(-1.0f);
+		ImGui::InputTextWithHint("##prev_txt", "Text input...", sample_text, sizeof(sample_text));
 
-			ImGui::SetNextItemWidth(-1.0f);
-			ImGui::SliderFloat("##prev_slider", &sample_slider, 0.0f, 100.0f, "Slider: %.1f");
+		ImGui::SetNextItemWidth(-1.0f);
+		ImGui::SliderFloat("##prev_slider", &sample_slider, 0.0f, 100.0f, "Slider: %.1f");
 
-			ImGui::SetNextItemWidth(-1.0f);
-			ImGui::InputInt("##prev_int", &sample_int, 1, 5);
+		ImGui::SetNextItemWidth(-1.0f);
+		ImGui::InputInt("##prev_int", &sample_int, 1, 5);
 
-			const char* combo_items[] = {"Dropdown Option A", "Dropdown Option B", "Dropdown Option C"};
-			ImGui::SetNextItemWidth(-1.0f);
-			ImGui::Combo("##prev_combo", &sample_combo, combo_items, IM_ARRAYSIZE(combo_items));
+		const char* combo_items[] = {"Dropdown Option A", "Dropdown Option B", "Dropdown Option C"};
+		ImGui::SetNextItemWidth(-1.0f);
+		ImGui::Combo("##prev_combo", &sample_combo, combo_items, IM_ARRAYSIZE(combo_items));
 
-			ImGui::Checkbox("ImGui Checkbox", &sample_chk);
-			ImGui::SameLine(0, 10.0f);
-			UIWidgets::custom_checkbox("Toggle Button", &sample_custom_chk, IconID::Cog, "Custom checkbox widget");
-		}
+		ImGui::Checkbox("ImGui Checkbox", &sample_chk);
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
+		UIWidgets::custom_checkbox("Toggle Button", &sample_custom_chk, IconID::Cog, "Custom checkbox widget");
 
-		if (ImGui::CollapsingHeader("Panels, Cards & Selectables", ImGuiTreeNodeFlags_DefaultOpen)) {
-			static int selected_item = 1;
-			for (int i = 0; i < 2; ++i) {
-				char sel_lbl[32];
-				std::snprintf(sel_lbl, sizeof(sel_lbl), "Selectable Row %d%s", i + 1,
-							  (selected_item == i) ? " (Selected)" : "");
-				if (ImGui::Selectable(sel_lbl, selected_item == i)) {
-					selected_item = i;
-				}
+		ImGui::Spacing();
+		ImGui::SeparatorText("Panels, Cards & Selectables");
+		static int selected_item = 1;
+		for (int i = 0; i < 2; ++i) {
+			char sel_lbl[32];
+			std::snprintf(sel_lbl, sizeof(sel_lbl), "Selectable Row %d%s", i + 1,
+						  (selected_item == i) ? " (Selected)" : "");
+			if (ImGui::Selectable(sel_lbl, selected_item == i)) {
+				selected_item = i;
 			}
+		}
 
+		ImGui::Spacing();
+		ImGui::PushStyleColor(ImGuiCol_Border, style.Colors[ImGuiCol_Border]);
+		ImGui::PushStyleColor(ImGuiCol_ChildBg, style.Colors[ImGuiCol_ChildBg]);
+		ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, style.ChildRounding);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 8.0f));
+
+		if (ImGui::BeginChild("##prev_card", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY)) {
+			ImGui::Text("Child Frame / Card Panel");
+			ImGui::TextDisabled("Child Border: %.1f px | Rounding: %.1f px", style.ChildBorderSize,
+								style.ChildRounding);
 			ImGui::Spacing();
-			ImGui::PushStyleColor(ImGuiCol_Border, style.Colors[ImGuiCol_Border]);
-			ImGui::PushStyleColor(ImGuiCol_ChildBg, style.Colors[ImGuiCol_ChildBg]);
-			ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, style.ChildRounding);
-			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 8.0f));
 
-			if (ImGui::BeginChild("##prev_card", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY)) {
-				ImGui::Text("Child Frame / Card Panel");
-				ImGui::TextDisabled("Child Border: %.1f px | Rounding: %.1f px", style.ChildBorderSize,
-									style.ChildRounding);
-				ImGui::Spacing();
-
-				ImGui::Text("Grid Cells & Frame Rounding:");
-				ImDrawList* dl = ImGui::GetWindowDrawList();
-				ImVec2 cell_pos = ImGui::GetCursorScreenPos();
-				float cell_sz = 26.0f;
-				float cell_spacing = 4.0f;
-				ImU32 cell_cols[3] = {ImGui::GetColorU32(ImVec4(0.85f, 0.4f, 0.2f, 1.0f)),
-									  ImGui::GetColorU32(ImVec4(0.2f, 0.5f, 0.85f, 1.0f)),
-									  ImGui::GetColorU32(style.Colors[ImGuiCol_FrameBg])};
-				for (int c = 0; c < 3; ++c) {
-					ImVec2 p_min(cell_pos.x + static_cast<float>(c) * (cell_sz + cell_spacing), cell_pos.y);
-					ImVec2 p_max(p_min.x + cell_sz, p_min.y + cell_sz);
-					dl->AddRectFilled(p_min, p_max, cell_cols[c], style.FrameRounding);
-					dl->AddRect(p_min, p_max, ImGui::GetColorU32(ImGuiCol_Border), style.FrameRounding);
-				}
-				ImGui::Dummy(ImVec2(3 * (cell_sz + cell_spacing), cell_sz));
+			ImGui::Text("Grid Cells & Frame Rounding:");
+			ImDrawList* dl = ImGui::GetWindowDrawList();
+			ImVec2 cell_pos = ImGui::GetCursorScreenPos();
+			float cell_sz = 26.0f;
+			float cell_spacing = 4.0f;
+			ImU32 cell_cols[3] = {ImGui::GetColorU32(ImVec4(0.85f, 0.4f, 0.2f, 1.0f)),
+								  ImGui::GetColorU32(ImVec4(0.2f, 0.5f, 0.85f, 1.0f)),
+								  ImGui::GetColorU32(style.Colors[ImGuiCol_FrameBg])};
+			for (int c = 0; c < 3; ++c) {
+				ImVec2 p_min(cell_pos.x + static_cast<float>(c) * (cell_sz + cell_spacing), cell_pos.y);
+				ImVec2 p_max(p_min.x + cell_sz, p_min.y + cell_sz);
+				dl->AddRectFilled(p_min, p_max, cell_cols[c], style.FrameRounding);
+				dl->AddRect(p_min, p_max, ImGui::GetColorU32(ImGuiCol_Border), style.FrameRounding);
 			}
-			ImGui::EndChild();
-			ImGui::PopStyleVar(2);
-			ImGui::PopStyleColor(2);
+			ImGui::Dummy(ImVec2(3 * (cell_sz + cell_spacing), cell_sz));
 		}
+		ImGui::EndChild();
+		ImGui::PopStyleVar(2);
+		ImGui::PopStyleColor(2);
 	}
 	ImGui::End();
 }
@@ -514,229 +514,226 @@ void UITheme::render_theme_editor() {
 			ConfigManager::save();
 			Window::set_background_color(cfg.ui.background_color);
 		}
-		ImGui::SameLine(0, 10.0f);
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		ImGui::Checkbox("Show Live Preview Window", &s_show_theme_preview);
 		ImGui::Spacing();
 
-		if (ImGui::CollapsingHeader("Layout & Dimensions", ImGuiTreeNodeFlags_DefaultOpen)) {
-			int btn_size = cfg.ui.button_size;
-			if (ImGui::InputInt("Button Size", &btn_size, 1, 5)) {
-				btn_size = std::clamp(btn_size, 20, 50);
-				cfg.ui.button_size = btn_size;
-				ConfigManager::save();
-			}
-
-			int icon_sz = cfg.ui.icon_size;
-			if (ImGui::InputInt("Icon Size", &icon_sz, 1, 5)) {
-				icon_sz = std::clamp(icon_sz, 10, 36);
-				cfg.ui.icon_size = icon_sz;
-				ConfigManager::save();
-			}
-
-			int sb_w = cfg.ui.sidebar_width;
-			if (ImGui::InputInt("Sidebar Width", &sb_w, 10, 50)) {
-				sb_w = std::clamp(sb_w, 260, 800);
-				cfg.ui.sidebar_width = sb_w;
-				ConfigManager::save();
-			}
-
-			float f_sz = cfg.ui.font_size;
-			if (ImGui::InputFloat("Font Size*", &f_sz, 0.5f, 2.0f, "%.1f px")) {
-				f_sz = std::clamp(f_sz, 10.0f, 32.0f);
-				cfg.ui.font_size = f_sz;
-				ConfigManager::save();
-			}
-			if (ImGui::IsItemHovered()) {
-				ImGui::SetTooltip("*Requires application restart to reload font atlas.");
-			}
-
-			bool show_fps = cfg.ui.show_fps;
-			if (UIWidgets::custom_checkbox("FPS##show_fps", &show_fps, IconID::Clock, "Display FPS in header")) {
-				cfg.ui.show_fps = show_fps;
-				ConfigManager::save();
-			}
-			ImGui::SameLine(0.0f, get_spacing());
-			bool show_cells = cfg.ui.show_active_cells;
-			if (UIWidgets::custom_checkbox("Cells##show_cells", &show_cells, IconID::Brick,
-										   "Display count of active cells in header")) {
-				cfg.ui.show_active_cells = show_cells;
-				ConfigManager::save();
-			}
+		ImGui::SeparatorText("Layout & Dimensions");
+		int btn_size = cfg.ui.button_size;
+		if (ImGui::InputInt("Button Size", &btn_size, 1, 5)) {
+			btn_size = std::clamp(btn_size, 20, 50);
+			cfg.ui.button_size = btn_size;
+			ConfigManager::save();
 		}
 
-		if (ImGui::CollapsingHeader("Spacing & Padding System", ImGuiTreeNodeFlags_DefaultOpen)) {
-			float base_sp = cfg.ui.base_spacing;
-			if (ImGui::InputFloat("Base Spacing", &base_sp, 0.5f, 1.0f, "%.1f px")) {
-				base_sp = std::clamp(base_sp, 0.0f, 32.0f);
-				float delta = base_sp - cfg.ui.base_spacing;
-				cfg.ui.base_spacing = base_sp;
-				cfg.ui.window_padding_x = std::max(0.0f, cfg.ui.window_padding_x + delta);
-				cfg.ui.window_padding_y = std::max(0.0f, cfg.ui.window_padding_y + delta);
-				cfg.ui.frame_padding_x = std::max(0.0f, cfg.ui.frame_padding_x + delta);
-				cfg.ui.frame_padding_y = std::max(0.0f, cfg.ui.frame_padding_y + delta);
-				cfg.ui.item_spacing_x = std::max(0.0f, cfg.ui.item_spacing_x + delta);
-				cfg.ui.item_spacing_y = std::max(0.0f, cfg.ui.item_spacing_y + delta);
-				cfg.ui.item_inner_spacing_x = std::max(0.0f, cfg.ui.item_inner_spacing_x + delta);
-				cfg.ui.item_inner_spacing_y = std::max(0.0f, cfg.ui.item_inner_spacing_y + delta);
-				cfg.ui.cell_padding_x = std::max(0.0f, cfg.ui.cell_padding_x + delta);
-				cfg.ui.cell_padding_y = std::max(0.0f, cfg.ui.cell_padding_y + delta);
-				apply_theme_style(style, cfg.ui);
-				ConfigManager::save();
-			}
-			if (ImGui::IsItemHovered()) {
-				ImGui::SetTooltip(
-					"Master base spacing constant. Modifying shifts all derived spacings proportionally.");
-			}
-
-			if (ImGui::Button("Reset Offsets to Default")) {
-				cfg.ui.window_padding_x = cfg.ui.base_spacing + 6.0f;
-				cfg.ui.window_padding_y = cfg.ui.base_spacing + 6.0f;
-				cfg.ui.frame_padding_x = cfg.ui.base_spacing + 2.0f;
-				cfg.ui.frame_padding_y = std::max(0.0f, cfg.ui.base_spacing - 1.0f);
-				cfg.ui.item_spacing_x = cfg.ui.base_spacing + 2.0f;
-				cfg.ui.item_spacing_y = cfg.ui.base_spacing;
-				cfg.ui.item_inner_spacing_x = cfg.ui.base_spacing;
-				cfg.ui.item_inner_spacing_y = cfg.ui.base_spacing;
-				cfg.ui.cell_padding_x = std::max(0.0f, cfg.ui.base_spacing - 2.0f);
-				cfg.ui.cell_padding_y = std::max(0.0f, cfg.ui.base_spacing - 4.0f);
-				apply_theme_style(style, cfg.ui);
-				ConfigManager::save();
-			}
-			if (ImGui::IsItemHovered()) {
-				ImGui::SetTooltip(
-					"Recalculate all padding and spacing values using default offsets from Base Spacing.");
-			}
-
-			auto render_spacing_item = [&](const char* name, float& val, const char* id) {
-				float offset = val - cfg.ui.base_spacing;
-				std::string label = fmt::format("{} (Base {:+.1f})##{}", name, offset, id);
-				float v = val;
-				if (ImGui::InputFloat(label.c_str(), &v, 0.5f, 1.0f, "%.1f px")) {
-					val = std::max(0.0f, v);
-					apply_theme_style(style, cfg.ui);
-					ConfigManager::save();
-				}
-			};
-
-			render_spacing_item("Window Padding X", cfg.ui.window_padding_x, "wp_x");
-			render_spacing_item("Window Padding Y", cfg.ui.window_padding_y, "wp_y");
-			render_spacing_item("Frame Padding X", cfg.ui.frame_padding_x, "fp_x");
-			render_spacing_item("Frame Padding Y", cfg.ui.frame_padding_y, "fp_y");
-			render_spacing_item("Item Spacing X", cfg.ui.item_spacing_x, "is_x");
-			render_spacing_item("Item Spacing Y", cfg.ui.item_spacing_y, "is_y");
-			render_spacing_item("Item Inner Spacing X", cfg.ui.item_inner_spacing_x, "iis_x");
-			render_spacing_item("Item Inner Spacing Y", cfg.ui.item_inner_spacing_y, "iis_y");
-			render_spacing_item("Cell Padding X", cfg.ui.cell_padding_x, "cp_x");
-			render_spacing_item("Cell Padding Y", cfg.ui.cell_padding_y, "cp_y");
-
-			float ind = cfg.ui.indent_spacing;
-			if (ImGui::InputFloat("Indent Spacing", &ind, 1.0f, 5.0f, "%.1f px")) {
-				cfg.ui.indent_spacing = std::max(0.0f, ind);
-				apply_theme_style(style, cfg.ui);
-				ConfigManager::save();
-			}
-
-			float scr_sz = cfg.ui.scrollbar_size;
-			if (ImGui::InputFloat("Scrollbar Size", &scr_sz, 1.0f, 2.0f, "%.1f px")) {
-				cfg.ui.scrollbar_size = std::clamp(scr_sz, 6.0f, 32.0f);
-				apply_theme_style(style, cfg.ui);
-				ConfigManager::save();
-			}
-
-			float g_min = cfg.ui.grab_min_size;
-			if (ImGui::InputFloat("Grab Min Size", &g_min, 1.0f, 2.0f, "%.1f px")) {
-				cfg.ui.grab_min_size = std::clamp(g_min, 4.0f, 32.0f);
-				apply_theme_style(style, cfg.ui);
-				ConfigManager::save();
-			}
+		int icon_sz = cfg.ui.icon_size;
+		if (ImGui::InputInt("Icon Size", &icon_sz, 1, 5)) {
+			icon_sz = std::clamp(icon_sz, 10, 36);
+			cfg.ui.icon_size = icon_sz;
+			ConfigManager::save();
 		}
 
-		if (ImGui::CollapsingHeader("Rounding", ImGuiTreeNodeFlags_DefaultOpen)) {
-			float win_r = cfg.ui.window_rounding;
-			if (ImGui::InputFloat("Window Rounding", &win_r, 0.5f, 2.0f, "%.1f px")) {
-				cfg.ui.window_rounding = std::clamp(win_r, 0.0f, 24.0f);
-				apply_theme_style(style, cfg.ui);
-				ConfigManager::save();
-			}
-
-			float child_r = cfg.ui.child_rounding;
-			if (ImGui::InputFloat("Child Rounding", &child_r, 0.5f, 2.0f, "%.1f px")) {
-				cfg.ui.child_rounding = std::clamp(child_r, 0.0f, 20.0f);
-				apply_theme_style(style, cfg.ui);
-				ConfigManager::save();
-			}
-
-			float frame_r = cfg.ui.frame_rounding;
-			if (ImGui::InputFloat("Frame Rounding", &frame_r, 0.5f, 2.0f, "%.1f px")) {
-				cfg.ui.frame_rounding = std::clamp(frame_r, 0.0f, 20.0f);
-				apply_theme_style(style, cfg.ui);
-				ConfigManager::save();
-			}
-
-			float popup_r = cfg.ui.popup_rounding;
-			if (ImGui::InputFloat("Popup Rounding", &popup_r, 0.5f, 2.0f, "%.1f px")) {
-				cfg.ui.popup_rounding = std::clamp(popup_r, 0.0f, 20.0f);
-				apply_theme_style(style, cfg.ui);
-				ConfigManager::save();
-			}
-
-			float scrl_r = cfg.ui.scrollbar_rounding;
-			if (ImGui::InputFloat("Scrollbar Rounding", &scrl_r, 0.5f, 2.0f, "%.1f px")) {
-				cfg.ui.scrollbar_rounding = std::clamp(scrl_r, 0.0f, 20.0f);
-				apply_theme_style(style, cfg.ui);
-				ConfigManager::save();
-			}
-
-			float grab_r = cfg.ui.grab_rounding;
-			if (ImGui::InputFloat("Grab Rounding", &grab_r, 0.5f, 2.0f, "%.1f px")) {
-				cfg.ui.grab_rounding = std::clamp(grab_r, 0.0f, 20.0f);
-				apply_theme_style(style, cfg.ui);
-				ConfigManager::save();
-			}
-
-			float tab_r = cfg.ui.tab_rounding;
-			if (ImGui::InputFloat("Tab Rounding", &tab_r, 0.5f, 2.0f, "%.1f px")) {
-				cfg.ui.tab_rounding = std::clamp(tab_r, 0.0f, 20.0f);
-				apply_theme_style(style, cfg.ui);
-				ConfigManager::save();
-			}
+		int sb_w = cfg.ui.sidebar_width;
+		if (ImGui::InputInt("Sidebar Width", &sb_w, 10, 50)) {
+			sb_w = std::clamp(sb_w, 260, 800);
+			cfg.ui.sidebar_width = sb_w;
+			ConfigManager::save();
 		}
 
-		if (ImGui::CollapsingHeader("Borders", ImGuiTreeNodeFlags_DefaultOpen)) {
-			float win_b = cfg.ui.window_border_size;
-			if (ImGui::InputFloat("Window Border Size", &win_b, 0.5f, 1.0f, "%.1f px")) {
-				cfg.ui.window_border_size = std::clamp(win_b, 0.0f, 10.0f);
-				apply_theme_style(style, cfg.ui);
-				ConfigManager::save();
-			}
+		float f_sz = cfg.ui.font_size;
+		if (ImGui::InputFloat("Font Size*", &f_sz, 0.5f, 2.0f, "%.1f px")) {
+			f_sz = std::clamp(f_sz, 10.0f, 32.0f);
+			cfg.ui.font_size = f_sz;
+			ConfigManager::save();
+		}
+		if (ImGui::IsItemHovered()) {
+			ImGui::SetTooltip("*Requires application restart to reload font atlas.");
+		}
 
-			float child_b = cfg.ui.child_border_size;
-			if (ImGui::InputFloat("Child Border Size", &child_b, 0.5f, 1.0f, "%.1f px")) {
-				cfg.ui.child_border_size = std::clamp(child_b, 0.0f, 10.0f);
-				apply_theme_style(style, cfg.ui);
-				ConfigManager::save();
-			}
+		bool show_fps = cfg.ui.show_fps;
+		if (UIWidgets::custom_checkbox("FPS##show_fps", &show_fps, IconID::Clock, "Display FPS in header")) {
+			cfg.ui.show_fps = show_fps;
+			ConfigManager::save();
+		}
+		ImGui::SameLine(0.0f, get_spacing());
+		bool show_cells = cfg.ui.show_active_cells;
+		if (UIWidgets::custom_checkbox("Cells##show_cells", &show_cells, IconID::Brick,
+									   "Display count of active cells in header")) {
+			cfg.ui.show_active_cells = show_cells;
+			ConfigManager::save();
+		}
 
-			float popup_b = cfg.ui.popup_border_size;
-			if (ImGui::InputFloat("Popup Border Size", &popup_b, 0.5f, 1.0f, "%.1f px")) {
-				cfg.ui.popup_border_size = std::clamp(popup_b, 0.0f, 10.0f);
-				apply_theme_style(style, cfg.ui);
-				ConfigManager::save();
-			}
+		ImGui::Spacing();
+		ImGui::SeparatorText("Spacing & Padding System");
+		float base_sp = cfg.ui.base_spacing;
+		if (ImGui::InputFloat("Base Spacing", &base_sp, 0.5f, 1.0f, "%.1f px")) {
+			base_sp = std::clamp(base_sp, 0.0f, 32.0f);
+			float delta = base_sp - cfg.ui.base_spacing;
+			cfg.ui.base_spacing = base_sp;
+			cfg.ui.window_padding_x = std::max(0.0f, cfg.ui.window_padding_x + delta);
+			cfg.ui.window_padding_y = std::max(0.0f, cfg.ui.window_padding_y + delta);
+			cfg.ui.frame_padding_x = std::max(0.0f, cfg.ui.frame_padding_x + delta);
+			cfg.ui.frame_padding_y = std::max(0.0f, cfg.ui.frame_padding_y + delta);
+			cfg.ui.item_spacing_x = std::max(0.0f, cfg.ui.item_spacing_x + delta);
+			cfg.ui.item_spacing_y = std::max(0.0f, cfg.ui.item_spacing_y + delta);
+			cfg.ui.item_inner_spacing_x = std::max(0.0f, cfg.ui.item_inner_spacing_x + delta);
+			cfg.ui.item_inner_spacing_y = std::max(0.0f, cfg.ui.item_inner_spacing_y + delta);
+			cfg.ui.cell_padding_x = std::max(0.0f, cfg.ui.cell_padding_x + delta);
+			cfg.ui.cell_padding_y = std::max(0.0f, cfg.ui.cell_padding_y + delta);
+			apply_theme_style(style, cfg.ui);
+			ConfigManager::save();
+		}
+		if (ImGui::IsItemHovered()) {
+			ImGui::SetTooltip("Master base spacing constant. Modifying shifts all derived spacings proportionally.");
+		}
 
-			float frame_b = cfg.ui.frame_border_size;
-			if (ImGui::InputFloat("Frame Border Size", &frame_b, 0.5f, 1.0f, "%.1f px")) {
-				cfg.ui.frame_border_size = std::clamp(frame_b, 0.0f, 10.0f);
-				apply_theme_style(style, cfg.ui);
-				ConfigManager::save();
-			}
+		if (ImGui::Button("Reset Offsets to Default")) {
+			cfg.ui.window_padding_x = cfg.ui.base_spacing + 6.0f;
+			cfg.ui.window_padding_y = cfg.ui.base_spacing + 6.0f;
+			cfg.ui.frame_padding_x = cfg.ui.base_spacing + 2.0f;
+			cfg.ui.frame_padding_y = std::max(0.0f, cfg.ui.base_spacing - 1.0f);
+			cfg.ui.item_spacing_x = cfg.ui.base_spacing + 2.0f;
+			cfg.ui.item_spacing_y = cfg.ui.base_spacing;
+			cfg.ui.item_inner_spacing_x = cfg.ui.base_spacing;
+			cfg.ui.item_inner_spacing_y = cfg.ui.base_spacing;
+			cfg.ui.cell_padding_x = std::max(0.0f, cfg.ui.base_spacing - 2.0f);
+			cfg.ui.cell_padding_y = std::max(0.0f, cfg.ui.base_spacing - 4.0f);
+			apply_theme_style(style, cfg.ui);
+			ConfigManager::save();
+		}
+		if (ImGui::IsItemHovered()) {
+			ImGui::SetTooltip("Recalculate all padding and spacing values using default offsets from Base Spacing.");
+		}
 
-			float tab_b = cfg.ui.tab_border_size;
-			if (ImGui::InputFloat("Tab Border Size", &tab_b, 0.5f, 1.0f, "%.1f px")) {
-				cfg.ui.tab_border_size = std::clamp(tab_b, 0.0f, 10.0f);
+		auto render_spacing_item = [&](const char* name, float& val, const char* id) {
+			float offset = val - cfg.ui.base_spacing;
+			std::string label = fmt::format("{} (Base {:+.1f})##{}", name, offset, id);
+			float v = val;
+			if (ImGui::InputFloat(label.c_str(), &v, 0.5f, 1.0f, "%.1f px")) {
+				val = std::max(0.0f, v);
 				apply_theme_style(style, cfg.ui);
 				ConfigManager::save();
 			}
+		};
+
+		render_spacing_item("Window Padding X", cfg.ui.window_padding_x, "wp_x");
+		render_spacing_item("Window Padding Y", cfg.ui.window_padding_y, "wp_y");
+		render_spacing_item("Frame Padding X", cfg.ui.frame_padding_x, "fp_x");
+		render_spacing_item("Frame Padding Y", cfg.ui.frame_padding_y, "fp_y");
+		render_spacing_item("Item Spacing X", cfg.ui.item_spacing_x, "is_x");
+		render_spacing_item("Item Spacing Y", cfg.ui.item_spacing_y, "is_y");
+		render_spacing_item("Item Inner Spacing X", cfg.ui.item_inner_spacing_x, "iis_x");
+		render_spacing_item("Item Inner Spacing Y", cfg.ui.item_inner_spacing_y, "iis_y");
+		render_spacing_item("Cell Padding X", cfg.ui.cell_padding_x, "cp_x");
+		render_spacing_item("Cell Padding Y", cfg.ui.cell_padding_y, "cp_y");
+
+		float ind = cfg.ui.indent_spacing;
+		if (ImGui::InputFloat("Indent Spacing", &ind, 1.0f, 5.0f, "%.1f px")) {
+			cfg.ui.indent_spacing = std::max(0.0f, ind);
+			apply_theme_style(style, cfg.ui);
+			ConfigManager::save();
+		}
+
+		float scr_sz = cfg.ui.scrollbar_size;
+		if (ImGui::InputFloat("Scrollbar Size", &scr_sz, 1.0f, 2.0f, "%.1f px")) {
+			cfg.ui.scrollbar_size = std::clamp(scr_sz, 6.0f, 32.0f);
+			apply_theme_style(style, cfg.ui);
+			ConfigManager::save();
+		}
+
+		float g_min = cfg.ui.grab_min_size;
+		if (ImGui::InputFloat("Grab Min Size", &g_min, 1.0f, 2.0f, "%.1f px")) {
+			cfg.ui.grab_min_size = std::clamp(g_min, 4.0f, 32.0f);
+			apply_theme_style(style, cfg.ui);
+			ConfigManager::save();
+		}
+
+		ImGui::Spacing();
+		ImGui::SeparatorText("Rounding");
+		float win_r = cfg.ui.window_rounding;
+		if (ImGui::InputFloat("Window Rounding", &win_r, 0.5f, 2.0f, "%.1f px")) {
+			cfg.ui.window_rounding = std::clamp(win_r, 0.0f, 24.0f);
+			apply_theme_style(style, cfg.ui);
+			ConfigManager::save();
+		}
+
+		float child_r = cfg.ui.child_rounding;
+		if (ImGui::InputFloat("Child Rounding", &child_r, 0.5f, 2.0f, "%.1f px")) {
+			cfg.ui.child_rounding = std::clamp(child_r, 0.0f, 20.0f);
+			apply_theme_style(style, cfg.ui);
+			ConfigManager::save();
+		}
+
+		float frame_r = cfg.ui.frame_rounding;
+		if (ImGui::InputFloat("Frame Rounding", &frame_r, 0.5f, 2.0f, "%.1f px")) {
+			cfg.ui.frame_rounding = std::clamp(frame_r, 0.0f, 20.0f);
+			apply_theme_style(style, cfg.ui);
+			ConfigManager::save();
+		}
+
+		float popup_r = cfg.ui.popup_rounding;
+		if (ImGui::InputFloat("Popup Rounding", &popup_r, 0.5f, 2.0f, "%.1f px")) {
+			cfg.ui.popup_rounding = std::clamp(popup_r, 0.0f, 20.0f);
+			apply_theme_style(style, cfg.ui);
+			ConfigManager::save();
+		}
+
+		float scrl_r = cfg.ui.scrollbar_rounding;
+		if (ImGui::InputFloat("Scrollbar Rounding", &scrl_r, 0.5f, 2.0f, "%.1f px")) {
+			cfg.ui.scrollbar_rounding = std::clamp(scrl_r, 0.0f, 20.0f);
+			apply_theme_style(style, cfg.ui);
+			ConfigManager::save();
+		}
+
+		float grab_r = cfg.ui.grab_rounding;
+		if (ImGui::InputFloat("Grab Rounding", &grab_r, 0.5f, 2.0f, "%.1f px")) {
+			cfg.ui.grab_rounding = std::clamp(grab_r, 0.0f, 20.0f);
+			apply_theme_style(style, cfg.ui);
+			ConfigManager::save();
+		}
+
+		float tab_r = cfg.ui.tab_rounding;
+		if (ImGui::InputFloat("Tab Rounding", &tab_r, 0.5f, 2.0f, "%.1f px")) {
+			cfg.ui.tab_rounding = std::clamp(tab_r, 0.0f, 20.0f);
+			apply_theme_style(style, cfg.ui);
+			ConfigManager::save();
+		}
+
+		ImGui::Spacing();
+		ImGui::SeparatorText("Borders");
+		float win_b = cfg.ui.window_border_size;
+		if (ImGui::InputFloat("Window Border Size", &win_b, 0.5f, 1.0f, "%.1f px")) {
+			cfg.ui.window_border_size = std::clamp(win_b, 0.0f, 10.0f);
+			apply_theme_style(style, cfg.ui);
+			ConfigManager::save();
+		}
+
+		float child_b = cfg.ui.child_border_size;
+		if (ImGui::InputFloat("Child Border Size", &child_b, 0.5f, 1.0f, "%.1f px")) {
+			cfg.ui.child_border_size = std::clamp(child_b, 0.0f, 10.0f);
+			apply_theme_style(style, cfg.ui);
+			ConfigManager::save();
+		}
+
+		float popup_b = cfg.ui.popup_border_size;
+		if (ImGui::InputFloat("Popup Border Size", &popup_b, 0.5f, 1.0f, "%.1f px")) {
+			cfg.ui.popup_border_size = std::clamp(popup_b, 0.0f, 10.0f);
+			apply_theme_style(style, cfg.ui);
+			ConfigManager::save();
+		}
+
+		float frame_b = cfg.ui.frame_border_size;
+		if (ImGui::InputFloat("Frame Border Size", &frame_b, 0.5f, 1.0f, "%.1f px")) {
+			cfg.ui.frame_border_size = std::clamp(frame_b, 0.0f, 10.0f);
+			apply_theme_style(style, cfg.ui);
+			ConfigManager::save();
+		}
+
+		float tab_b = cfg.ui.tab_border_size;
+		if (ImGui::InputFloat("Tab Border Size", &tab_b, 0.5f, 1.0f, "%.1f px")) {
+			cfg.ui.tab_border_size = std::clamp(tab_b, 0.0f, 10.0f);
+			apply_theme_style(style, cfg.ui);
+			ConfigManager::save();
 		}
 
 		ImGui::Spacing();
@@ -828,7 +825,7 @@ void UITheme::render_theme_editor() {
 			bool modified = def_ptr && ConfigManager::color_differs(*col_ptr, *def_ptr);
 			if (modified) {
 				ImGui::TextColored(ImVec4(0.4f, 0.8f, 1.0f, 1.0f), "*");
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 			}
 			ImGuiColorEditFlags flags = (item.col == CustomCol_CanvasBackground)
 											? ImGuiColorEditFlags_NoAlpha
@@ -842,7 +839,7 @@ void UITheme::render_theme_editor() {
 				ConfigManager::save();
 			}
 			if (modified) {
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 				if (ImGui::SmallButton("Reset##col")) {
 					*col_ptr = *def_ptr;
 					if (item.col >= 0) {

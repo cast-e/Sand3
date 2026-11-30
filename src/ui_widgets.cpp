@@ -7,6 +7,7 @@
 #include <string>
 
 #include "config_manager.hpp"
+#include "ui_theme.hpp"
 
 static ImU32 to_imu32(const std::array<float, 4>& c) {
 	return ImGui::ColorConvertFloat4ToU32(ImVec4(c[0], c[1], c[2], c[3]));
@@ -403,7 +404,8 @@ bool UIWidgets::gradient_editor(const char* label, ColorGradient& gradient, floa
 
 	if (is_hovered && !s_is_dragging && !s_is_panning_rmb) {
 		if (gradient.stops.size() >= ColorGradient::MAX_STOPS) {
-			ImGui::SetTooltip("Click to select/drag stop (Max %zu stops reached)\nRight-click stop or Del to delete", ColorGradient::MAX_STOPS);
+			ImGui::SetTooltip("Click to select/drag stop (Max %zu stops reached)\nRight-click stop or Del to delete",
+							  ColorGradient::MAX_STOPS);
 		} else {
 			ImGui::SetTooltip("Click to add stop or select/drag existing\nRight-click stop or Del to delete");
 		}
@@ -607,7 +609,7 @@ bool UIWidgets::gradient_editor(const char* label, ColorGradient& gradient, floa
 
 	ImGui::Spacing();
 	ImGui::Text("Position:");
-	ImGui::SameLine(0.0f, 4.0f);
+	ImGui::SameLine(0.0f, UITheme::get_spacing());
 	float del_btn_w = 26.0f;
 	float pos_w = std::max(60.0f, avail_w - 75.0f - del_btn_w);
 	ImGui::SetNextItemWidth(pos_w);
@@ -623,7 +625,7 @@ bool UIWidgets::gradient_editor(const char* label, ColorGradient& gradient, floa
 		ImGui::SetTooltip("Position of selected stop [%.1f - %.1f]", min_val, max_val);
 	}
 
-	ImGui::SameLine(0.0f, 6.0f);
+	ImGui::SameLine(0.0f, UITheme::get_spacing());
 	bool can_delete = gradient.stops.size() > 1;
 	if (!can_delete) {
 		ImGui::BeginDisabled();
@@ -637,11 +639,6 @@ bool UIWidgets::gradient_editor(const char* label, ColorGradient& gradient, floa
 	}
 	if (!can_delete) {
 		ImGui::EndDisabled();
-	}
-
-	if (zoom_state.zoom > 1.05f) {
-		ImGui::SameLine();
-		ImGui::TextDisabled("(Zoom: %.1fx)", zoom_state.zoom);
 	}
 
 	ImGui::PopID();

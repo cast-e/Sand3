@@ -20,19 +20,19 @@
             "expand": {
                 "left": {
                     "formula": "dist",
-                    "max_distance": 128
+                    "max_distance": 512
                 },
                 "right": {
                     "formula": "dist",
-                    "max_distance": 128
+                    "max_distance": 512
                 },
                 "top": {
                     "formula": "dist",
-                    "max_distance": 128
+                    "max_distance": 512
                 },
                 "bottom": {
                     "formula": "dist",
-                    "max_distance": 128
+                    "max_distance": 512
                 }
             },
             "when": {
@@ -137,81 +137,110 @@
             }
         },
         {
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[-1,-1]": {
+                    "material": "sponge"
+                },
+                "[0,-1]": {
+                    "material": "sponge"
+                },
+                "[1,-1]": {
+                    "material": "sponge"
+                },
+                "[-1,0]": {
+                    "material": "sponge"
+                },
+                "[0,0]": {
+                    "material": "empty"
+                },
+                "[1,0]": {
+                    "material": "sponge"
+                },
+                "[-1,1]": {
+                    "material": "sponge"
+                },
+                "[0,1]": {
+                    "material": "sponge"
+                },
+                "[1,1]": {
+                    "material": "sponge"
+                }
+            }
+        },
+        {
             "bounds": {
                 "left": 0,
                 "right": 0,
                 "top": 0,
                 "bottom": 0
             },
-            "expand": {
-                "left": {
-                    "formula": "dist",
-                    "max_distance": 64
-                },
-                "right": {
-                    "formula": "dist",
-                    "max_distance": 128
-                },
-                "top": {
-                    "formula": "dist",
-                    "max_distance": 128
-                },
-                "bottom": {
-                    "formula": "dist",
-                    "max_distance": 64
+            "when": {
+                "[0,0]": {
+                    "expressions": {
+                        "dist": ">=3"
+                    }
                 }
             },
             "then": {
-                "[L,T]": {
-                    "material": "sponge",
-                    "expressions": {
-                        "dist": "1"
-                    }
-                },
-                "[0,T]": {
-                    "material": "sponge",
-                    "expressions": {
-                        "dist": "1"
-                    }
-                },
-                "[R,T]": {
-                    "material": "sponge",
-                    "expressions": {
-                        "dist": "1"
-                    }
-                },
-                "[L,0]": {
-                    "material": "sponge",
-                    "expressions": {
-                        "dist": "1"
-                    }
-                },
                 "[0,0]": {
-                    "material": "empty"
-                },
-                "[R,0]": {
-                    "material": "sponge",
                     "expressions": {
-                        "dist": "1"
+                        "dist": "[0,0]/3"
                     }
-                },
-                "[L,B]": {
-                    "material": "sponge",
-                    "expressions": {
-                        "dist": "1"
-                    }
-                },
-                "[0,B]": {
-                    "material": "sponge",
-                    "expressions": {
-                        "dist": "1"
-                    }
-                },
-                "[R,B]": {
-                    "material": "sponge",
-                    "expressions": {
-                        "dist": "1"
-                    }
+                }
+            }
+        },
+        {
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 0
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "sponge"
                 }
             }
         }

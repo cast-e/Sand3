@@ -882,7 +882,7 @@ void UIModals::render() {
 			UndoManager::init();
 			close_current();
 		}
-		ImGui::SameLine();
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		if (ImGui::Button("Cancel", ImVec2(100, 30))) {
 			close_current();
 		}
@@ -910,7 +910,7 @@ void UIModals::render() {
 			ImGui::SetTooltip("Places the saved content centered in the current canvas.");
 		}
 
-		ImGui::SameLine();
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		if (ImGui::Button("Crop / Top-Left", ImVec2(180, 32))) {
 			SaveManager::load_from_file_async(s_pending_diff_save.filename, current_set, LoadPlacement::TopLeft,
 											  [](bool success, const std::string&) {
@@ -954,7 +954,7 @@ void UIModals::render() {
 				s_pending_empty_inherit_id = MATERIAL_NONE;
 				close_current();
 			}
-			ImGui::SameLine();
+			ImGui::SameLine(0.0f, UITheme::get_spacing());
 			if (ImGui::Button("Cancel", ImVec2(120, 30))) {
 				s_pending_empty_inherit_id = MATERIAL_NONE;
 				close_current();
@@ -972,7 +972,7 @@ void UIModals::render() {
 				auto& mats = MaterialManager::get_materials();
 				for (auto& m : mats) {
 					if (m.id == 0) {
-												UndoManager::push_snapshot("Add Rule");
+						UndoManager::push_snapshot("Add Rule");
 						RuleDefinition new_rule;
 						new_rule.init_default(m.id);
 						m.rule_entries.emplace_back(RuleEntry::make_rule(new_rule));
@@ -983,7 +983,7 @@ void UIModals::render() {
 				}
 				close_current();
 			}
-			ImGui::SameLine();
+			ImGui::SameLine(0.0f, UITheme::get_spacing());
 			if (ImGui::Button("Cancel", ImVec2(120, 30))) {
 				close_current();
 			}
@@ -1032,7 +1032,7 @@ void UIModals::render() {
 			s_pending_expand_rule_idx = -1;
 			close_current();
 		}
-		ImGui::SameLine();
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		if (ImGui::Button("Cancel", ImVec2(100, 30))) {
 			s_pending_expand_rule_idx = -1;
 			close_current();
@@ -1111,7 +1111,7 @@ void UIModals::render() {
 		}
 
 		if (s_pending_is_switch && s_pending_override_keep_local) {
-			ImGui::SameLine();
+			ImGui::SameLine(0.0f, UITheme::get_spacing());
 			if (ImGui::Button("Keep Local & Switch", ImVec2(160, 30))) {
 				if (s_pending_override_keep_local) {
 					s_pending_override_keep_local();
@@ -1120,7 +1120,7 @@ void UIModals::render() {
 			}
 		}
 
-		ImGui::SameLine();
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		if (ImGui::Button("Cancel", ImVec2(90, 30))) {
 			close_current();
 		}
@@ -1204,7 +1204,7 @@ void UIModals::render() {
 			}
 		}
 
-		ImGui::SameLine();
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		if (ImGui::Button("Cancel", ImVec2(100, 28))) {
 			s_auth_password[0] = '\0';
 			close_current();
@@ -1256,7 +1256,7 @@ void UIModals::render() {
 												  }
 											  });
 			}
-			ImGui::SameLine();
+			ImGui::SameLine(0.0f, UITheme::get_spacing());
 			if (ImGui::Button("Cancel", ImVec2(90, 24))) {
 				close_current();
 			}
@@ -1335,7 +1335,7 @@ void UIModals::render() {
 						stamp_cstrs.push_back(sn.c_str());
 					}
 					ImGui::Text("Target Stamp:");
-					ImGui::SameLine();
+					ImGui::SameLine(0.0f, UITheme::get_spacing());
 					if (ImGui::Combo("##pub_target_stamp", &sel_idx, stamp_cstrs.data(),
 									 static_cast<int>(stamp_cstrs.size()))) {
 						if (sel_idx == 0) {
@@ -1762,7 +1762,7 @@ void UIModals::render() {
 					}
 				}
 
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 				if (ImGui::Button("Cancel", ImVec2(90, 26))) {
 					close_current();
 				}
@@ -1798,7 +1798,7 @@ void UIModals::render() {
 			for (const auto& ver : s_current_item_versions) {
 				ImGui::PushID(ver.version);
 				ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "Version %d", ver.version);
-				ImGui::SameLine();
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
 				ImGui::TextDisabled("(%s)", ver.created_at.c_str());
 
 				if (!ver.changelog.empty()) {
@@ -1863,7 +1863,7 @@ void UIModals::render() {
 			}
 			close_current();
 		}
-		ImGui::SameLine();
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		if (ImGui::Button("Cancel", ImVec2(90, 24))) {
 			close_current();
 		}
@@ -1949,7 +1949,7 @@ void UIModals::render() {
 
 			close_current();
 		}
-		ImGui::SameLine();
+		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		if (ImGui::Button("Cancel", ImVec2(80, 24))) {
 			close_current();
 		}
