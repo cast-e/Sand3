@@ -2,7 +2,7 @@
 
 #include <string>
 
-static inline std::string trim(std::string_view str) {
+[[nodiscard]] static inline std::string trim(std::string_view str) {
 	size_t first = str.find_first_not_of(" \t\r\n");
 	if (first == std::string::npos)
 		return "";
@@ -10,7 +10,7 @@ static inline std::string trim(std::string_view str) {
 	return std::string(str.substr(first, (last - first + 1)));
 }
 
-static inline std::string sanitize_name(std::string_view name) {
+[[nodiscard]] static inline std::string sanitize_name(std::string_view name) {
 	std::string trimmed = trim(name);
 	std::string result;
 	result.reserve(trimmed.size());

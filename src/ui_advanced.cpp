@@ -46,6 +46,15 @@ void UIAdvanced::render() {
 			ImGui::EndDisabled();
 		}
 
+		auto& cfg = ConfigManager::get_config();
+		bool zoom_to_cursor = cfg.ui.zoom_to_cursor;
+		if (UIWidgets::custom_checkbox("Zoom to Cursor", &zoom_to_cursor, IconID::Zoom,
+									   "When enabled, zooming focuses on the mouse cursor position. "
+									   "When disabled, zooming centers on the middle of the screen.")) {
+			cfg.ui.zoom_to_cursor = zoom_to_cursor;
+			ConfigManager::save();
+		}
+
 		ImGui::Spacing();
 		ImGui::Separator();
 		ImGui::Spacing();

@@ -18,6 +18,10 @@
             <img src="/icons/star.png" class="silk-icon" alt="Favorites" />
             Favorites
           </a>
+          <a routerLink="/docs" routerLinkActive="active" class="nav-item">
+            <img src="/icons/book_open.png" class="silk-icon" alt="Docs" />
+            Docs
+          </a>
           @if (auth.isModerator()) {
           <a routerLink="/workshop/admin" routerLinkActive="active" class="nav-item">
             <img src="/icons/shield.png" class="silk-icon" alt="Admin" /> Admin
@@ -65,7 +69,7 @@
       <div class="footer-links">
         <a href="https://github.com/cast-e/Sand3" target="_blank">GitHub Repository</a>
         <a href="https://github.com/cast-e/Sand3/releases" target="_blank">Releases</a>
-        <a href="https://github.com/cast-e/Sand3/blob/main/CONFIG.md" target="_blank">Documentation</a>
+        <a routerLink="/docs">Documentation</a>
         <a routerLink="/workshop">Workshop</a>
         <a routerLink="/workshop/admin">Admin</a>
       </div>

@@ -42,7 +42,6 @@ export class WorkshopComponent implements OnInit {
 
   constructor() {
     effect(() => {
-      // Whenever currentUser changes (e.g. login or logout), reload items to reflect correct like/favorite states
       const _user = this.auth.currentUser();
       this.loadItems();
     });

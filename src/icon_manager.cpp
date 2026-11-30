@@ -63,7 +63,13 @@ static const EmbeddedIconEntry ICON_ENTRIES[] = {
 	{IconID::Photo, "photo.png", icon_photo_png, icon_photo_png_len},
 	{IconID::Zoom, "zoom.png", icon_zoom_png, icon_zoom_png_len},
 	{IconID::Brick, "brick.png", icon_brick_png, icon_brick_png_len},
-	{IconID::Cog, "cog.png", icon_cog_png, icon_cog_png_len}};
+	{IconID::Cog, "cog.png", icon_cog_png, icon_cog_png_len},
+	{IconID::ArrowSwitch, "arrow_switch.png", icon_arrow_switch_png, icon_arrow_switch_png_len},
+	{IconID::ListNumbers, "text_list_numbers.png", icon_list_numbers_png, icon_list_numbers_png_len},
+	{IconID::Stop, "stop.png", icon_stop_png, icon_stop_png_len},
+	{IconID::ArrowDivide, "arrow_divide.png", icon_arrow_divide_png, icon_arrow_divide_png_len},
+	{IconID::FolderAdd, "folder_add.png", icon_folder_add_png, icon_folder_add_png_len},
+	{IconID::FolderGo, "folder_go.png", icon_folder_go_png, icon_folder_go_png_len}};
 static std::array<SDL_Texture*, static_cast<size_t>(IconID::Count)> textures{};
 
 void IconManager::init() {
@@ -84,6 +90,9 @@ void IconManager::init() {
 									  "src/resources/Icons/",
 									  "../../src/resources/Icons/",
 									  "../src/resources/Icons/",
+									  "third_party/famfamfam-silk/dist/png/",
+									  "../../third_party/famfamfam-silk/dist/png/",
+									  "../third_party/famfamfam-silk/dist/png/",
 									  "third_party/famfamfam-silk/src/",
 									  "../../third_party/famfamfam-silk/src/",
 									  "../third_party/famfamfam-silk/src/"};

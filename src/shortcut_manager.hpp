@@ -46,6 +46,10 @@ enum class ShortcutAction {
 	CycleDisplayMode,
 	ToggleBrushOption,
 	ToggleAirMask,
+	NudgeLeft,
+	NudgeRight,
+	NudgeUp,
+	NudgeDown,
 	Count
 };
 
@@ -66,24 +70,24 @@ class ShortcutManager {
 public:
 	static void init();
 
-	static bool is_action_pressed(ShortcutAction action, bool repeat = false);
-	static bool is_action_down(ShortcutAction action);
+	[[nodiscard]] static bool is_action_pressed(ShortcutAction action, bool repeat = false);
+	[[nodiscard]] static bool is_action_down(ShortcutAction action);
 
-	static const ShortcutDef& get(ShortcutAction action);
-	static std::string get_key_string(ShortcutAction action);
+	[[nodiscard]] static const ShortcutDef& get(ShortcutAction action);
+	[[nodiscard]] static std::string get_key_string(ShortcutAction action);
 	static bool set_key_string(ShortcutAction action, const std::string& key_str);
 	static void reset_to_default(ShortcutAction action);
 	static void reset_all_to_defaults();
 
-	static bool is_modified(ShortcutAction action);
-	static bool any_modified();
+	[[nodiscard]] static bool is_modified(ShortcutAction action);
+	[[nodiscard]] static bool any_modified();
 
 	static void load_from_config(const std::string& id, const std::string& key_str);
-	static const std::vector<ShortcutDef>& get_all();
+	[[nodiscard]] static const std::vector<ShortcutDef>& get_all();
 
 	static bool parse_key_combo(const std::string& str, ImGuiKey& out_key, bool& out_ctrl, bool& out_shift,
 								bool& out_alt);
-	static std::string format_key_combo(ImGuiKey key, bool ctrl, bool shift, bool alt);
-	static ImGuiKey string_to_imgui_key(const std::string& name);
-	static std::string imgui_key_to_string(ImGuiKey key);
+	[[nodiscard]] static std::string format_key_combo(ImGuiKey key, bool ctrl, bool shift, bool alt);
+	[[nodiscard]] static ImGuiKey string_to_imgui_key(const std::string& name);
+	[[nodiscard]] static std::string imgui_key_to_string(ImGuiKey key);
 };

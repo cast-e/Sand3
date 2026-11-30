@@ -83,8 +83,8 @@
             <div class="pill-item">
               <img src="/icons/cog.png" class="silk-icon" alt="Custom Rules" />
               <div>
-                <strong>Customizable Neighborhood Rules</strong>
-                <span>Defines complex emergent behaviors, rotational symmetries, and probabilities.</span>
+                <strong>Customizable Rules & Groups</strong>
+                <span>Fixed or formula-expanded neighborhoods, random or sequential rule groups, symmetries, and chance.</span>
               </div>
             </div>
             <div class="pill-item">
@@ -113,7 +113,7 @@
               <img src="/icons/information.png" class="silk-icon" alt="Tutorial" />
               <div>
                 <strong>Interactive In-Game Tutorial</strong>
-                <span>Step-by-step tutorial covering simulation physics, double buffering, tools, and attributes.</span>
+                <span>Step-by-step tutorial covering controls, tools, rules, and attributes.</span>
               </div>
             </div>
             <div class="pill-item">
@@ -136,9 +136,11 @@
         </div>
         <div class="card-body">
           <p>
-            Sand3 uses a <strong>completely</strong> customizable neighborhood for your rules! This allows for some
-            extremely complex behaviours. By default it uses a 3x3 neighborhood but you can increase it up to 10x10 if
-            you want (or even higher).
+            Sand3 uses a <strong>completely</strong> customizable neighborhood for your rules! By default it uses a 3×3
+            grid that you can resize freely with <code>+</code> / <code>-</code>, or expand dynamically on any side
+            using a formula (such as velocity or dispersion distance) in an infinite-matrix view. Ellipsis cells
+            (<code>⋯</code>, <code>⋮</code>, <code>⋱</code>) open the expansion formula and optionally check or modify
+            every cell in between—or stay wildcard/unchanged when left blank.
           </p>
           <div class="rule-explanation-box">
             <div class="rule-box-header">
@@ -152,8 +154,8 @@
             </p>
           </div>
           <p class="mt-3">
-            Materials can also inherit basic rules from parent materials (e.g. all liquids inheriting standard gravity
-            flow, with custom rules added on top).
+            You can also organize competing rules into <strong>Rule Groups</strong> that shuffle their order fairly each
+            step (or run sequentially) and inherit both standalone rules and rule groups from parent materials.
           </p>
 
           <h4 class="mt-4">
@@ -161,8 +163,9 @@
             Continuous Attributes & Equations
           </h4>
           <p class="text-muted">
-            Sand3 supports up to 3 continuous physical attributes (e.g. Temperature, Pressure). Reaction rules can
-            dynamically calculate new attribute values with an intuitive mathematical equation workflow:
+            Sand3 supports up to 8 custom numeric attributes per set (e.g. Temperature, Pressure, Velocity). Reaction
+            rules can calculate new attribute values and even drive dynamic neighborhood expansion using mathematical
+            equations:
           </p>
           <ul class="text-muted small">
             <li><strong>Click-to-Add Cell References</strong>: With the THEN cell popup open, click any cell in either

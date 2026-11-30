@@ -605,10 +605,7 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 							ToastManager::info("Switched to local set '" + item.title +
 											   "' (local modifications kept).");
 						});
-					return;
-				}
-
-				if (is_update) {
+				} else if (is_update) {
 					std::string target_dir = "./sets/" + item.title;
 					std::string cache_path = get_item_cache_path(item);
 					if (!cache_path.empty() && std::filesystem::exists(cache_path)) {

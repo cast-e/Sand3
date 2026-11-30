@@ -151,7 +151,6 @@ itemsRouter.get('/', async (req: Request, res: Response) => {
   const params: any[] = [];
 
   if (authUser?.is_admin) {
-    // Admin can see all non-hidden items
   } else if (authUser) {
     conditions.push('(is_private = 0 OR user_id = ?)');
     params.push(authUser.id);

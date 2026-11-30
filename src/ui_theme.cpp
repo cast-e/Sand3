@@ -46,6 +46,9 @@ static const CuratedColor CURATED_THEME_COLORS[] = {
 	{ImGuiCol_Button, "Buttons & Accent", "Button Normal"},
 	{ImGuiCol_ButtonHovered, "Buttons & Accent", "Button Hovered"},
 	{ImGuiCol_ButtonActive, "Buttons & Accent", "Button Active / Pressed"},
+	{CustomCol_IconButton, "Buttons & Accent", "Icon Button Normal (Grayscale)"},
+	{CustomCol_IconButtonHovered, "Buttons & Accent", "Icon Button Hovered (Grayscale)"},
+	{CustomCol_IconButtonActive, "Buttons & Accent", "Icon Button Active / Checked (Grayscale)"},
 	{ImGuiCol_Header, "Buttons & Accent", "Header / List Selected"},
 	{ImGuiCol_HeaderHovered, "Buttons & Accent", "Header Hovered"},
 	{ImGuiCol_HeaderActive, "Buttons & Accent", "Header Active"},
@@ -217,6 +220,10 @@ void UITheme::init_style() {
 
 const ImVec4* UITheme::get_default_colors() { return default_colors; }
 
+const ImVec4& UITheme::get_icon_button_color() { return ConfigManager::get_config().ui.icon_button_color; }
+const ImVec4& UITheme::get_icon_button_hovered_color() { return ConfigManager::get_config().ui.icon_button_hovered; }
+const ImVec4& UITheme::get_icon_button_active_color() { return ConfigManager::get_config().ui.icon_button_active; }
+
 void UITheme::reset_theme_colors() {
 	ImGuiStyle& style = ImGui::GetStyle();
 	for (int i = 0; i < ImGuiCol_COUNT; ++i) {
@@ -227,6 +234,10 @@ void UITheme::reset_theme_colors() {
 	cfg.ui.background_color = def_cfg.ui.background_color;
 	cfg.ui.selection_box_color = def_cfg.ui.selection_box_color;
 	cfg.ui.selection_box_fill = def_cfg.ui.selection_box_fill;
+	cfg.ui.tutorial_highlight_color = def_cfg.ui.tutorial_highlight_color;
+	cfg.ui.icon_button_color = def_cfg.ui.icon_button_color;
+	cfg.ui.icon_button_hovered = def_cfg.ui.icon_button_hovered;
+	cfg.ui.icon_button_active = def_cfg.ui.icon_button_active;
 	Window::set_background_color(cfg.ui.background_color);
 
 	ConfigManager::get_color_overrides().clear();
@@ -282,6 +293,21 @@ bool UITheme::apply_theme_from_file(const std::string& theme_path, const std::st
 			tj["selection_box_fill"].size() >= 4) {
 			cfg.ui.selection_box_fill = ImVec4(tj["selection_box_fill"][0], tj["selection_box_fill"][1],
 											   tj["selection_box_fill"][2], tj["selection_box_fill"][3]);
+		}
+		if (tj.contains("icon_button_color") && tj["icon_button_color"].is_array() &&
+			tj["icon_button_color"].size() >= 4) {
+			cfg.ui.icon_button_color = ImVec4(tj["icon_button_color"][0], tj["icon_button_color"][1],
+											  tj["icon_button_color"][2], tj["icon_button_color"][3]);
+		}
+		if (tj.contains("icon_button_hovered") && tj["icon_button_hovered"].is_array() &&
+			tj["icon_button_hovered"].size() >= 4) {
+			cfg.ui.icon_button_hovered = ImVec4(tj["icon_button_hovered"][0], tj["icon_button_hovered"][1],
+												tj["icon_button_hovered"][2], tj["icon_button_hovered"][3]);
+		}
+		if (tj.contains("icon_button_active") && tj["icon_button_active"].is_array() &&
+			tj["icon_button_active"].size() >= 4) {
+			cfg.ui.icon_button_active = ImVec4(tj["icon_button_active"][0], tj["icon_button_active"][1],
+											   tj["icon_button_active"][2], tj["icon_button_active"][3]);
 		}
 		if (tj.contains("colors") && tj["colors"].is_object()) {
 			for (auto& [cname, val] : tj["colors"].items()) {
@@ -758,6 +784,18 @@ void UITheme::render_theme_editor() {
 				col_name = "TutorialHighlight";
 				col_ptr = &cfg.ui.tutorial_highlight_color;
 				def_ptr = &ConfigManager::get_default_config().ui.tutorial_highlight_color;
+			} else if (item.col == CustomCol_IconButton) {
+				col_name = "IconButton";
+				col_ptr = &cfg.ui.icon_button_color;
+				def_ptr = &ConfigManager::get_default_config().ui.icon_button_color;
+			} else if (item.col == CustomCol_IconButtonHovered) {
+				col_name = "IconButtonHovered";
+				col_ptr = &cfg.ui.icon_button_hovered;
+				def_ptr = &ConfigManager::get_default_config().ui.icon_button_hovered;
+			} else if (item.col == CustomCol_IconButtonActive) {
+				col_name = "IconButtonActive";
+				col_ptr = &cfg.ui.icon_button_active;
+				def_ptr = &ConfigManager::get_default_config().ui.icon_button_active;
 			}
 
 			if (!col_ptr)

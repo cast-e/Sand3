@@ -378,116 +378,7 @@ void UISetManager::render(int forced_sidebar_tab) {
 		ImGui::Spacing();
 		ImGui::Separator();
 		ImGui::Spacing();
-		const auto& layout = Grid::get_cell_layout();
-		ImGui::Text("Cell Bandwidth & Bit Budget:");
-		ImGui::SameLine();
-		ImGui::TextDisabled("(CPU: %u B/cell | GPU: %u B/cell | Save: %u b/mat, %u/%u bits)",
-							layout.cpu_stride_bytes, layout.gpu_stride_u32 * 4u, layout.save_mat_bits,
-							layout.total_data_bits, layout.gpu_stride_u32 * 32u - 1u);
-
-		ImGui::Text("Bandwidth:");
-		ImGui::SameLine();
-		const char* bw_modes[] = {"Auto (Balanced)", "Compact (Low Memory)", "Max Precision"};
-		int bw_idx = static_cast<int>(meta.bandwidth_mode);
-		ImGui::SetNextItemWidth(165.0f);
-		if (ImGui::Combo("##bw_mode", &bw_idx, bw_modes, IM_ARRAYSIZE(bw_modes))) {
-			meta.bandwidth_mode = static_cast<CellBandwidthMode>(bw_idx);
-			SetManager::update_current_metadata(meta);
-			UI::set_unsaved_changes(true);
-		}
-		if (ImGui::IsItemHovered()) {
-			ImGui::SetTooltip(
-				"Controls how cell bits are allocated across materials and attributes:\n"
-				"- Auto (Balanced): Fits within 32-bit GPU/CPU cells when possible, scaling up to 64-bit if needed.\n"
-				"- Compact (Low Memory): Minimizes cell stride (1-8 B CPU, 4-8 B GPU) and save/stamp bit-packing.\n"
-				"- Max Precision: Allocates maximum precision bits for floating-point attributes.");
-		}
-
-		ImGui::SameLine();
-		ImGui::Text("Material Bits:");
-		ImGui::SameLine();
-		std::string mat_bits_preview =
-			(meta.material_bit_override == 0)
-				? fmt::format("Auto ({}b, max {})", layout.mat_bits, (1u << layout.mat_bits) - 1u)
-				: fmt::format("{} bits (max {})", meta.material_bit_override,
-							  (meta.material_bit_override >= 16) ? MAX_MATERIALS
-																 : ((1u << meta.material_bit_override) - 1u));
-		ImGui::SetNextItemWidth(155.0f);
-		if (ImGui::BeginCombo("##mat_bits_override", mat_bits_preview.c_str())) {
-			if (ImGui::Selectable("Auto (Fit Active Materials)", meta.material_bit_override == 0)) {
-				meta.material_bit_override = 0;
-				SetManager::update_current_metadata(meta);
-				UI::set_unsaved_changes(true);
-			}
-			for (uint8_t b = 1; b <= 16; ++b) {
-				uint32_t max_m = (b >= 16) ? static_cast<uint32_t>(MAX_MATERIALS) : ((1u << b) - 1u);
-				std::string lbl = fmt::format("{} bits (up to {} materials)", b, max_m);
-				if (ImGui::Selectable(lbl.c_str(), meta.material_bit_override == b)) {
-					meta.material_bit_override = b;
-					SetManager::update_current_metadata(meta);
-					UI::set_unsaved_changes(true);
-				}
-			}
-			ImGui::EndCombo();
-		}
-		if (ImGui::IsItemHovered()) {
-			ImGui::SetTooltip(
-				"Override material ID bit width (1 to 16 bits, up to 65,535 materials).\n"
-				"Fewer material bits free up space in the cell word for high-precision attributes\n"
-				"and reduce memory & save/stamp disk usage.");
-		}
-
-		{
-			ImDrawList* dl = ImGui::GetWindowDrawList();
-			const auto& style = ImGui::GetStyle();
-			float bar_w = ImGui::GetContentRegionAvail().x;
-			float bar_h = 18.0f;
-			ImVec2 p_min = ImGui::GetCursorScreenPos();
-			ImVec2 p_max(p_min.x + bar_w, p_min.y + bar_h);
-			uint32_t capacity_bits = static_cast<uint32_t>(layout.cpu_stride_bytes) * 8u;
-			if (UI::has_attributes) {
-				capacity_bits = std::max(capacity_bits, layout.gpu_stride_u32 * 32u);
-			}
-			dl->AddRectFilled(p_min, p_max, ImGui::GetColorU32(ImGuiCol_FrameBg), style.FrameRounding);
-
-			float cur_x = p_min.x;
-			auto draw_segment = [&](uint8_t bits, ImGuiCol col_idx, const std::string& label) {
-				if (bits == 0 || capacity_bits == 0)
-					return;
-				float seg_w = (static_cast<float>(bits) / static_cast<float>(capacity_bits)) * bar_w;
-				ImVec2 s_min(cur_x, p_min.y);
-				ImVec2 s_max(cur_x + seg_w, p_max.y);
-				dl->AddRectFilled(s_min, s_max, ImGui::GetColorU32(col_idx), style.FrameRounding);
-				dl->AddRect(s_min, s_max, ImGui::GetColorU32(ImGuiCol_Border), style.FrameRounding);
-				ImVec2 tsz = ImGui::CalcTextSize(label.c_str());
-				if (tsz.x + 6.0f <= seg_w) {
-					dl->AddText(ImVec2(cur_x + (seg_w - tsz.x) * 0.5f, p_min.y + (bar_h - tsz.y) * 0.5f),
-								ImGui::GetColorU32(ImGuiCol_Text), label.c_str());
-				}
-				cur_x += seg_w;
-			};
-
-			draw_segment(layout.mat_bits, ImGuiCol_ButtonActive, fmt::format("Mat {}b", layout.mat_bits));
-			const ImGuiCol attr_cols[3] = {ImGuiCol_PlotHistogram, ImGuiCol_HeaderActive, ImGuiCol_SliderGrabActive};
-			for (size_t a = 0; a < meta.attributes.size() && a < 3; ++a) {
-				draw_segment(layout.attr_bits[a], attr_cols[a],
-							 fmt::format("{} {}b", meta.attributes[a].name, layout.attr_bits[a]));
-			}
-			dl->AddRect(p_min, p_max, ImGui::GetColorU32(ImGuiCol_Border), style.FrameRounding);
-			ImGui::InvisibleButton("##bit_budget_bar", ImVec2(bar_w, bar_h));
-			if (ImGui::IsItemHovered()) {
-				ImGui::SetTooltip(
-					"Active Cell Bit Layout (%u / %u bits used):\n"
-					"- Material ID: %u bits (Save packing: %u bits/cell)\n"
-					"- CPU Cell Stride: %u bytes/cell\n"
-					"- GPU Cell Stride: %u bytes/cell (1 bit reserved for update flag)",
-					layout.total_data_bits, capacity_bits, layout.mat_bits, layout.save_mat_bits,
-					layout.cpu_stride_bytes, layout.gpu_stride_u32 * 4u);
-			}
-		}
-
-		ImGui::Spacing();
-		ImGui::Text("Cell Attributes (%zu / 3):", meta.attributes.size());
+		ImGui::Text("Cell Attributes (%zu / %zu):", meta.attributes.size(), MAX_ATTRIBUTES);
 		if (meta.attributes.empty()) {
 			ImGui::TextDisabled(
 				"No attributes defined. Attributes enable continuous physics (density, temperature, life).");
@@ -522,6 +413,23 @@ void UISetManager::render(int forced_sidebar_tab) {
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip("Attribute data type: Integer or Floating-point");
 
+				auto on_attr_limits_changed = [&](size_t idx) {
+					auto& a = meta.attributes[idx];
+					float a_min = static_cast<float>(a.min_val);
+					float a_max = static_cast<float>(a.max_val);
+					a.heatmap_gradient.clamp_to_range(a_min, a_max);
+					for (auto& m : MaterialManager::get_materials()) {
+						if (idx < m.attr_color_modifiers.size()) {
+							m.attr_color_modifiers[idx].gradient.clamp_to_range(a_min, a_max);
+						}
+					}
+					SetManager::update_current_metadata(meta);
+					Vulkan::update_rules();
+					Grid::draw();
+					Grid::refresh_gpu_display();
+					UI::set_unsaved_changes(true);
+				};
+
 				ImGui::SameLine();
 				ImGui::Text("Min:");
 				ImGui::SameLine();
@@ -530,15 +438,13 @@ void UISetManager::render(int forced_sidebar_tab) {
 					auto f_min = static_cast<float>(attr.min_val);
 					if (ImGui::InputFloat("##attr_min", &f_min, 0.0f, 0.0f, "%.1f")) {
 						attr.min_val = f_min;
-						SetManager::update_current_metadata(meta);
-						UI::set_unsaved_changes(true);
+						on_attr_limits_changed(a_idx);
 					}
 				} else {
 					double d_min = attr.min_val;
 					if (ImGui::InputDouble("##attr_min", &d_min, 0.0, 0.0, "%.0f")) {
 						attr.min_val = d_min;
-						SetManager::update_current_metadata(meta);
-						UI::set_unsaved_changes(true);
+						on_attr_limits_changed(a_idx);
 					}
 				}
 
@@ -550,15 +456,13 @@ void UISetManager::render(int forced_sidebar_tab) {
 					auto f_max = static_cast<float>(attr.max_val);
 					if (ImGui::InputFloat("##attr_max", &f_max, 0.0f, 0.0f, "%.1f")) {
 						attr.max_val = f_max;
-						SetManager::update_current_metadata(meta);
-						UI::set_unsaved_changes(true);
+						on_attr_limits_changed(a_idx);
 					}
 				} else {
 					double d_max = attr.max_val;
 					if (ImGui::InputDouble("##attr_max", &d_max, 0.0, 0.0, "%.0f")) {
 						attr.max_val = d_max;
-						SetManager::update_current_metadata(meta);
-						UI::set_unsaved_changes(true);
+						on_attr_limits_changed(a_idx);
 					}
 				}
 
@@ -583,32 +487,6 @@ void UISetManager::render(int forced_sidebar_tab) {
 				}
 
 				ImGui::SameLine();
-				std::string attr_bits_lbl = (attr.bit_width == 0)
-												? fmt::format("Auto ({}b)", layout.attr_bits[a_idx])
-												: fmt::format("{}b", attr.bit_width);
-				ImGui::SetNextItemWidth(78.0f);
-				if (ImGui::BeginCombo("##attr_bits", attr_bits_lbl.c_str())) {
-					if (ImGui::Selectable("Auto", attr.bit_width == 0)) {
-						attr.bit_width = 0;
-						SetManager::update_current_metadata(meta);
-						UI::set_unsaved_changes(true);
-					}
-					for (uint8_t b = 1; b <= 32; ++b) {
-						std::string bl = fmt::format("{} bits", b);
-						if (ImGui::Selectable(bl.c_str(), attr.bit_width == b)) {
-							attr.bit_width = b;
-							SetManager::update_current_metadata(meta);
-							UI::set_unsaved_changes(true);
-						}
-					}
-					ImGui::EndCombo();
-				}
-				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("Bit width for '%s' (Auto or 1..32 bits; active: %u bits)", attr.name.c_str(),
-									  layout.attr_bits[a_idx]);
-				}
-
-				ImGui::SameLine();
 				ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.5f, 0.15f, 0.15f, 1.0f));
 				if (UIWidgets::button_with_icon("##DelAttr", IconManager::get(IconID::Cross), ImVec2(22.0f, 22.0f))) {
 					meta.attributes.erase(meta.attributes.begin() + static_cast<int>(a_idx));
@@ -629,7 +507,7 @@ void UISetManager::render(int forced_sidebar_tab) {
 			}
 		}
 
-		if (meta.attributes.size() < 3) {
+		if (meta.attributes.size() < MAX_ATTRIBUTES) {
 			if (UIWidgets::button_with_icon("Add Attribute", IconManager::get(IconID::Add),
 											ImVec2(120.0f, UITheme::get_button_height(-6.0f)))) {
 				AttributeDefinition new_attr;
@@ -643,7 +521,7 @@ void UISetManager::render(int forced_sidebar_tab) {
 				UI::set_unsaved_changes(true);
 			}
 			if (ImGui::IsItemHovered())
-				ImGui::SetTooltip("Add a new cell attribute to this set (max 3)");
+				ImGui::SetTooltip("Add a new cell attribute to this set (max %zu)", MAX_ATTRIBUTES);
 		}
 
 		if (UI::has_attributes) {

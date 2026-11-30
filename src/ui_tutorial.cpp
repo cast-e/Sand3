@@ -62,8 +62,7 @@ static const TutorialStepInfo s_steps[TUTORIAL_STEP_COUNT] = {
 
 	{"Configuring Attributes (Sets Tab)",
 	 "Cells in Sand3 can carry continuous scalar physical fields (such as Temperature, Pressure, Charge):\n\n"
-	 "• Switch to the Sets tab to view and configure up to 3 custom cell attributes per set.\n"
-	 "• Adjust Cell Bandwidth & Bit Budget (Auto, Compact, or Max Precision) and per-channel bit widths.\n"
+	 "• Switch to the Sets tab to view and configure up to 8 custom cell attributes per set.\n"
 	 "• Click 'Add Attribute' to add a new physical property (Float or Integer) with Min, Max, and Default values.\n"
 	 "• Customize the thermal heatmap gradient palette stops at the bottom.",
 	 2},
@@ -88,8 +87,11 @@ static const TutorialStepInfo s_steps[TUTORIAL_STEP_COUNT] = {
 	 "This is where reaction behaviors are defined in completely custom neighborhoods allowing for emergent "
 	 "complexity, or precisely controlled behaviors.\n\n"
 	 "• Rules check neighboring cell materials or condition thresholds (e.g. temp > 500 or pressure <= 10).\n"
-	 "• Simple equations allow for complex interactions between cells using attributes.\n\nIf a rule's condition check "
-	 "succeeds, the \"Then\" state is applied to the neighborhood.",
+	 "• Expressions support math (sin, cos, tan, asin, acos, atan, atan2, sqrt, exp, ln, log, log2, abs, min, max, "
+	 "clamp, lerp, floor, ceil, round, sign, fract), constants (pi, tau, e), world coordinates (x, y / world.x, "
+	 "world.y), and random numbers (rand(), rand(min, max), randi(min, max)).\n"
+	 "• Dynamic Expansion ([...]) lets a rule stretch its neighborhood at runtime using any expression.\n"
+	 "• If a rule's condition check succeeds, the \"Then\" state is applied to the neighborhood.",
 	 0},
 
 	{"Saves & Stamps",

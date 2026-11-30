@@ -6,290 +6,201 @@
         0,
         0
     ],
-    "color_modifiers": [
-        {
-            "enabled": true,
-            "gradient": [
-                {
-                    "pos": 1.0,
-                    "color": [
-                        1.0,
-                        1.0,
-                        1.0,
-                        1.0
-                    ]
-                },
-                {
-                    "pos": 3.0,
-                    "color": [
-                        1.0,
-                        1.0,
-                        1.0,
-                        0.0
-                    ]
-                },
-                {
-                    "pos": 15.972222328186035,
-                    "color": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ]
-                }
-            ]
-        },
-        {
-            "enabled": false,
-            "gradient": [
-                {
-                    "pos": 0.0,
-                    "color": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ]
-                },
-                {
-                    "pos": 1.0,
-                    "color": [
-                        1.0,
-                        1.0,
-                        1.0,
-                        1.0
-                    ]
-                }
-            ]
-        },
-        {
-            "enabled": false,
-            "gradient": [
-                {
-                    "pos": 0.0,
-                    "color": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ]
-                },
-                {
-                    "pos": 1.0,
-                    "color": [
-                        1.0,
-                        1.0,
-                        1.0,
-                        1.0
-                    ]
-                }
-            ]
-        }
-    ],
+    "color_modifiers": {
+        "distance": [
+            {
+                "position": 1,
+                "color": [
+                    255,
+                    255,
+                    255,
+                    255
+                ]
+            },
+            {
+                "position": 7.010526,
+                "color": [
+                    255,
+                    255,
+                    255,
+                    0
+                ]
+            },
+            {
+                "position": 12,
+                "color": [
+                    0,
+                    0,
+                    0,
+                    186
+                ]
+            }
+        ]
+    },
     "rules": [
         {
-            "when": [
-                [],
-                [
-                    0
-                ]
-            ],
-            "when_attrs": [
-                [
-                    {
-                        "attr": 0,
-                        "op": 3,
-                        "target": 1,
-                        "val": 12.0
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 1
+            },
+            "when": {
+                "[0,0]": {
+                    "expressions": {
+                        "distance": "< 12"
                     }
-                ],
-                []
-            ],
-            "then": [
-                0,
-                2
-            ],
-            "then_actions": [
-                null,
-                {
-                    "exprs": [
-                        "[0,0]",
-                        "",
-                        ""
-                    ]
-                }
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                1
-            ],
-            "sym_rot": true,
-            "chance": 80.0
-        },
-        {
-            "when": [
-                [],
-                [
-                    0
-                ]
-            ],
-            "when_attrs": [
-                [
-                    {
-                        "attr": 0,
-                        "op": 3,
-                        "target": 1,
-                        "val": 12.0
-                    }
-                ],
-                []
-            ],
-            "then": [
-                255,
-                2
-            ],
-            "then_actions": [
-                {
-                    "exprs": [
-                        "[0,0]",
-                        "",
-                        ""
-                    ]
                 },
-                {
-                    "exprs": [
-                        "[0,0] + 1",
-                        "",
-                        ""
+                "[0,1]": {
+                    "materials": [
+                        "empty"
                     ]
                 }
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                1
-            ],
-            "sym_rot": true
-        },
-        {
-            "when": [
-                [],
-                [
-                    2
-                ]
-            ],
-            "when_attrs": [
-                [
-                    {
-                        "attr": 0,
-                        "op": 3,
-                        "target": 1,
-                        "val": 12.0
-                    }
-                ],
-                [
-                    {
-                        "attr": 0,
-                        "op": 5,
-                        "target": 0,
-                        "val": 0.0
-                    }
-                ]
-            ],
-            "then": [
-                255,
-                2
-            ],
-            "then_actions": [
-                {
-                    "exprs": [
-                        "[0,0]",
-                        "",
-                        ""
-                    ]
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty"
                 },
-                {
-                    "exprs": [
-                        "[0,0] + 1",
-                        "",
-                        ""
-                    ]
+                "[0,1]": {
+                    "material": "red",
+                    "expressions": {
+                        "distance": "[0,0]"
+                    }
                 }
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                1
-            ],
-            "sym_rot": true
+            },
+            "symmetry": {
+                "rotate": true
+            },
+            "chance": 80
         },
         {
-            "when": [
-                [],
-                [
-                    0
-                ]
-            ],
-            "when_attrs": [
-                [
-                    {
-                        "attr": 0,
-                        "op": 3,
-                        "target": 1,
-                        "val": 12.0
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 1
+            },
+            "when": {
+                "[0,0]": {
+                    "expressions": {
+                        "distance": "< 12"
                     }
-                ],
-                []
-            ],
-            "then": [
-                0,
-                2
-            ],
-            "then_actions": [
-                null,
-                {
-                    "exprs": [
-                        "[0,0]",
-                        "",
-                        ""
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
                     ]
                 }
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                1
-            ],
-            "sym_rot": true
+            },
+            "then": {
+                "[0,0]": {
+                    "expressions": {
+                        "distance": "[0,0]"
+                    }
+                },
+                "[0,1]": {
+                    "material": "red",
+                    "expressions": {
+                        "distance": "[0,0] + 1"
+                    }
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            }
         },
         {
-            "when": [
-                []
-            ],
-            "when_attrs": [
-                [
-                    {
-                        "attr": 0,
-                        "op": 1,
-                        "target": 1,
-                        "val": 0.0
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 1
+            },
+            "when": {
+                "[0,0]": {
+                    "expressions": {
+                        "distance": "< 12"
                     }
-                ]
-            ],
-            "then": [
-                0
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                0
-            ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "red"
+                    ],
+                    "expressions": {
+                        "distance": "> [0,0] + 2"
+                    }
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "expressions": {
+                        "distance": "[0,0]"
+                    }
+                },
+                "[0,1]": {
+                    "material": "red",
+                    "expressions": {
+                        "distance": "[0,0] + 1"
+                    }
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            }
+        },
+        {
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 1
+            },
+            "when": {
+                "[0,0]": {
+                    "expressions": {
+                        "distance": "< 12"
+                    }
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty"
+                },
+                "[0,1]": {
+                    "material": "red",
+                    "expressions": {
+                        "distance": "[0,0]"
+                    }
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            }
+        },
+        {
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 0
+            },
+            "when": {
+                "[0,0]": {
+                    "expressions": {
+                        "distance": "== 0"
+                    }
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty"
+                }
+            }
         }
     ]
 }

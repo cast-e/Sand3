@@ -1,0 +1,54 @@
+.docs-page {
+  max-width: 1020px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 4rem;
+}
+
+.docs-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.docs-header-title {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+
+  h1 {
+    margin: 0;
+    font-size: 1.6rem;
+    font-weight: 700;
+  }
+}
+
+.docs-card {
+  background: var(--bg-surface, #1a1d24);
+  border: 1px solid var(--border-color, rgba(255, 255, 255, 0.08));
+  border-radius: 10px;
+  padding: 2rem 2.25rem;
+  overflow-x: auto;
+}
+
+.docs-status {
+  text-align: center;
+  padding: 3rem 1.5rem;
+  color: var(--text-muted, #9aa4b2);
+}
+
+.docs-error {
+  color: #f87171;
+}
+
+@media (max-width: 640px) {
+  .docs-page {
+    padding: 1.25rem 0.75rem 3rem;
+  }
+
+  .docs-card {
+    padding: 1.25rem 1rem;
+  }
+}

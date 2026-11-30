@@ -1,7 +1,6 @@
 #include "grid.hpp"
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
 #include <cstring>
 #include <thread>
@@ -24,10 +23,13 @@ uint32_t Grid::width = 1024;
 uint32_t Grid::height = 1024;
 int Grid::max_rule_radius_x = 2;
 int Grid::max_rule_radius_y = 2;
+Grid::RuleReachInfo Grid::rule_reach{};
 
 ProcessingMode Grid::processing_mode = ProcessingMode::CPU;
-std::vector<uint64_t> Grid::cells_storage;
-std::vector<uint64_t> Grid::next_cells_storage;
+std::vector<MaterialID> Grid::cells;
+std::vector<MaterialID> Grid::next_cells;
+std::vector<float> Grid::cell_attrs;
+std::vector<float> Grid::next_cell_attrs;
 std::vector<uint8_t> Grid::updated_cells;
 uint32_t Grid::num_active_threads = 0;
 std::unique_ptr<std::barrier<>> Grid::start_barrier;
@@ -49,230 +51,42 @@ bool Grid::heatmap_logarithmic = false;
 bool Grid::heatmap_custom_range = false;
 float Grid::heatmap_view_min = 0.0f;
 float Grid::heatmap_view_max = 255.0f;
-AttributeLayout Grid::attr_layout = AttributeLayout::Layout_3x16;
+uint8_t Grid::attr_count = 0;
 uint32_t Grid::attr_types = 0;
-CellBitLayout Grid::cell_layout{};
+std::array<float, MAX_ATTRIBUTES> Grid::attr_min = {};
+std::array<float, MAX_ATTRIBUTES> Grid::attr_max = {};
 
-void Grid::resize_storage_buffers(size_t cell_count, uint8_t stride_bytes) {
-	size_t total_bytes = cell_count * static_cast<size_t>(stride_bytes);
-	size_t u64_words = (total_bytes + 7) / 8;
-	if (u64_words == 0)
-		u64_words = 1;
-	cells_storage.resize(u64_words, 0);
-	next_cells_storage.resize(u64_words, 0);
+void Grid::resize_storage_buffers(size_t cell_count, uint8_t num_attrs) {
+	cells.resize(cell_count, 0);
+	next_cells.resize(cell_count, 0);
+	size_t total_attrs = cell_count * static_cast<size_t>(num_attrs);
+	cell_attrs.resize(total_attrs, 0.0f);
+	next_cell_attrs.resize(total_attrs, 0.0f);
 }
 
-static uint8_t compute_min_int_bits(const AttributeDefinition& attr) {
-	if (attr.min_val >= 0.0) {
-		uint64_t max_v = static_cast<uint64_t>(std::max(0.0, std::ceil(attr.max_val)));
-		if (max_v <= 1ULL)
-			return 1;
-		if (max_v >= 0xFFFFFFFFULL)
-			return 32;
-		uint8_t b = static_cast<uint8_t>(std::bit_width(max_v));
-		return std::clamp<uint8_t>(b, 1, 32);
-	} else {
-		int64_t min_v = static_cast<int64_t>(std::floor(attr.min_val));
-		int64_t max_v = static_cast<int64_t>(std::ceil(attr.max_val));
-		uint64_t neg_mag = (min_v < 0) ? static_cast<uint64_t>(-(min_v + 1)) : 0ULL;
-		uint64_t pos_mag = (max_v > 0) ? static_cast<uint64_t>(max_v) : 0ULL;
-		uint64_t mag = std::max(neg_mag, pos_mag);
-		if (mag >= 0x7FFFFFFFULL)
-			return 32;
-		uint8_t mag_bits = (mag == 0) ? 1 : static_cast<uint8_t>(std::bit_width(mag));
-		return std::clamp<uint8_t>(static_cast<uint8_t>(mag_bits + 1), 2, 32);
-	}
-}
-
-CellBitLayout Grid::compute_cell_layout() {
-	CellBitLayout layout{};
-	const auto& meta = SetManager::get_current_metadata();
-	const auto& attrs = meta.attributes;
-
-	MaterialID max_mat = MaterialManager::get_max_material_id();
-	uint8_t min_needed_mat_bits = (max_mat <= 1) ? 1 : static_cast<uint8_t>(std::bit_width(static_cast<uint32_t>(max_mat)));
-	min_needed_mat_bits = std::clamp<uint8_t>(min_needed_mat_bits, 1, 16);
-
-	if (min_needed_mat_bits <= 1)
-		layout.save_mat_bits = 1;
-	else if (min_needed_mat_bits <= 2)
-		layout.save_mat_bits = 2;
-	else if (min_needed_mat_bits <= 4)
-		layout.save_mat_bits = 4;
-	else if (min_needed_mat_bits <= 8)
-		layout.save_mat_bits = 8;
-	else
-		layout.save_mat_bits = 16;
-
-	layout.attr_count = static_cast<uint8_t>(std::min<size_t>(attrs.size(), 3));
-	layout.attr_types = 0;
-
-	for (size_t i = 0; i < layout.attr_count; ++i) {
-		layout.attr_min[i] = static_cast<float>(attrs[i].min_val);
-		layout.attr_max[i] = static_cast<float>(attrs[i].max_val);
+static void compute_attr_metadata(uint8_t& out_count, uint32_t& out_types, std::array<float, MAX_ATTRIBUTES>& out_min,
+								  std::array<float, MAX_ATTRIBUTES>& out_max) {
+	const auto& attrs = SetManager::get_current_metadata().attributes;
+	out_count = static_cast<uint8_t>(std::min<size_t>(attrs.size(), MAX_ATTRIBUTES));
+	out_types = 0;
+	out_min.fill(0.0f);
+	out_max.fill(0.0f);
+	for (size_t i = 0; i < out_count; ++i) {
+		out_min[i] = static_cast<float>(attrs[i].min_val);
+		out_max[i] = static_cast<float>(attrs[i].max_val);
 		if (attrs[i].type == AttributeType::Float) {
-			layout.attr_types |= (1u << i);
-		}
-		if (attrs[i].min_val >= 0.0) {
-			layout.attr_types |= (1u << (i + 4));
+			out_types |= (1u << i);
 		}
 	}
-
-	uint8_t mat_bits = 8;
-	if (meta.material_bit_override >= 1 && meta.material_bit_override <= 16) {
-		mat_bits = std::max<uint8_t>(min_needed_mat_bits, meta.material_bit_override);
-	} else if (layout.attr_count == 0) {
-		if (meta.bandwidth_mode == CellBandwidthMode::Compact) {
-			mat_bits = min_needed_mat_bits;
-		} else {
-			mat_bits = (max_mat >= 256) ? 16 : 8;
-		}
-	} else {
-		if (meta.bandwidth_mode == CellBandwidthMode::Compact ||
-			meta.bandwidth_mode == CellBandwidthMode::MaxPrecision) {
-			mat_bits = min_needed_mat_bits;
-		} else {
-			mat_bits = (max_mat >= 256) ? 16 : 8;
-		}
-	}
-
-	std::array<uint8_t, 3> abits = {0, 0, 0};
-	if (layout.attr_count > 0) {
-		if (meta.bandwidth_mode == CellBandwidthMode::Compact) {
-			for (size_t i = 0; i < layout.attr_count; ++i) {
-				if (attrs[i].bit_width >= 1 && attrs[i].bit_width <= 32) {
-					abits[i] = attrs[i].bit_width;
-				} else if (attrs[i].type == AttributeType::Int) {
-					abits[i] = compute_min_int_bits(attrs[i]);
-				} else {
-					abits[i] = 16;
-				}
-			}
-		} else if (meta.bandwidth_mode == CellBandwidthMode::MaxPrecision) {
-			uint8_t avail = static_cast<uint8_t>(63 - mat_bits);
-			uint8_t manual_sum = 0;
-			uint8_t auto_count = 0;
-			for (size_t i = 0; i < layout.attr_count; ++i) {
-				if (attrs[i].bit_width >= 1 && attrs[i].bit_width <= 32) {
-					abits[i] = attrs[i].bit_width;
-					manual_sum += abits[i];
-				} else if (attrs[i].type == AttributeType::Int) {
-					uint8_t needed = compute_min_int_bits(attrs[i]);
-					abits[i] = needed;
-					manual_sum += needed;
-				} else {
-					auto_count++;
-				}
-			}
-			if (auto_count > 0) {
-				int rem = static_cast<int>(avail) - static_cast<int>(manual_sum);
-				if (rem < auto_count)
-					rem = auto_count;
-				for (size_t i = 0; i < layout.attr_count; ++i) {
-					if (abits[i] == 0) {
-						uint8_t share = static_cast<uint8_t>(std::min<int>(32, rem / auto_count));
-						abits[i] = std::max<uint8_t>(1, share);
-						rem -= abits[i];
-						auto_count--;
-					}
-				}
-			} else {
-				// All attributes are Int or manual: if no manual override, give extra bits up to 32
-				int rem = static_cast<int>(avail) - static_cast<int>(manual_sum);
-				for (size_t i = 0; i < layout.attr_count && rem > 0; ++i) {
-					if (attrs[i].bit_width == 0 && abits[i] < 32) {
-						uint8_t add = static_cast<uint8_t>(std::min<int>(32 - abits[i], rem));
-						abits[i] += add;
-						rem -= add;
-					}
-				}
-			}
-		} else {
-			// Auto mode: balance precision and bandwidth automatically
-			for (size_t i = 0; i < layout.attr_count; ++i) {
-				if (attrs[i].bit_width >= 1 && attrs[i].bit_width <= 32) {
-					abits[i] = attrs[i].bit_width;
-				} else if (attrs[i].type == AttributeType::Int) {
-					uint8_t min_b = compute_min_int_bits(attrs[i]);
-					if (min_b <= 8)
-						abits[i] = 8;
-					else if (min_b <= 16)
-						abits[i] = 16;
-					else
-						abits[i] = 32;
-				} else {
-					if (layout.attr_count == 1)
-						abits[i] = 32;
-					else if (layout.attr_count == 2)
-						abits[i] = (i == 0) ? 32 : 16;
-					else
-						abits[i] = 16;
-				}
-			}
-
-			// In Auto mode, if shrinking mat_bits to min_needed_mat_bits allows fitting into a smaller
-			// GPU or CPU stride tier (e.g. <= 31 bits for 32-bit GPU cell or <= 63 bits when manual bits are large),
-			// automatically shrink mat_bits!
-			if (meta.material_bit_override == 0) {
-				uint16_t attr_sum = abits[0] + abits[1] + abits[2];
-				if ((mat_bits + attr_sum > 63 && min_needed_mat_bits + attr_sum <= 63) ||
-					(mat_bits + attr_sum > 31 && min_needed_mat_bits + attr_sum <= 31) ||
-					(mat_bits + attr_sum > 16 && min_needed_mat_bits + attr_sum <= 16) ||
-					(mat_bits + attr_sum > 8 && min_needed_mat_bits + attr_sum <= 8)) {
-					mat_bits = min_needed_mat_bits;
-				}
-			}
-		}
-	}
-
-	// Enforce total_data_bits <= 63 (leaving bit 63 for GPU updated flag)
-	uint16_t sum_attr = abits[0] + abits[1] + abits[2];
-	if (mat_bits + sum_attr > 63 && meta.material_bit_override == 0 && mat_bits > min_needed_mat_bits) {
-		uint16_t excess = (mat_bits + sum_attr) - 63;
-		uint8_t can_shrink = mat_bits - min_needed_mat_bits;
-		mat_bits -= static_cast<uint8_t>(std::min<uint16_t>(excess, can_shrink));
-	}
-	while (mat_bits + abits[0] + abits[1] + abits[2] > 63) {
-		size_t max_i = 0;
-		for (size_t i = 1; i < layout.attr_count; ++i) {
-			if (abits[i] > abits[max_i])
-				max_i = i;
-		}
-		if (abits[max_i] <= 1)
-			break;
-		abits[max_i]--;
-	}
-
-	layout.mat_bits = mat_bits;
-	layout.attr_bits = abits;
-	uint8_t cur_offset = mat_bits;
-	for (size_t i = 0; i < 3; ++i) {
-		layout.attr_offsets[i] = cur_offset;
-		cur_offset += abits[i];
-	}
-	layout.total_data_bits = cur_offset;
-
-	if (layout.total_data_bits <= 8)
-		layout.cpu_stride_bytes = 1;
-	else if (layout.total_data_bits <= 16)
-		layout.cpu_stride_bytes = 2;
-	else if (layout.total_data_bits <= 32)
-		layout.cpu_stride_bytes = 4;
-	else
-		layout.cpu_stride_bytes = 8;
-
-	layout.gpu_stride_u32 = (layout.total_data_bits <= 31) ? 1 : 2;
-	return layout;
 }
 
 void Grid::init() {
 	if (!workers.empty()) {
 		shutdown();
 	}
-	cell_layout = compute_cell_layout();
-	attr_types = cell_layout.attr_types;
+	compute_attr_metadata(attr_count, attr_types, attr_min, attr_max);
 	num_active_threads = std::max(1u, Grid::get_num_strips_y() / 2);
-	resize_storage_buffers(Grid::get_size(), cell_layout.cpu_stride_bytes);
+	resize_storage_buffers(Grid::get_size(), attr_count);
 	updated_cells.assign(Grid::get_size(), 0);
 
 	clear();
@@ -333,50 +147,39 @@ bool Grid::resize(uint32_t new_width, uint32_t new_height, bool preserve_content
 	}
 
 	Cell empty_cell = make_empty_cell();
-	const uint8_t stride = cell_layout.cpu_stride_bytes;
 	const size_t new_total = static_cast<size_t>(new_width) * new_height;
-	const size_t new_u64_words = std::max<size_t>(1, (new_total * stride + 7) / 8);
-	std::vector<uint64_t> new_storage(new_u64_words, 0);
+	std::vector<MaterialID> new_cells(new_total, empty_cell.material);
+	std::vector<float> new_attrs(new_total * attr_count, 0.0f);
 
-	auto write_to_buf = [stride](void* buf, size_t idx, uint64_t raw) {
-		switch (stride) {
-			case 1:
-				static_cast<uint8_t*>(buf)[idx] = static_cast<uint8_t>(raw);
-				break;
-			case 2:
-				static_cast<uint16_t*>(buf)[idx] = static_cast<uint16_t>(raw);
-				break;
-			case 4:
-				static_cast<uint32_t*>(buf)[idx] = static_cast<uint32_t>(raw);
-				break;
-			default:
-				static_cast<uint64_t*>(buf)[idx] = raw;
-				break;
-		}
-	};
-
-	if (empty_cell.raw != 0) {
+	if (attr_count > 0) {
 		for (size_t i = 0; i < new_total; ++i) {
-			write_to_buf(new_storage.data(), i, empty_cell.raw);
+			float* dst = &new_attrs[i * attr_count];
+			for (uint8_t a = 0; a < attr_count; ++a) {
+				dst[a] = empty_cell.attrs[a];
+			}
 		}
 	}
 
-	if (preserve_content && !cells_storage.empty()) {
+	if (preserve_content && !cells.empty()) {
 		uint32_t copy_w = std::min(width, new_width);
 		uint32_t copy_h = std::min(height, new_height);
-		uint8_t* dst_bytes = reinterpret_cast<uint8_t*>(new_storage.data());
-		const uint8_t* src_bytes = reinterpret_cast<const uint8_t*>(cells_storage.data());
 		for (uint32_t y = 0; y < copy_h; ++y) {
-			std::memcpy(dst_bytes + (static_cast<size_t>(y) * new_width) * stride,
-						src_bytes + (static_cast<size_t>(y) * width) * stride,
-						static_cast<size_t>(copy_w) * stride);
+			std::memcpy(&new_cells[static_cast<size_t>(y) * new_width], &cells[static_cast<size_t>(y) * width],
+						static_cast<size_t>(copy_w) * sizeof(MaterialID));
+			if (attr_count > 0 && !cell_attrs.empty()) {
+				std::memcpy(&new_attrs[static_cast<size_t>(y) * new_width * attr_count],
+							&cell_attrs[static_cast<size_t>(y) * width * attr_count],
+							static_cast<size_t>(copy_w) * attr_count * sizeof(float));
+			}
 		}
 	}
 
 	width = new_width;
 	height = new_height;
-	cells_storage = std::move(new_storage);
-	next_cells_storage.assign(new_u64_words, 0);
+	cells = std::move(new_cells);
+	next_cells.assign(new_total, 0);
+	cell_attrs = std::move(new_attrs);
+	next_cell_attrs.assign(new_total * attr_count, 0.0f);
 	updated_cells.assign(new_total, 0);
 	mutation_id++;
 
@@ -460,6 +263,7 @@ void Grid::sync_to_gpu() {
 	if (!Vulkan::is_available()) {
 		return;
 	}
+	Vulkan::ensure_grid_buffers();
 	Vulkan::upload_grid_from_cpu();
 	gpu_needs_upload = false;
 	gpu_data_valid = true;
@@ -545,16 +349,18 @@ void Grid::worker_thread(const uint32_t thread_id) {
 		const uint32_t total_strips = Grid::get_num_strips_y();
 		const uint32_t gw = Grid::get_width();
 		const uint32_t gh = Grid::get_height();
-		const size_t stride = Grid::cell_layout.cpu_stride_bytes;
-		uint8_t* dst_bytes = reinterpret_cast<uint8_t*>(next_cells_storage.data());
-		const uint8_t* src_bytes = reinterpret_cast<const uint8_t*>(cells_storage.data());
+		const uint8_t ac = Grid::attr_count;
 
 		for (uint32_t sy = thread_id; sy < total_strips; sy += num_active_threads) {
 			const uint32_t y_start = sy * 16;
 			const uint32_t y_end = std::min(gh, y_start + 16);
 			const size_t cell_offset = static_cast<size_t>(y_start) * gw;
 			const size_t cell_count = static_cast<size_t>(y_end - y_start) * gw;
-			std::memcpy(dst_bytes + cell_offset * stride, src_bytes + cell_offset * stride, cell_count * stride);
+			std::memcpy(next_cells.data() + cell_offset, cells.data() + cell_offset, cell_count * sizeof(MaterialID));
+			if (ac > 0) {
+				std::memcpy(next_cell_attrs.data() + cell_offset * ac, cell_attrs.data() + cell_offset * ac,
+							cell_count * ac * sizeof(float));
+			}
 			std::memset(updated_cells.data() + cell_offset, 0, cell_count);
 		}
 		copy_barrier->arrive_and_wait();
@@ -564,31 +370,21 @@ void Grid::worker_thread(const uint32_t thread_id) {
 		const bool reverse_y = (sim_step_count % 2 == 1);
 		const bool swap_phases = (sim_step_count % 2 == 1);
 
-		for (uint32_t p_id = 0; p_id < 2; ++p_id) {
-			const uint32_t target_sy_mod = swap_phases ? (1 - p_id) : p_id;
+		const uint32_t span_y = static_cast<uint32_t>(std::max(1, rule_reach.static_neg_y + rule_reach.static_pos_y));
+		const uint32_t num_phases = std::min(total_strips, std::max(2u, (span_y + 15u) / 16u + 1u));
+
+		for (uint32_t p_id = 0; p_id < num_phases; ++p_id) {
+			const uint32_t target_sy_mod = swap_phases ? (num_phases - 1u - p_id) : p_id;
 
 			uint32_t strip_idx_in_phase = 0;
 			for (uint32_t sy_id = 0; sy_id < total_strips; ++sy_id) {
 				const uint32_t sy = reverse_y ? (total_strips - 1 - sy_id) : sy_id;
-				if (sy % 2 != target_sy_mod) {
+				if (sy % num_phases != target_sy_mod) {
 					continue;
 				}
 
 				if (strip_idx_in_phase % num_active_threads == thread_id) {
-					switch (stride) {
-						case 1:
-							update_strip_1d_t<uint8_t>(sy, reverse_x, reverse_y, local_changed);
-							break;
-						case 2:
-							update_strip_1d_t<uint16_t>(sy, reverse_x, reverse_y, local_changed);
-							break;
-						case 4:
-							update_strip_1d_t<uint32_t>(sy, reverse_x, reverse_y, local_changed);
-							break;
-						default:
-							update_strip_1d_t<uint64_t>(sy, reverse_x, reverse_y, local_changed);
-							break;
-					}
+					update_strip_1d(sy, reverse_x, reverse_y, local_changed);
 				}
 				strip_idx_in_phase++;
 			}
@@ -600,96 +396,181 @@ void Grid::worker_thread(const uint32_t thread_id) {
 	}
 }
 
-template <typename CellWord>
-bool Grid::apply_compiled_rules_t(const std::vector<CompiledRule>& rules, const uint32_t cx, const uint32_t cy,
-								  const bool is_fast_path, uint32_t& local_changed) {
+bool Grid::apply_compiled_rules(const std::vector<CompiledRuleGroup>& rule_groups, const uint32_t cx, const uint32_t cy,
+								const bool is_fast_path, uint32_t& local_changed) {
 	bool any_match_found = false;
 	const uint32_t center_id = cy * Grid::get_width() + cx;
 
-	for (const CompiledRule& cur : rules) {
-		if (xorshift32() % (100 * 1000) >= static_cast<uint32_t>(cur.chance * 1000))
-			continue;
+	static const uint8_t perms3[6][3] = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
+	static const uint8_t perms4[24][4] = {
+		{0, 1, 2, 3}, {0, 1, 3, 2}, {0, 2, 1, 3}, {0, 2, 3, 1}, {0, 3, 1, 2}, {0, 3, 2, 1}, {1, 0, 2, 3}, {1, 0, 3, 2},
+		{1, 2, 0, 3}, {1, 2, 3, 0}, {1, 3, 0, 2}, {1, 3, 2, 0}, {2, 0, 1, 3}, {2, 0, 3, 1}, {2, 1, 0, 3}, {2, 1, 3, 0},
+		{2, 3, 0, 1}, {2, 3, 1, 0}, {3, 0, 1, 2}, {3, 0, 2, 1}, {3, 1, 0, 2}, {3, 1, 2, 0}, {3, 2, 0, 1}, {3, 2, 1, 0}};
+
+	auto try_variant = [&](const CompiledRuleVariant& rule) -> bool {
+		if (rule.has_dynamic_expansion) {
+			return Grid::try_apply_rule_dynamic(rule, cx, cy, local_changed);
+		}
+		if (is_fast_path) {
+			return Grid::try_apply_rule_fast(rule, center_id, local_changed);
+		}
+		return Grid::try_apply_rule_safe(rule, cx, cy, local_changed);
+	};
+
+	auto eval_single_rule = [&](const CompiledRule& cur) -> bool {
+		if (cur.chance < 100.0f && (xorshift32() % (100 * 100000) >= static_cast<uint32_t>(cur.chance * 100000))) {
+			return false;
+		}
 
 		const size_t num_variants = cur.variants.size();
 		bool match_found = false;
 
 		if (num_variants == 1) {
-			const CompiledRuleVariant& rule = cur.variants[0];
-			if (is_fast_path) {
-				match_found = Grid::try_apply_rule_fast_t<CellWord>(rule, center_id, local_changed);
-			} else {
-				match_found = Grid::try_apply_rule_safe_t<CellWord>(rule, cx, cy, local_changed);
-			}
+			match_found = try_variant(cur.variants[0]);
 		} else if (num_variants == 2) {
 			const uint32_t start_id = xorshift32() & 1;
 			for (uint32_t step = 0; step < 2; ++step) {
-				const CompiledRuleVariant& rule = cur.variants[(start_id + step) & 1];
-				if (is_fast_path) {
-					if (Grid::try_apply_rule_fast_t<CellWord>(rule, center_id, local_changed)) {
-						match_found = true;
-						if (!cur.multi_apply) {
-							break;
-						}
-					}
-				} else {
-					if (Grid::try_apply_rule_safe_t<CellWord>(rule, cx, cy, local_changed)) {
-						match_found = true;
-						if (!cur.multi_apply) {
-							break;
-						}
+				if (try_variant(cur.variants[(start_id + step) & 1])) {
+					match_found = true;
+					if (!cur.multi_apply) {
+						break;
 					}
 				}
 			}
 		} else if (num_variants == 4) {
-			static const uint8_t perms[24][4] = {{0, 1, 2, 3}, {0, 1, 3, 2}, {0, 2, 1, 3}, {0, 2, 3, 1}, {0, 3, 1, 2},
-												 {0, 3, 2, 1}, {1, 0, 2, 3}, {1, 0, 3, 2}, {1, 2, 0, 3}, {1, 2, 3, 0},
-												 {1, 3, 0, 2}, {1, 3, 2, 0}, {2, 0, 1, 3}, {2, 0, 3, 1}, {2, 1, 0, 3},
-												 {2, 1, 3, 0}, {2, 3, 0, 1}, {2, 3, 1, 0}, {3, 0, 1, 2}, {3, 0, 2, 1},
-												 {3, 1, 0, 2}, {3, 1, 2, 0}, {3, 2, 0, 1}, {3, 2, 1, 0}};
 			uint32_t perm_id = xorshift32() % 24;
 			for (uint32_t step = 0; step < 4; ++step) {
-				const CompiledRuleVariant& rule = cur.variants[perms[perm_id][step]];
-				if (is_fast_path) {
-					if (Grid::try_apply_rule_fast_t<CellWord>(rule, center_id, local_changed)) {
-						match_found = true;
-						if (!cur.multi_apply) {
-							break;
-						}
-					}
-				} else {
-					if (Grid::try_apply_rule_safe_t<CellWord>(rule, cx, cy, local_changed)) {
-						match_found = true;
-						if (!cur.multi_apply) {
-							break;
-						}
+				if (try_variant(cur.variants[perms4[perm_id][step]])) {
+					match_found = true;
+					if (!cur.multi_apply) {
+						break;
 					}
 				}
 			}
 		} else if (num_variants > 0) {
 			const uint32_t start_id = xorshift32() % num_variants;
 			for (uint32_t step = 0; step < num_variants; ++step) {
-				const CompiledRuleVariant& rule = cur.variants[(start_id + step) % num_variants];
-				if (is_fast_path) {
-					if (Grid::try_apply_rule_fast_t<CellWord>(rule, center_id, local_changed)) {
-						match_found = true;
-						if (!cur.multi_apply) {
-							break;
-						}
-					}
-				} else {
-					if (Grid::try_apply_rule_safe_t<CellWord>(rule, cx, cy, local_changed)) {
-						match_found = true;
-						if (!cur.multi_apply) {
-							break;
-						}
+				if (try_variant(cur.variants[(start_id + step) % num_variants])) {
+					match_found = true;
+					if (!cur.multi_apply) {
+						break;
 					}
 				}
 			}
 		}
+		return match_found;
+	};
 
-		if (match_found) {
+	auto eval_group = [&](auto&& self_eval_group, const CompiledRuleGroup& grp) -> bool {
+		if (grp.chance < 100.0f && (xorshift32() % (100 * 100000) >= static_cast<uint32_t>(grp.chance * 100000))) {
+			return false;
+		}
+
+		const size_t n = grp.children.size();
+		if (n == 0) {
+			return false;
+		}
+
+		auto eval_child = [&](size_t idx, bool& out_continue) -> bool {
+			const auto& child = grp.children[idx];
+			if (child.is_group) {
+				out_continue = child.group.continue_to_next;
+				return self_eval_group(self_eval_group, child.group);
+			}
+			out_continue = child.rule.continue_to_next;
+			return eval_single_rule(child.rule);
+		};
+
+		bool group_matched = false;
+		bool child_cont = false;
+		if (n == 1) {
+			group_matched = eval_child(0, child_cont);
+		} else if (!grp.random_order) {
+			for (size_t i = 0; i < n; ++i) {
+				if (eval_child(i, child_cont)) {
+					group_matched = true;
+					if (!grp.run_all && !child_cont) {
+						break;
+					}
+				}
+			}
+		} else if (n == 2) {
+			const size_t start_i = xorshift32() & 1;
+			for (size_t step = 0; step < 2; ++step) {
+				const size_t idx = (start_i + step) & 1;
+				if (eval_child(idx, child_cont)) {
+					group_matched = true;
+					if (!grp.run_all && !child_cont) {
+						break;
+					}
+				}
+			}
+		} else if (n == 3) {
+			const uint32_t perm_id = xorshift32() % 6;
+			for (size_t step = 0; step < 3; ++step) {
+				const size_t idx = perms3[perm_id][step];
+				if (eval_child(idx, child_cont)) {
+					group_matched = true;
+					if (!grp.run_all && !child_cont) {
+						break;
+					}
+				}
+			}
+		} else if (n == 4) {
+			const uint32_t perm_id = xorshift32() % 24;
+			for (size_t step = 0; step < 4; ++step) {
+				const size_t idx = perms4[perm_id][step];
+				if (eval_child(idx, child_cont)) {
+					group_matched = true;
+					if (!grp.run_all && !child_cont) {
+						break;
+					}
+				}
+			}
+		} else if (n <= 32) {
+			uint8_t order[32];
+			for (size_t i = 0; i < n; ++i) {
+				order[i] = static_cast<uint8_t>(i);
+			}
+			for (size_t i = n - 1; i > 0; --i) {
+				size_t j = xorshift32() % (i + 1);
+				std::swap(order[i], order[j]);
+			}
+			for (size_t step = 0; step < n; ++step) {
+				const size_t idx = order[step];
+				if (eval_child(idx, child_cont)) {
+					group_matched = true;
+					if (!grp.run_all && !child_cont) {
+						break;
+					}
+				}
+			}
+		} else {
+			std::vector<size_t> order_vec(n);
+			for (size_t i = 0; i < n; ++i) {
+				order_vec[i] = i;
+			}
+			for (size_t i = n - 1; i > 0; --i) {
+				size_t j = xorshift32() % (i + 1);
+				std::swap(order_vec[i], order_vec[j]);
+			}
+			for (size_t step = 0; step < n; ++step) {
+				const size_t idx = order_vec[step];
+				if (eval_child(idx, child_cont)) {
+					group_matched = true;
+					if (!grp.run_all && !child_cont) {
+						break;
+					}
+				}
+			}
+		}
+		return group_matched;
+	};
+
+	for (const CompiledRuleGroup& grp : rule_groups) {
+		if (eval_group(eval_group, grp)) {
 			any_match_found = true;
-			if (!cur.continue_to_next) {
+			if (!grp.continue_to_next) {
 				break;
 			}
 		}
@@ -698,14 +579,12 @@ bool Grid::apply_compiled_rules_t(const std::vector<CompiledRule>& rules, const 
 	return any_match_found;
 }
 
-template <typename CellWord>
-void Grid::update_strip_1d_t(const uint32_t sy, const bool reverse_x, const bool reverse_y, uint32_t& local_changed) {
+void Grid::update_strip_1d(const uint32_t sy, const bool reverse_x, const bool reverse_y, uint32_t& local_changed) {
 	const uint32_t gw = Grid::get_width();
 	const uint32_t gh = Grid::get_height();
 	const uint32_t y_start = sy * 16;
 	const uint32_t y_end = std::min(gh, y_start + 16);
-	const CellWord* cur_cells = reinterpret_cast<const CellWord*>(cells_storage.data());
-	const uint64_t mat_mask = (1ULL << cell_layout.mat_bits) - 1ULL;
+	const MaterialID* cur_cells = cells.data();
 
 	for (uint32_t y = 0; y < (y_end - y_start); ++y) {
 		for (uint32_t x = 0; x < gw; ++x) {
@@ -716,32 +595,32 @@ void Grid::update_strip_1d_t(const uint32_t sy, const bool reverse_x, const bool
 			if (updated_cells[center_id])
 				continue;
 
-			const MaterialID mat = static_cast<MaterialID>(static_cast<uint64_t>(cur_cells[center_id]) & mat_mask);
-			const auto& rules = MaterialManager::get_runtime_material(mat).rules;
-			if (rules.empty())
+			const MaterialID mat = cur_cells[center_id];
+			const auto& rule_groups = MaterialManager::get_runtime_material(mat).rule_groups;
+			if (rule_groups.empty())
 				continue;
 
-			const bool is_fast_path = (cx >= static_cast<uint32_t>(max_rule_radius_x) &&
-									   cx < gw - static_cast<uint32_t>(max_rule_radius_x) &&
-									   cy >= static_cast<uint32_t>(max_rule_radius_y) &&
-									   cy < gh - static_cast<uint32_t>(max_rule_radius_y));
+			const bool is_fast_path =
+				(cx >= static_cast<uint32_t>(max_rule_radius_x) && cx < gw - static_cast<uint32_t>(max_rule_radius_x) &&
+				 cy >= static_cast<uint32_t>(max_rule_radius_y) && cy < gh - static_cast<uint32_t>(max_rule_radius_y));
 
-			apply_compiled_rules_t<CellWord>(rules, cx, cy, is_fast_path, local_changed);
+			apply_compiled_rules(rule_groups, cx, cy, is_fast_path, local_changed);
 		}
 	}
 }
 
 template <typename F>
-inline static bool eval_compiled_condition(const CompiledCondition& cc, const Cell& target_cell,
-										   const Cell& center_cell, const std::vector<AttributeDefinition>& set_attrs,
-										   F&& get_attr) {
+inline static bool eval_compiled_condition(const CompiledCondition& cc, const float* target_attrs,
+										   const float* center_attrs, F&& get_attr,
+										   const ExprEvalContext& ctx = ExprEvalContext{}) {
 	if (cc.op == CompareOp::None)
 		return true;
-	float val = target_cell.get_attr_f(cc.attr_index);
-	float center_val = center_cell.get_attr_f(cc.attr_index);
-	float min_v = (cc.attr_index < set_attrs.size()) ? static_cast<float>(set_attrs[cc.attr_index].min_val) : -1e9f;
-	float max_v = (cc.attr_index < set_attrs.size()) ? static_cast<float>(set_attrs[cc.attr_index].max_val) : 1e9f;
-	float target_val = eval_expr_fast(cc.expr_ops, val, center_val, min_v, max_v, cc.attr_index, get_attr);
+	float val = target_attrs[cc.attr_index];
+	float center_val = center_attrs[cc.attr_index];
+	float min_v = Grid::attr_min[cc.attr_index];
+	float max_v = Grid::attr_max[cc.attr_index];
+	float target_val =
+		ExpressionManager::evaluate_fast(cc.expr_ops, val, center_val, min_v, max_v, cc.attr_index, get_attr, ctx);
 	switch (cc.op) {
 		case CompareOp::Equal:
 			return std::abs(val - target_val) < 1e-4f;
@@ -761,18 +640,14 @@ inline static bool eval_compiled_condition(const CompiledCondition& cc, const Ce
 	return true;
 }
 
-template <typename CellWord>
-bool Grid::try_apply_rule_fast_t(const CompiledRuleVariant& rule, const uint32_t center_id, uint32_t& local_changed) {
-	const CellWord* cur_cells = reinterpret_cast<const CellWord*>(cells_storage.data());
-	CellWord* nxt_cells = reinterpret_cast<CellWord*>(next_cells_storage.data());
-	const CellBitLayout& layout = cell_layout;
-	const uint64_t mat_mask = (1ULL << layout.mat_bits) - 1ULL;
+bool Grid::try_apply_rule_fast(const CompiledRuleVariant& rule, const uint32_t center_id, uint32_t& local_changed) {
+	const MaterialID* cur_cells = cells.data();
+	MaterialID* nxt_cells = next_cells.data();
+	const uint8_t ac = attr_count;
 
-	// Ultra-fast path when rule and set have no attribute logic
-	if (!rule.has_attribute_logic && layout.attr_count == 0) [[likely]] {
+	if (!rule.has_attribute_logic && ac == 0) [[likely]] {
 		for (const auto& cond : rule.conditions) {
-			MaterialID m = static_cast<MaterialID>(static_cast<uint64_t>(cur_cells[center_id + cond.offset]) & mat_mask);
-			if (!cond.is_allowed(m)) {
+			if (!cond.is_allowed(cur_cells[center_id + cond.offset])) {
 				return false;
 			}
 		}
@@ -784,7 +659,7 @@ bool Grid::try_apply_rule_fast_t(const CompiledRuleVariant& rule, const uint32_t
 		for (const auto& act : rule.actions) {
 			uint32_t target_id = center_id + act.offset;
 			if (act.target_material != MATERIAL_NONE) {
-				nxt_cells[target_id] = static_cast<CellWord>(act.target_material & mat_mask);
+				nxt_cells[target_id] = act.target_material;
 			}
 			if (act.updated) {
 				updated_cells[target_id] = 1;
@@ -798,32 +673,52 @@ bool Grid::try_apply_rule_fast_t(const CompiledRuleVariant& rule, const uint32_t
 
 	const uint32_t gw = Grid::get_width();
 	const uint32_t gh = Grid::get_height();
-	const Cell saved_center{static_cast<uint64_t>(nxt_cells[center_id])};
+	float* nxt_attrs = next_cell_attrs.data();
+
+	std::array<float, MAX_ATTRIBUTES> saved_center_attrs = {};
+	if (ac > 0) {
+		const float* src = &nxt_attrs[static_cast<size_t>(center_id) * ac];
+		for (uint8_t a = 0; a < ac; ++a) {
+			saved_center_attrs[a] = src[a];
+		}
+	}
+
 	const auto& set_attrs = SetManager::get_current_metadata().attributes;
 	uint32_t cx = center_id % gw;
 	uint32_t cy = center_id / gw;
-	auto get_attr = [&](int8_t dx, int8_t dy, uint8_t attr_i) -> float {
+	auto get_attr = [&](int dx, int dy, uint8_t attr_i) -> float {
+		if (attr_i >= ac) {
+			return 0.0f;
+		}
 		if (dx == 0 && dy == 0) {
-			return saved_center.get_attr_f(attr_i, layout);
+			return saved_center_attrs[attr_i];
 		}
 		int64_t sx = static_cast<int64_t>(cx) + dx;
 		int64_t sy = static_cast<int64_t>(cy) + dy;
 		if (sx >= 0 && sx < static_cast<int64_t>(gw) && sy >= 0 && sy < static_cast<int64_t>(gh)) {
 			uint32_t s_id = static_cast<uint32_t>(sy) * gw + static_cast<uint32_t>(sx);
-			return Cell{static_cast<uint64_t>(nxt_cells[s_id])}.get_attr_f(attr_i, layout);
+			return nxt_attrs[static_cast<size_t>(s_id) * ac + attr_i];
 		}
 		return (attr_i < set_attrs.size()) ? static_cast<float>(set_attrs[attr_i].default_val) : 0.0f;
 	};
 
+	ExprEvalContext ctx;
+	ctx.world_x = static_cast<int>(cx);
+	ctx.world_y = static_cast<int>(cy);
+	ctx.rng_state = &xorshift32_state;
+
 	for (const auto& cond : rule.conditions) {
-		const Cell c{static_cast<uint64_t>(cur_cells[center_id + cond.offset])};
-		if (!cond.is_allowed(c.get_material(layout))) {
+		uint32_t cond_id = center_id + cond.offset;
+		if (!cond.is_allowed(cur_cells[cond_id])) {
 			return false;
 		}
-		if (cond.has_attr_cond) {
-			const Cell target_c{static_cast<uint64_t>(nxt_cells[center_id + cond.offset])};
-			for (size_t a = 0; a < layout.attr_count; ++a) {
-				if (!eval_compiled_condition(cond.attr_conds[a], target_c, saved_center, set_attrs, get_attr)) {
+		if (cond.has_attr_cond && ac > 0) {
+			ctx.cur_dx = static_cast<int>(cond.dx);
+			ctx.cur_dy = static_cast<int>(cond.dy);
+			const float* target_attrs = &nxt_attrs[static_cast<size_t>(cond_id) * ac];
+			for (size_t a = 0; a < ac; ++a) {
+				if (!eval_compiled_condition(cond.attr_conds[a], target_attrs, saved_center_attrs.data(), get_attr,
+											 ctx)) {
 					return false;
 				}
 			}
@@ -831,8 +726,7 @@ bool Grid::try_apply_rule_fast_t(const CompiledRuleVariant& rule, const uint32_t
 	}
 
 	for (const auto& act : rule.actions) {
-		uint32_t target_id = center_id + act.offset;
-		if (updated_cells[target_id]) {
+		if (updated_cells[center_id + act.offset]) {
 			return false;
 		}
 	}
@@ -840,11 +734,11 @@ bool Grid::try_apply_rule_fast_t(const CompiledRuleVariant& rule, const uint32_t
 	struct StagedAction {
 		uint32_t target_id;
 		MaterialID target_material;
-		float attr_vals[3];
-		bool has_attr[3];
+		float attr_vals[MAX_ATTRIBUTES];
+		bool has_attr[MAX_ATTRIBUTES];
 		bool updated;
 	};
-	std::array<StagedAction, 100> staged;
+	std::array<StagedAction, 100> staged{};
 	size_t num_staged = 0;
 
 	for (const auto& act : rule.actions) {
@@ -856,41 +750,48 @@ bool Grid::try_apply_rule_fast_t(const CompiledRuleVariant& rule, const uint32_t
 		sa.target_material = act.target_material;
 		sa.updated = act.updated;
 
-		const Cell target_c{static_cast<uint64_t>(nxt_cells[target_id])};
-		for (size_t a = 0; a < 3; ++a) {
-			sa.has_attr[a] = false;
-			if (a >= layout.attr_count || act.attr_expr_ops[a].empty())
-				continue;
-			float min_v = layout.attr_min[a];
-			float max_v = layout.attr_max[a];
-			float s_val = target_c.get_attr_f(a, layout);
-			float c_val = saved_center.get_attr_f(a, layout);
-			sa.attr_vals[a] =
-				eval_expr_fast(act.attr_expr_ops[a], s_val, c_val, min_v, max_v, static_cast<uint8_t>(a), get_attr);
-			sa.has_attr[a] = true;
+		if (ac > 0) {
+			ctx.cur_dx = static_cast<int>(act.dx);
+			ctx.cur_dy = static_cast<int>(act.dy);
+			const float* target_attrs = &nxt_attrs[static_cast<size_t>(target_id) * ac];
+			for (size_t a = 0; a < ac; ++a) {
+				if (act.attr_expr_ops[a].empty()) {
+					sa.has_attr[a] = false;
+					continue;
+				}
+				float min_v = attr_min[a];
+				float max_v = attr_max[a];
+				float s_val = target_attrs[a];
+				float c_val = saved_center_attrs[a];
+				sa.attr_vals[a] = ExpressionManager::evaluate_fast(act.attr_expr_ops[a], s_val, c_val, min_v, max_v,
+																   static_cast<uint8_t>(a), get_attr, ctx);
+				sa.has_attr[a] = true;
+			}
 		}
 	}
 
 	for (size_t i = 0; i < num_staged; ++i) {
 		const auto& sa = staged[i];
-		Cell dst_c{static_cast<uint64_t>(nxt_cells[sa.target_id])};
+		float* dst_attrs = (ac > 0) ? &nxt_attrs[static_cast<size_t>(sa.target_id) * ac] : nullptr;
 		if (sa.target_material != MATERIAL_NONE) {
-			if (sa.target_material != dst_c.get_material(layout)) {
-				dst_c.set_material(sa.target_material, layout);
-				if (layout.attr_count > 0) {
+			if (sa.target_material != nxt_cells[sa.target_id]) {
+				nxt_cells[sa.target_id] = sa.target_material;
+				if (ac > 0) {
 					const auto& def = MaterialManager::get_material(sa.target_material);
-					for (size_t a = 0; a < layout.attr_count; ++a) {
-						dst_c.set_attr_f(a, static_cast<float>(def.default_attributes[a]), layout);
+					for (size_t a = 0; a < ac; ++a) {
+						float val = static_cast<float>(def.default_attributes[a]);
+						bool is_float = ((attr_types >> a) & 1u) != 0u;
+						dst_attrs[a] = is_float ? val : std::round(val);
 					}
 				}
 			}
 		}
-		for (size_t a = 0; a < layout.attr_count; ++a) {
+		for (size_t a = 0; a < ac; ++a) {
 			if (sa.has_attr[a]) {
-				dst_c.set_attr_f(a, sa.attr_vals[a], layout);
+				bool is_float = ((attr_types >> a) & 1u) != 0u;
+				dst_attrs[a] = is_float ? sa.attr_vals[a] : std::round(sa.attr_vals[a]);
 			}
 		}
-		nxt_cells[sa.target_id] = static_cast<CellWord>(dst_c.raw);
 		if (sa.updated) {
 			updated_cells[sa.target_id] = 1;
 		}
@@ -901,30 +802,45 @@ bool Grid::try_apply_rule_fast_t(const CompiledRuleVariant& rule, const uint32_t
 	return true;
 }
 
-template <typename CellWord>
-bool Grid::try_apply_rule_safe_t(const CompiledRuleVariant& rule, const uint32_t x, const uint32_t y,
-								 uint32_t& local_changed) {
-	const CellWord* cur_cells = reinterpret_cast<const CellWord*>(cells_storage.data());
-	CellWord* nxt_cells = reinterpret_cast<CellWord*>(next_cells_storage.data());
-	const CellBitLayout& layout = cell_layout;
+bool Grid::try_apply_rule_safe(const CompiledRuleVariant& rule, const uint32_t x, const uint32_t y,
+							   uint32_t& local_changed) {
+	const MaterialID* cur_cells = cells.data();
+	MaterialID* nxt_cells = next_cells.data();
+	float* nxt_attrs = next_cell_attrs.data();
+	const uint8_t ac = attr_count;
 	const uint32_t gw = Grid::get_width();
 	const uint32_t gh = Grid::get_height();
 	const uint32_t center_id = y * gw + x;
 
-	const Cell saved_center{static_cast<uint64_t>(nxt_cells[center_id])};
+	std::array<float, MAX_ATTRIBUTES> saved_center_attrs = {};
+	if (ac > 0) {
+		const float* src = &nxt_attrs[static_cast<size_t>(center_id) * ac];
+		for (uint8_t a = 0; a < ac; ++a) {
+			saved_center_attrs[a] = src[a];
+		}
+	}
+
 	const auto& set_attrs = SetManager::get_current_metadata().attributes;
-	auto get_attr = [&](int8_t dx, int8_t dy, uint8_t attr_i) -> float {
+	auto get_attr = [&](int dx, int dy, uint8_t attr_i) -> float {
+		if (attr_i >= ac) {
+			return 0.0f;
+		}
 		if (dx == 0 && dy == 0) {
-			return saved_center.get_attr_f(attr_i, layout);
+			return saved_center_attrs[attr_i];
 		}
 		int64_t sx = static_cast<int64_t>(x) + dx;
 		int64_t sy = static_cast<int64_t>(y) + dy;
 		if (sx >= 0 && sx < static_cast<int64_t>(gw) && sy >= 0 && sy < static_cast<int64_t>(gh)) {
-			return Cell{static_cast<uint64_t>(nxt_cells[static_cast<uint32_t>(sy) * gw + static_cast<uint32_t>(sx)])}
-				.get_attr_f(attr_i, layout);
+			uint32_t s_id = static_cast<uint32_t>(sy) * gw + static_cast<uint32_t>(sx);
+			return nxt_attrs[static_cast<size_t>(s_id) * ac + attr_i];
 		}
 		return (attr_i < set_attrs.size()) ? static_cast<float>(set_attrs[attr_i].default_val) : 0.0f;
 	};
+
+	ExprEvalContext ctx;
+	ctx.world_x = static_cast<int>(x);
+	ctx.world_y = static_cast<int>(y);
+	ctx.rng_state = &xorshift32_state;
 
 	for (const auto& cond : rule.conditions) {
 		const uint32_t tx = x + cond.dx;
@@ -934,14 +850,17 @@ bool Grid::try_apply_rule_safe_t(const CompiledRuleVariant& rule, const uint32_t
 			return false;
 		}
 
-		const Cell c{static_cast<uint64_t>(cur_cells[ty * gw + tx])};
-		if (!cond.is_allowed(c.get_material(layout))) {
+		const uint32_t cond_id = ty * gw + tx;
+		if (!cond.is_allowed(cur_cells[cond_id])) {
 			return false;
 		}
-		if (cond.has_attr_cond) {
-			const Cell target_c{static_cast<uint64_t>(nxt_cells[ty * gw + tx])};
-			for (size_t a = 0; a < layout.attr_count; ++a) {
-				if (!eval_compiled_condition(cond.attr_conds[a], target_c, saved_center, set_attrs, get_attr)) {
+		if (cond.has_attr_cond && ac > 0) {
+			ctx.cur_dx = static_cast<int>(cond.dx);
+			ctx.cur_dy = static_cast<int>(cond.dy);
+			const float* target_attrs = &nxt_attrs[static_cast<size_t>(cond_id) * ac];
+			for (size_t a = 0; a < ac; ++a) {
+				if (!eval_compiled_condition(cond.attr_conds[a], target_attrs, saved_center_attrs.data(), get_attr,
+											 ctx)) {
 					return false;
 				}
 			}
@@ -967,11 +886,11 @@ bool Grid::try_apply_rule_safe_t(const CompiledRuleVariant& rule, const uint32_t
 		uint32_t tx;
 		uint32_t ty;
 		MaterialID target_material;
-		float attr_vals[3];
-		bool has_attr[3];
+		float attr_vals[MAX_ATTRIBUTES];
+		bool has_attr[MAX_ATTRIBUTES];
 		bool updated;
 	};
-	std::array<StagedAction, 100> staged;
+	std::array<StagedAction, 100> staged{};
 	size_t num_staged = 0;
 
 	for (const auto& act : rule.actions) {
@@ -990,41 +909,306 @@ bool Grid::try_apply_rule_safe_t(const CompiledRuleVariant& rule, const uint32_t
 		sa.target_material = act.target_material;
 		sa.updated = act.updated;
 
-		const Cell target_c{static_cast<uint64_t>(nxt_cells[target_id])};
-		for (size_t a = 0; a < 3; ++a) {
-			sa.has_attr[a] = false;
-			if (a >= layout.attr_count || act.attr_expr_ops[a].empty())
-				continue;
-			float min_v = layout.attr_min[a];
-			float max_v = layout.attr_max[a];
-			float s_val = target_c.get_attr_f(a, layout);
-			float c_val = saved_center.get_attr_f(a, layout);
-			sa.attr_vals[a] =
-				eval_expr_fast(act.attr_expr_ops[a], s_val, c_val, min_v, max_v, static_cast<uint8_t>(a), get_attr);
-			sa.has_attr[a] = true;
+		if (ac > 0) {
+			ctx.cur_dx = static_cast<int>(act.dx);
+			ctx.cur_dy = static_cast<int>(act.dy);
+			const float* target_attrs = &nxt_attrs[static_cast<size_t>(target_id) * ac];
+			for (size_t a = 0; a < ac; ++a) {
+				if (act.attr_expr_ops[a].empty()) {
+					sa.has_attr[a] = false;
+					continue;
+				}
+				float min_v = attr_min[a];
+				float max_v = attr_max[a];
+				float s_val = target_attrs[a];
+				float c_val = saved_center_attrs[a];
+				sa.attr_vals[a] = ExpressionManager::evaluate_fast(act.attr_expr_ops[a], s_val, c_val, min_v, max_v,
+																   static_cast<uint8_t>(a), get_attr, ctx);
+				sa.has_attr[a] = true;
+			}
 		}
 	}
 
 	for (size_t i = 0; i < num_staged; ++i) {
 		const auto& sa = staged[i];
-		Cell dst_c{static_cast<uint64_t>(nxt_cells[sa.target_id])};
+		float* dst_attrs = (ac > 0) ? &nxt_attrs[static_cast<size_t>(sa.target_id) * ac] : nullptr;
 		if (sa.target_material != MATERIAL_NONE) {
-			if (sa.target_material != dst_c.get_material(layout)) {
-				dst_c.set_material(sa.target_material, layout);
-				if (layout.attr_count > 0) {
+			if (sa.target_material != nxt_cells[sa.target_id]) {
+				nxt_cells[sa.target_id] = sa.target_material;
+				if (ac > 0) {
 					const auto& def = MaterialManager::get_material(sa.target_material);
-					for (size_t a = 0; a < layout.attr_count; ++a) {
-						dst_c.set_attr_f(a, static_cast<float>(def.default_attributes[a]), layout);
+					for (size_t a = 0; a < ac; ++a) {
+						float val = static_cast<float>(def.default_attributes[a]);
+						bool is_float = ((attr_types >> a) & 1u) != 0u;
+						dst_attrs[a] = is_float ? val : std::round(val);
 					}
 				}
 			}
 		}
-		for (size_t a = 0; a < layout.attr_count; ++a) {
+		for (size_t a = 0; a < ac; ++a) {
 			if (sa.has_attr[a]) {
-				dst_c.set_attr_f(a, sa.attr_vals[a], layout);
+				bool is_float = ((attr_types >> a) & 1u) != 0u;
+				dst_attrs[a] = is_float ? sa.attr_vals[a] : std::round(sa.attr_vals[a]);
 			}
 		}
-		nxt_cells[sa.target_id] = static_cast<CellWord>(dst_c.raw);
+		if (sa.updated) {
+			updated_cells[sa.target_id] = 1;
+		}
+		if (sa.tx != x || sa.ty != y) {
+			local_changed++;
+		}
+	}
+	return true;
+}
+
+bool Grid::try_apply_rule_dynamic(const CompiledRuleVariant& rule, const uint32_t x, const uint32_t y,
+								  uint32_t& local_changed) {
+	const MaterialID* cur_cells = cells.data();
+	MaterialID* nxt_cells = next_cells.data();
+	float* nxt_attrs = next_cell_attrs.data();
+	const uint8_t ac = attr_count;
+	const uint32_t gw = Grid::get_width();
+	const uint32_t gh = Grid::get_height();
+	const uint32_t center_id = y * gw + x;
+
+	std::array<float, MAX_ATTRIBUTES> saved_center_attrs = {};
+	if (ac > 0) {
+		const float* src = &nxt_attrs[static_cast<size_t>(center_id) * ac];
+		for (uint8_t a = 0; a < ac; ++a) {
+			saved_center_attrs[a] = src[a];
+		}
+	}
+
+	const auto& set_attrs = SetManager::get_current_metadata().attributes;
+	auto get_attr = [&](int dx, int dy, uint8_t attr_i) -> float {
+		if (attr_i >= ac) {
+			return 0.0f;
+		}
+		if (dx == 0 && dy == 0) {
+			return saved_center_attrs[attr_i];
+		}
+		int64_t sx = static_cast<int64_t>(x) + dx;
+		int64_t sy = static_cast<int64_t>(y) + dy;
+		if (sx >= 0 && sx < static_cast<int64_t>(gw) && sy >= 0 && sy < static_cast<int64_t>(gh)) {
+			uint32_t s_id = static_cast<uint32_t>(sy) * gw + static_cast<uint32_t>(sx);
+			return nxt_attrs[static_cast<size_t>(s_id) * ac + attr_i];
+		}
+		return (attr_i < set_attrs.size()) ? static_cast<float>(set_attrs[attr_i].default_val) : 0.0f;
+	};
+
+	ExprEvalContext side_ctx;
+	side_ctx.world_x = static_cast<int>(x);
+	side_ctx.world_y = static_cast<int>(y);
+	side_ctx.rng_state = &xorshift32_state;
+
+	auto eval_dyn_side = [&](const CompiledDynamicSide& side, int& out_dist) -> bool {
+		if (!side.enabled) {
+			out_dist = 0;
+			return true;
+		}
+		if (side.expr_ops.empty() || side.max_dist <= 0) {
+			out_dist = 0;
+			return true;
+		}
+		float raw = ExpressionManager::evaluate_fast(side.expr_ops, 0.0f, 0.0f, 0.0f, 0.0f, ATTR_TARGET_NONE, get_attr,
+													 side_ctx);
+		if (!std::isfinite(raw) || raw < 0.0f) {
+			return false;
+		}
+		out_dist = std::clamp(static_cast<int>(std::round(raw)), 0, side.max_dist);
+		return true;
+	};
+
+	int dyn_l = 0, dyn_r = 0, dyn_t = 0, dyn_b = 0;
+	if (!eval_dyn_side(rule.dyn_left, dyn_l) || !eval_dyn_side(rule.dyn_right, dyn_r) ||
+		!eval_dyn_side(rule.dyn_top, dyn_t) || !eval_dyn_side(rule.dyn_bottom, dyn_b)) {
+		return false;
+	}
+
+	const bool any_zero_dist = (rule.dyn_left.enabled && dyn_l == 0) || (rule.dyn_right.enabled && dyn_r == 0) ||
+							   (rule.dyn_top.enabled && dyn_t == 0) || (rule.dyn_bottom.enabled && dyn_b == 0);
+
+	const int min_dx = static_cast<int>(rule.min_dx);
+	const int max_dx = static_cast<int>(rule.max_dx);
+	const int min_dy = static_cast<int>(rule.min_dy);
+	const int max_dy = static_cast<int>(rule.max_dy);
+
+	ExprEvalContext ctx;
+	ctx.min_dx = min_dx;
+	ctx.max_dx = max_dx;
+	ctx.min_dy = min_dy;
+	ctx.max_dy = max_dy;
+	ctx.dyn_l = dyn_l;
+	ctx.dyn_r = dyn_r;
+	ctx.dyn_t = dyn_t;
+	ctx.dyn_b = dyn_b;
+	ctx.world_x = static_cast<int>(x);
+	ctx.world_y = static_cast<int>(y);
+	ctx.rng_state = &xorshift32_state;
+
+	for (const auto& cond : rule.conditions) {
+		int x_lo = 0, x_hi = 0, y_lo = 0, y_hi = 0;
+		resolve_coord_range(cond.x_mode, static_cast<int>(cond.dx), min_dx, max_dx, dyn_l, dyn_r, x_lo, x_hi);
+		resolve_coord_range(cond.y_mode, static_cast<int>(cond.dy), min_dy, max_dy, dyn_t, dyn_b, y_lo, y_hi);
+		if (x_lo > x_hi || y_lo > y_hi) {
+			continue;
+		}
+		const bool is_dyn = (cond.x_mode != CoordMode::Fixed || cond.y_mode != CoordMode::Fixed);
+		for (int dy = y_lo; dy <= y_hi; ++dy) {
+			const int64_t ty = static_cast<int64_t>(y) + dy;
+			if (ty < 0 || ty >= static_cast<int64_t>(gh)) {
+				return false;
+			}
+			const uint32_t row_base = static_cast<uint32_t>(ty) * gw;
+			for (int dx = x_lo; dx <= x_hi; ++dx) {
+				if (is_dyn && dx >= min_dx && dx <= max_dx && dy >= min_dy && dy <= max_dy) {
+					return false;
+				}
+				const int64_t tx = static_cast<int64_t>(x) + dx;
+				if (tx < 0 || tx >= static_cast<int64_t>(gw)) {
+					return false;
+				}
+				const uint32_t cond_id = row_base + static_cast<uint32_t>(tx);
+				if (!cond.is_allowed(cur_cells[cond_id])) {
+					return false;
+				}
+				if (cond.has_attr_cond && ac > 0) {
+					ctx.cur_dx = dx;
+					ctx.cur_dy = dy;
+					const float* target_attrs = &nxt_attrs[static_cast<size_t>(cond_id) * ac];
+					for (size_t a = 0; a < ac; ++a) {
+						if (!eval_compiled_condition(cond.attr_conds[a], target_attrs, saved_center_attrs.data(),
+													 get_attr, ctx)) {
+							return false;
+						}
+					}
+				}
+			}
+		}
+	}
+
+	for (const auto& act : rule.actions) {
+		int x_lo = 0, x_hi = 0, y_lo = 0, y_hi = 0;
+		resolve_coord_range(act.x_mode, static_cast<int>(act.dx), min_dx, max_dx, dyn_l, dyn_r, x_lo, x_hi);
+		resolve_coord_range(act.y_mode, static_cast<int>(act.dy), min_dy, max_dy, dyn_t, dyn_b, y_lo, y_hi);
+		if (x_lo > x_hi || y_lo > y_hi) {
+			continue;
+		}
+		const bool is_dyn = (act.x_mode != CoordMode::Fixed || act.y_mode != CoordMode::Fixed);
+		for (int dy = y_lo; dy <= y_hi; ++dy) {
+			const int64_t ty = static_cast<int64_t>(y) + dy;
+			for (int dx = x_lo; dx <= x_hi; ++dx) {
+				if (is_dyn && dx >= min_dx && dx <= max_dx && dy >= min_dy && dy <= max_dy) {
+					return false;
+				}
+				const int64_t tx = static_cast<int64_t>(x) + dx;
+				if (tx < 0 || tx >= static_cast<int64_t>(gw) || ty < 0 || ty >= static_cast<int64_t>(gh)) {
+					continue;
+				}
+				const uint32_t target_id = static_cast<uint32_t>(ty) * gw + static_cast<uint32_t>(tx);
+				if (updated_cells[target_id]) {
+					return false;
+				}
+			}
+		}
+	}
+
+	struct DynStagedAction {
+		uint32_t target_id;
+		uint32_t tx;
+		uint32_t ty;
+		MaterialID target_material;
+		float attr_vals[MAX_ATTRIBUTES];
+		bool has_attr[MAX_ATTRIBUTES];
+		bool updated;
+	};
+	thread_local std::vector<DynStagedAction> staged;
+	staged.clear();
+
+	for (const auto& act : rule.actions) {
+		int x_lo = 0, x_hi = 0, y_lo = 0, y_hi = 0;
+		resolve_coord_range(act.x_mode, static_cast<int>(act.dx), min_dx, max_dx, dyn_l, dyn_r, x_lo, x_hi);
+		resolve_coord_range(act.y_mode, static_cast<int>(act.dy), min_dy, max_dy, dyn_t, dyn_b, y_lo, y_hi);
+		if (x_lo > x_hi || y_lo > y_hi) {
+			continue;
+		}
+		for (int dy = y_lo; dy <= y_hi; ++dy) {
+			const int64_t ty = static_cast<int64_t>(y) + dy;
+			if (ty < 0 || ty >= static_cast<int64_t>(gh)) {
+				continue;
+			}
+			for (int dx = x_lo; dx <= x_hi; ++dx) {
+				const int64_t tx = static_cast<int64_t>(x) + dx;
+				if (tx < 0 || tx >= static_cast<int64_t>(gw)) {
+					continue;
+				}
+				const uint32_t target_id = static_cast<uint32_t>(ty) * gw + static_cast<uint32_t>(tx);
+				if (any_zero_dist) {
+					for (const auto& existing : staged) {
+						if (existing.target_id == target_id) {
+							return false;
+						}
+					}
+				}
+
+				DynStagedAction sa{};
+				sa.target_id = target_id;
+				sa.tx = static_cast<uint32_t>(tx);
+				sa.ty = static_cast<uint32_t>(ty);
+				sa.target_material = act.target_material;
+				sa.updated = act.updated;
+
+				if (ac > 0) {
+					ctx.cur_dx = dx;
+					ctx.cur_dy = dy;
+					const float* target_attrs = &nxt_attrs[static_cast<size_t>(target_id) * ac];
+					const bool mat_changing =
+						(act.target_material != MATERIAL_NONE && act.target_material != nxt_cells[target_id]);
+					const MaterialDefinition* new_def =
+						mat_changing ? &MaterialManager::get_material(act.target_material) : nullptr;
+					for (size_t a = 0; a < ac; ++a) {
+						if (act.attr_expr_ops[a].empty()) {
+							sa.has_attr[a] = false;
+							continue;
+						}
+						float min_v = attr_min[a];
+						float max_v = attr_max[a];
+						float s_val = new_def
+										  ? std::clamp(static_cast<float>(new_def->default_attributes[a]), min_v, max_v)
+										  : ((target_id == center_id) ? saved_center_attrs[a] : target_attrs[a]);
+						float c_val = saved_center_attrs[a];
+						float res_v = ExpressionManager::evaluate_fast(act.attr_expr_ops[a], s_val, c_val, min_v, max_v,
+																	   static_cast<uint8_t>(a), get_attr, ctx);
+						sa.attr_vals[a] = std::clamp(res_v, min_v, max_v);
+						sa.has_attr[a] = true;
+					}
+				}
+				staged.emplace_back(sa);
+			}
+		}
+	}
+
+	for (const auto& sa : staged) {
+		float* dst_attrs = (ac > 0) ? &nxt_attrs[static_cast<size_t>(sa.target_id) * ac] : nullptr;
+		if (sa.target_material != MATERIAL_NONE) {
+			if (sa.target_material != nxt_cells[sa.target_id]) {
+				nxt_cells[sa.target_id] = sa.target_material;
+				if (ac > 0) {
+					const auto& def = MaterialManager::get_material(sa.target_material);
+					for (size_t a = 0; a < ac; ++a) {
+						float val = std::clamp(static_cast<float>(def.default_attributes[a]), attr_min[a], attr_max[a]);
+						bool is_float = ((attr_types >> a) & 1u) != 0u;
+						dst_attrs[a] = is_float ? val : std::round(val);
+					}
+				}
+			}
+		}
+		for (size_t a = 0; a < ac; ++a) {
+			if (sa.has_attr[a]) {
+				bool is_float = ((attr_types >> a) & 1u) != 0u;
+				dst_attrs[a] = is_float ? sa.attr_vals[a] : std::round(sa.attr_vals[a]);
+			}
+		}
 		if (sa.updated) {
 			updated_cells[sa.target_id] = 1;
 		}
@@ -1058,28 +1242,31 @@ void Grid::update() {
 		done_barrier->arrive_and_wait();
 	}
 
-	std::swap(cells_storage, next_cells_storage);
+	std::swap(cells, next_cells);
+	if (attr_count > 0) {
+		std::swap(cell_attrs, next_cell_attrs);
+	}
 	sim_step_count++;
 	mutation_id++;
 }
 
 void Grid::update_attr_layout() {
-	CellBitLayout new_layout = compute_cell_layout();
-	if (new_layout.attr_count <= 1) {
-		attr_layout = AttributeLayout::Layout_1x32;
-	} else if (new_layout.attr_count == 2) {
-		attr_layout = AttributeLayout::Layout_1x32_1x16;
-	} else {
-		attr_layout = AttributeLayout::Layout_3x16;
-	}
+	uint8_t new_count = 0;
+	uint32_t new_types = 0;
+	std::array<float, MAX_ATTRIBUTES> new_min = {};
+	std::array<float, MAX_ATTRIBUTES> new_max = {};
+	compute_attr_metadata(new_count, new_types, new_min, new_max);
 
-	if (new_layout == cell_layout) {
+	if (cells.empty()) {
+		attr_count = new_count;
+		attr_types = new_types;
+		attr_min = new_min;
+		attr_max = new_max;
 		return;
 	}
 
-	if (cells_storage.empty()) {
-		cell_layout = new_layout;
-		attr_types = new_layout.attr_types;
+	if (new_count == attr_count && new_types == attr_types && new_min == attr_min && new_max == attr_max &&
+		cell_attrs.size() == cells.size() * new_count) {
 		return;
 	}
 
@@ -1087,56 +1274,42 @@ void Grid::update_attr_layout() {
 		ensure_cpu_synced_from_gpu();
 	}
 
-	const CellBitLayout old_layout = cell_layout;
+	const uint8_t old_count = attr_count;
 	const size_t total = Grid::get_size();
-	const uint8_t new_stride = new_layout.cpu_stride_bytes;
-	const size_t new_u64_words = std::max<size_t>(1, (total * new_stride + 7) / 8);
-	std::vector<uint64_t> new_storage(new_u64_words, 0);
+	std::vector<float> new_attrs(total * new_count, 0.0f);
 
-	const auto& meta = SetManager::get_current_metadata();
-	void* dst_base = new_storage.data();
-
-	for (size_t i = 0; i < total; ++i) {
-		Cell old_c = read_cell_at(static_cast<uint32_t>(i));
-		MaterialID mat = old_c.get_material(old_layout);
-		Cell new_c{};
-		new_c.set_material(mat, new_layout);
-		for (size_t a = 0; a < new_layout.attr_count; ++a) {
-			float val = 0.0f;
-			if (a < old_layout.attr_count && old_layout.attr_bits[a] > 0) {
-				val = old_c.get_attr_f(a, old_layout);
-			} else {
-				const auto& def = MaterialManager::get_material(mat);
-				val = static_cast<float>(def.default_attributes[a]);
+	if (new_count > 0) {
+		for (size_t i = 0; i < total; ++i) {
+			MaterialID mat = cells[i];
+			float* dst = &new_attrs[i * new_count];
+			for (uint8_t a = 0; a < new_count; ++a) {
+				float val = 0.0f;
+				if (a < old_count && !cell_attrs.empty()) {
+					val = cell_attrs[i * old_count + a];
+				} else {
+					const auto& def = MaterialManager::get_material(mat);
+					val = static_cast<float>(def.default_attributes[a]);
+				}
+				val = std::clamp(val, new_min[a], new_max[a]);
+				bool is_float = ((new_types >> a) & 1u) != 0u;
+				dst[a] = is_float ? val : std::round(val);
 			}
-			float min_v = (a < meta.attributes.size()) ? static_cast<float>(meta.attributes[a].min_val) : -1e9f;
-			float max_v = (a < meta.attributes.size()) ? static_cast<float>(meta.attributes[a].max_val) : 1e9f;
-			new_c.set_attr_f(a, std::clamp(val, min_v, max_v), new_layout);
-		}
-		switch (new_stride) {
-			case 1:
-				static_cast<uint8_t*>(dst_base)[i] = static_cast<uint8_t>(new_c.raw);
-				break;
-			case 2:
-				static_cast<uint16_t*>(dst_base)[i] = static_cast<uint16_t>(new_c.raw);
-				break;
-			case 4:
-				static_cast<uint32_t*>(dst_base)[i] = static_cast<uint32_t>(new_c.raw);
-				break;
-			default:
-				static_cast<uint64_t*>(dst_base)[i] = new_c.raw;
-				break;
 		}
 	}
 
-	cell_layout = new_layout;
-	attr_types = new_layout.attr_types;
-	cells_storage = std::move(new_storage);
-	next_cells_storage.assign(new_u64_words, 0);
+	attr_count = new_count;
+	attr_types = new_types;
+	attr_min = new_min;
+	attr_max = new_max;
+	cell_attrs = std::move(new_attrs);
+	next_cell_attrs.assign(total * new_count, 0.0f);
 	mutation_id++;
 
-	if (processing_mode == ProcessingMode::GPU && Vulkan::is_available()) {
-		sync_to_gpu();
+	if (Vulkan::is_available()) {
+		Vulkan::ensure_grid_buffers();
+		if (processing_mode == ProcessingMode::GPU) {
+			sync_to_gpu();
+		}
 	}
 }
 
@@ -1191,16 +1364,26 @@ void Grid::set_heatmap_view_max(float v_max) {
 	draw();
 }
 
-template <typename CellWord>
-static void draw_cpu_cells(const CellWord* raw_cells, uint32_t* buffer, uint32_t total, const CellBitLayout& layout,
-						   int heatmap_attr_index) {
-	if (heatmap_attr_index >= 0) {
+void Grid::draw() {
+	if (processing_mode == ProcessingMode::GPU && Vulkan::is_available()) {
+		return;
+	}
+
+	uint32_t* buffer = Window::get_buffer();
+	if (!buffer || cells.empty()) {
+		return;
+	}
+
+	const uint32_t total = Grid::get_size();
+	const uint8_t ac = attr_count;
+
+	if (heatmap_attr_index >= 0 && heatmap_attr_index < static_cast<int>(ac)) {
 		const auto& meta = SetManager::get_current_metadata();
 		if (heatmap_attr_index < static_cast<int>(meta.attributes.size())) {
 			const auto& attr_def = meta.attributes[heatmap_attr_index];
+			const size_t hm_idx = static_cast<size_t>(heatmap_attr_index);
 			for (uint32_t id = 0; id < total; ++id) {
-				Cell c{static_cast<uint64_t>(raw_cells[id])};
-				float val = c.get_attr_f(heatmap_attr_index, layout);
+				float val = cell_attrs[static_cast<size_t>(id) * ac + hm_idx];
 				auto col = attr_def.heatmap_gradient.sample(val);
 				uint8_t r = static_cast<uint8_t>(std::clamp(col[0] * 255.0f, 0.0f, 255.0f));
 				uint8_t g = static_cast<uint8_t>(std::clamp(col[1] * 255.0f, 0.0f, 255.0f));
@@ -1211,40 +1394,19 @@ static void draw_cpu_cells(const CellWord* raw_cells, uint32_t* buffer, uint32_t
 		}
 	}
 
-	const uint64_t mat_mask = (1ULL << layout.mat_bits) - 1ULL;
-	for (uint32_t id = 0; id < total; ++id) {
-		uint64_t w = static_cast<uint64_t>(raw_cells[id]);
-		MaterialID mat = static_cast<MaterialID>(w & mat_mask);
-		const auto& rm = MaterialManager::get_runtime_material(mat);
-		buffer[id] = rm.has_color_modifiers ? compute_cell_color(rm, Cell{w}) : rm.packed_color;
-	}
-}
-
-void Grid::draw() {
-	if (processing_mode == ProcessingMode::GPU && Vulkan::is_available()) {
-		return;
-	}
-
-	uint32_t* buffer = Window::get_buffer();
-	if (!buffer || cells_storage.empty()) {
-		return;
-	}
-
-	const uint32_t total = Grid::get_size();
-	const void* base = cells_storage.data();
-	switch (cell_layout.cpu_stride_bytes) {
-		case 1:
-			draw_cpu_cells(static_cast<const uint8_t*>(base), buffer, total, cell_layout, heatmap_attr_index);
-			break;
-		case 2:
-			draw_cpu_cells(static_cast<const uint16_t*>(base), buffer, total, cell_layout, heatmap_attr_index);
-			break;
-		case 4:
-			draw_cpu_cells(static_cast<const uint32_t*>(base), buffer, total, cell_layout, heatmap_attr_index);
-			break;
-		default:
-			draw_cpu_cells(static_cast<const uint64_t*>(base), buffer, total, cell_layout, heatmap_attr_index);
-			break;
+	const MaterialID* raw_mats = cells.data();
+	if (ac == 0) {
+		for (uint32_t id = 0; id < total; ++id) {
+			buffer[id] = MaterialManager::get_runtime_material(raw_mats[id]).packed_color;
+		}
+	} else {
+		const float* raw_attrs = cell_attrs.data();
+		for (uint32_t id = 0; id < total; ++id) {
+			const auto& rm = MaterialManager::get_runtime_material(raw_mats[id]);
+			buffer[id] = rm.has_color_modifiers
+							 ? compute_cell_color_raw(rm, &raw_attrs[static_cast<size_t>(id) * ac], ac)
+							 : rm.packed_color;
+		}
 	}
 }
 
@@ -1255,16 +1417,16 @@ void Grid::draw_material(uint32_t id) {
 	}
 
 	uint32_t* buffer = Window::get_buffer();
-	if (!buffer || cells_storage.empty()) {
+	if (!buffer || cells.empty()) {
 		return;
 	}
 
 	const uint32_t total = Grid::get_size();
+	const auto& rm = MaterialManager::get_runtime_material(static_cast<MaterialID>(id));
 	for (uint32_t i = 0; i < total; ++i) {
-		Cell c = read_cell_at(i);
-		if (c.get_material() == id) {
-			const auto& rm = MaterialManager::get_runtime_material(static_cast<MaterialID>(id));
-			buffer[i] = compute_cell_color(rm, c);
+		if (cells[i] == id) {
+			const float* c_attrs = (attr_count > 0) ? &cell_attrs[static_cast<size_t>(i) * attr_count] : nullptr;
+			buffer[i] = compute_cell_color_raw(rm, c_attrs, attr_count);
 		}
 	}
 }
@@ -1274,7 +1436,7 @@ MaterialID Grid::get_cell(const uint32_t x, const uint32_t y) {
 		return 0;
 	}
 	ensure_cpu_synced_from_gpu();
-	return read_cell_at(y * width + x).get_material();
+	return cells[y * width + x];
 }
 
 Cell Grid::get_cell_full(const uint32_t x, const uint32_t y) {
@@ -1303,6 +1465,22 @@ Cell Grid::inspect_cell(const uint32_t x, const uint32_t y) {
 	return read_cell_at(y * width + x);
 }
 
+uint32_t Grid::get_cell_display_color(const Cell& c) {
+	if (heatmap_attr_index >= 0 && heatmap_attr_index < static_cast<int>(attr_count)) {
+		const auto& meta = SetManager::get_current_metadata();
+		if (heatmap_attr_index < static_cast<int>(meta.attributes.size())) {
+			float val = c.get_attr_f(static_cast<size_t>(heatmap_attr_index));
+			auto col = meta.attributes[heatmap_attr_index].heatmap_gradient.sample(val);
+			uint8_t r = static_cast<uint8_t>(std::clamp(col[0] * 255.0f, 0.0f, 255.0f));
+			uint8_t g = static_cast<uint8_t>(std::clamp(col[1] * 255.0f, 0.0f, 255.0f));
+			uint8_t b = static_cast<uint8_t>(std::clamp(col[2] * 255.0f, 0.0f, 255.0f));
+			return (255u << 24) | (b << 16) | (g << 8) | r;
+		}
+	}
+	const auto& rm = MaterialManager::get_runtime_material(c.get_material());
+	return compute_cell_color(rm, c);
+}
+
 void Grid::set_cell(const uint32_t x, const uint32_t y, MaterialID material) {
 	if (x >= width || y >= height) {
 		return;
@@ -1311,9 +1489,9 @@ void Grid::set_cell(const uint32_t x, const uint32_t y, MaterialID material) {
 	const uint32_t idx = y * width + x;
 	Cell c{};
 	c.set_material(material);
-	if (cell_layout.attr_count > 0) {
+	if (attr_count > 0) {
 		const auto& def = MaterialManager::get_material(material);
-		for (size_t a = 0; a < cell_layout.attr_count; ++a) {
+		for (size_t a = 0; a < attr_count; ++a) {
 			c.set_attr_f(a, static_cast<float>(def.default_attributes[a]));
 		}
 	}
@@ -1321,8 +1499,7 @@ void Grid::set_cell(const uint32_t x, const uint32_t y, MaterialID material) {
 	gpu_needs_upload = true;
 	mutation_id++;
 
-	const auto& rm = MaterialManager::get_runtime_material(material);
-	uint32_t cell_col = compute_cell_color(rm, c);
+	uint32_t cell_col = get_cell_display_color(c);
 
 	if (processing_mode == ProcessingMode::GPU && Vulkan::is_available()) {
 		uint32_t* disp = Vulkan::get_display_buffer();
@@ -1344,21 +1521,28 @@ void Grid::set_cell_material_only(const uint32_t x, const uint32_t y, const Mate
 	}
 	ensure_cpu_synced_from_gpu();
 	const uint32_t idx = y * width + x;
-	Cell c = read_cell_at(idx);
-	c.set_material(material);
-	write_cell_at(idx, c);
+	cells[idx] = material;
 	gpu_needs_upload = true;
 	mutation_id++;
 
-	const auto& rm = MaterialManager::get_runtime_material(material);
-	uint32_t cell_col = compute_cell_color(rm, c);
+	uint32_t cell_col = 0;
+	if (heatmap_attr_index >= 0) {
+		cell_col = get_cell_display_color(read_cell_at(idx));
+	} else {
+		const auto& rm = MaterialManager::get_runtime_material(material);
+		if (rm.has_color_modifiers && !rm.color_modifiers.empty() && attr_count > 0) {
+			cell_col = compute_cell_color_raw(rm, &cell_attrs[static_cast<size_t>(idx) * attr_count], attr_count);
+		} else {
+			cell_col = rm.packed_color;
+		}
+	}
 
 	if (processing_mode == ProcessingMode::GPU && Vulkan::is_available()) {
 		uint32_t* disp = Vulkan::get_display_buffer();
 		if (disp) {
 			disp[idx] = cell_col;
 		}
-		Vulkan::write_staging_cell(idx, c);
+		Vulkan::write_staging_material_only(idx, material);
 	} else {
 		uint32_t* buffer = Window::get_buffer();
 		if (buffer) {
@@ -1367,13 +1551,242 @@ void Grid::set_cell_material_only(const uint32_t x, const uint32_t y, const Mate
 	}
 }
 
+void Grid::paint_material_spans(const std::vector<LineSpan>& spans, MaterialID material, bool air_mask,
+								bool overwrite_attributes) {
+	if (spans.empty() || width == 0 || height == 0) {
+		return;
+	}
+
+	ensure_cpu_synced_from_gpu();
+
+	const uint32_t w = width;
+	const uint32_t h = height;
+	MaterialID* raw_mats = cells.data();
+	float* raw_attrs = cell_attrs.data();
+	const uint8_t ac = attr_count;
+
+	Cell def_cell{};
+	def_cell.set_material(material);
+	if (ac > 0) {
+		const auto& def = MaterialManager::get_material(material);
+		for (size_t a = 0; a < ac; ++a) {
+			def_cell.set_attr_f(a, static_cast<float>(def.default_attributes[a]));
+		}
+	}
+
+	const auto& rm = MaterialManager::get_runtime_material(material);
+	uint32_t default_color = 0;
+	bool constant_color = false;
+
+	if (heatmap_attr_index >= 0) {
+		if (overwrite_attributes && heatmap_attr_index < static_cast<int>(ac)) {
+			default_color = get_cell_display_color(def_cell);
+			constant_color = true;
+		} else {
+			constant_color = false;
+		}
+	} else {
+		if (!rm.has_color_modifiers || rm.color_modifiers.empty() || overwrite_attributes) {
+			default_color = compute_cell_color(rm, def_cell);
+			constant_color = true;
+		} else {
+			constant_color = false;
+		}
+	}
+
+	const bool is_gpu = (processing_mode == ProcessingMode::GPU && Vulkan::is_available());
+	uint32_t* disp = is_gpu ? Vulkan::get_display_buffer() : Window::get_buffer();
+	uint32_t* staging = is_gpu ? static_cast<uint32_t*>(Vulkan::get_staging_mapped()) : nullptr;
+	const uint32_t stride = is_gpu ? Vulkan::get_allocated_stride_u32() : 0;
+	const uint8_t staging_ac = std::min<uint8_t>(ac, stride > 0 ? static_cast<uint8_t>(stride - 1) : 0);
+
+	std::array<uint32_t, MAX_ATTRIBUTES> staging_def_attrs = {};
+	for (uint8_t a = 0; a < staging_ac; ++a) {
+		staging_def_attrs[a] = std::bit_cast<uint32_t>(def_cell.attrs[a]);
+	}
+
+	const auto& meta = SetManager::get_current_metadata();
+	const bool in_heatmap = (heatmap_attr_index >= 0 && heatmap_attr_index < static_cast<int>(ac) &&
+							 heatmap_attr_index < static_cast<int>(meta.attributes.size()));
+	const size_t hm_idx = static_cast<size_t>(heatmap_attr_index);
+
+	for (const auto& span : spans) {
+		int y = span.y;
+		if (y < 0 || y >= static_cast<int>(h) || span.x0 >= span.x1) {
+			continue;
+		}
+		int x0 = std::clamp(span.x0, 0, static_cast<int>(w));
+		int x1 = std::clamp(span.x1, 0, static_cast<int>(w));
+		if (x0 >= x1) {
+			continue;
+		}
+
+		uint32_t row_start = static_cast<uint32_t>(y) * w;
+
+		for (int x = x0; x < x1; ++x) {
+			uint32_t idx = row_start + static_cast<uint32_t>(x);
+			if (air_mask && material != 0 && raw_mats[idx] != 0) {
+				continue;
+			}
+
+			raw_mats[idx] = material;
+
+			if (overwrite_attributes) {
+				if (ac > 0) {
+					float* dst_a = raw_attrs + static_cast<size_t>(idx) * ac;
+					for (uint8_t a = 0; a < ac; ++a) {
+						dst_a[a] = def_cell.attrs[a];
+					}
+				}
+				if (disp) {
+					disp[idx] = default_color;
+				}
+				if (staging) {
+					uint32_t* cell_staging = staging + static_cast<size_t>(idx) * stride;
+					cell_staging[0] = static_cast<uint32_t>(material);
+					for (uint8_t a = 0; a < staging_ac; ++a) {
+						cell_staging[1 + a] = staging_def_attrs[a];
+					}
+				}
+			} else {
+				uint32_t cell_col = default_color;
+				if (!constant_color) {
+					if (in_heatmap) {
+						float val = raw_attrs[static_cast<size_t>(idx) * ac + hm_idx];
+						auto col = meta.attributes[heatmap_attr_index].heatmap_gradient.sample(val);
+						uint8_t r = static_cast<uint8_t>(std::clamp(col[0] * 255.0f, 0.0f, 255.0f));
+						uint8_t g = static_cast<uint8_t>(std::clamp(col[1] * 255.0f, 0.0f, 255.0f));
+						uint8_t b = static_cast<uint8_t>(std::clamp(col[2] * 255.0f, 0.0f, 255.0f));
+						cell_col = (255u << 24) | (b << 16) | (g << 8) | r;
+					} else {
+						cell_col = compute_cell_color_raw(rm, raw_attrs + static_cast<size_t>(idx) * ac, ac);
+					}
+				}
+				if (disp) {
+					disp[idx] = cell_col;
+				}
+				if (staging) {
+					staging[static_cast<size_t>(idx) * stride] = static_cast<uint32_t>(material);
+				}
+			}
+		}
+	}
+
+	gpu_needs_upload = true;
+	mutation_id++;
+}
+
+void Grid::paint_attribute_spans(const std::vector<LineSpan>& spans, uint8_t attr_idx, float delta_or_val,
+								 bool set_exact, bool continuous, uint32_t stroke_id,
+								 std::vector<uint32_t>& stroke_tracker) {
+	if (spans.empty() || width == 0 || height == 0) {
+		return;
+	}
+
+	const auto& meta = SetManager::get_current_metadata();
+	if (attr_idx >= meta.attributes.size() || attr_idx >= attr_count) {
+		return;
+	}
+
+	ensure_cpu_synced_from_gpu();
+
+	const uint32_t w = width;
+	const uint32_t h = height;
+	const uint32_t total = w * h;
+	if (stroke_tracker.size() != total) {
+		stroke_tracker.assign(total, 0);
+	}
+
+	MaterialID* raw_mats = cells.data();
+	float* raw_attrs = cell_attrs.data();
+	const uint8_t ac = attr_count;
+
+	float min_v = static_cast<float>(meta.attributes[attr_idx].min_val);
+	float max_v = static_cast<float>(meta.attributes[attr_idx].max_val);
+	bool is_float = ((attr_types >> attr_idx) & 1u) != 0u;
+
+	const bool is_gpu = (processing_mode == ProcessingMode::GPU && Vulkan::is_available());
+	uint32_t* disp = is_gpu ? Vulkan::get_display_buffer() : Window::get_buffer();
+	uint32_t* staging = is_gpu ? static_cast<uint32_t*>(Vulkan::get_staging_mapped()) : nullptr;
+	const uint32_t stride = is_gpu ? Vulkan::get_allocated_stride_u32() : 0;
+	const uint8_t staging_ac = std::min<uint8_t>(ac, stride > 0 ? static_cast<uint8_t>(stride - 1) : 0);
+
+	const bool in_heatmap = (heatmap_attr_index == static_cast<int>(attr_idx));
+	const bool any_heatmap = (heatmap_attr_index >= 0 && heatmap_attr_index < static_cast<int>(ac) &&
+							  heatmap_attr_index < static_cast<int>(meta.attributes.size()));
+	const size_t hm_idx = static_cast<size_t>(heatmap_attr_index);
+
+	for (const auto& span : spans) {
+		int y = span.y;
+		if (y < 0 || y >= static_cast<int>(h) || span.x0 >= span.x1) {
+			continue;
+		}
+		int x0 = std::clamp(span.x0, 0, static_cast<int>(w));
+		int x1 = std::clamp(span.x1, 0, static_cast<int>(w));
+		if (x0 >= x1) {
+			continue;
+		}
+
+		uint32_t row_start = static_cast<uint32_t>(y) * w;
+
+		for (int x = x0; x < x1; ++x) {
+			uint32_t idx = row_start + static_cast<uint32_t>(x);
+
+			if (!continuous && stroke_id != 0 && stroke_tracker[idx] == stroke_id) {
+				continue;
+			}
+			if (stroke_id != 0) {
+				stroke_tracker[idx] = stroke_id;
+			}
+
+			float* attr_base = raw_attrs + static_cast<size_t>(idx) * ac;
+			float cur_val = attr_base[attr_idx];
+			float new_val = set_exact ? delta_or_val : (cur_val + delta_or_val);
+			new_val = std::clamp(new_val, min_v, max_v);
+			if (!is_float) {
+				new_val = std::round(new_val);
+			}
+			attr_base[attr_idx] = new_val;
+
+			uint32_t cell_col = 0;
+			if (in_heatmap) {
+				auto col = meta.attributes[attr_idx].heatmap_gradient.sample(new_val);
+				uint8_t r = static_cast<uint8_t>(std::clamp(col[0] * 255.0f, 0.0f, 255.0f));
+				uint8_t g = static_cast<uint8_t>(std::clamp(col[1] * 255.0f, 0.0f, 255.0f));
+				uint8_t b = static_cast<uint8_t>(std::clamp(col[2] * 255.0f, 0.0f, 255.0f));
+				cell_col = (255u << 24) | (b << 16) | (g << 8) | r;
+			} else if (any_heatmap) {
+				float val = attr_base[hm_idx];
+				auto col = meta.attributes[heatmap_attr_index].heatmap_gradient.sample(val);
+				uint8_t r = static_cast<uint8_t>(std::clamp(col[0] * 255.0f, 0.0f, 255.0f));
+				uint8_t g = static_cast<uint8_t>(std::clamp(col[1] * 255.0f, 0.0f, 255.0f));
+				uint8_t b = static_cast<uint8_t>(std::clamp(col[2] * 255.0f, 0.0f, 255.0f));
+				cell_col = (255u << 24) | (b << 16) | (g << 8) | r;
+			} else {
+				const auto& rm = MaterialManager::get_runtime_material(raw_mats[idx]);
+				cell_col = compute_cell_color_raw(rm, attr_base, ac);
+			}
+
+			if (disp) {
+				disp[idx] = cell_col;
+			}
+			if (staging && attr_idx < staging_ac) {
+				staging[static_cast<size_t>(idx) * stride + 1 + attr_idx] = std::bit_cast<uint32_t>(new_val);
+			}
+		}
+	}
+
+	gpu_needs_upload = true;
+	mutation_id++;
+}
+
 void Grid::adjust_cell_attr(const uint32_t x, const uint32_t y, const uint8_t attr_idx, const float delta_or_val,
 							const bool set_exact) {
 	if (x >= width || y >= height) {
 		return;
 	}
 	const auto& meta = SetManager::get_current_metadata();
-	if (attr_idx >= meta.attributes.size()) {
+	if (attr_idx >= meta.attributes.size() || attr_idx >= attr_count) {
 		return;
 	}
 	ensure_cpu_synced_from_gpu();
@@ -1391,17 +1804,7 @@ void Grid::adjust_cell_attr(const uint32_t x, const uint32_t y, const uint8_t at
 	gpu_needs_upload = true;
 	mutation_id++;
 
-	uint32_t cell_col;
-	if (heatmap_attr_index == static_cast<int>(attr_idx)) {
-		auto col = meta.attributes[attr_idx].heatmap_gradient.sample(new_val);
-		uint8_t r = static_cast<uint8_t>(std::clamp(col[0] * 255.0f, 0.0f, 255.0f));
-		uint8_t g = static_cast<uint8_t>(std::clamp(col[1] * 255.0f, 0.0f, 255.0f));
-		uint8_t b = static_cast<uint8_t>(std::clamp(col[2] * 255.0f, 0.0f, 255.0f));
-		cell_col = (255u << 24) | (b << 16) | (g << 8) | r;
-	} else {
-		const auto& rm = MaterialManager::get_runtime_material(c.get_material());
-		cell_col = compute_cell_color(rm, c);
-	}
+	uint32_t cell_col = get_cell_display_color(c);
 
 	if (processing_mode == ProcessingMode::GPU && Vulkan::is_available()) {
 		uint32_t* disp = Vulkan::get_display_buffer();
@@ -1427,8 +1830,7 @@ void Grid::set_cell_full(const uint32_t x, const uint32_t y, const Cell& cell) {
 	gpu_needs_upload = true;
 	mutation_id++;
 
-	const auto& rm = MaterialManager::get_runtime_material(cell.get_material());
-	uint32_t cell_col = compute_cell_color(rm, cell);
+	uint32_t cell_col = get_cell_display_color(cell);
 
 	if (processing_mode == ProcessingMode::GPU && Vulkan::is_available()) {
 		uint32_t* disp = Vulkan::get_display_buffer();
@@ -1450,14 +1852,8 @@ void Grid::remap_materials(const std::vector<MaterialID>& old_to_new) {
 	ensure_cpu_synced_from_gpu();
 	const uint32_t total = Grid::get_size();
 	for (uint32_t i = 0; i < total; ++i) {
-		Cell c = read_cell_at(i);
-		MaterialID m = c.get_material();
-		if (m < old_to_new.size()) {
-			c.set_material(old_to_new[m]);
-		} else {
-			c.set_material(0);
-		}
-		write_cell_at(i, c);
+		MaterialID m = cells[i];
+		cells[i] = (m < old_to_new.size()) ? old_to_new[m] : 0;
 	}
 	mutation_id++;
 	if (processing_mode == ProcessingMode::GPU && Vulkan::is_available()) {
@@ -1470,9 +1866,9 @@ void Grid::remap_materials(const std::vector<MaterialID>& old_to_new) {
 Cell Grid::make_empty_cell() {
 	Cell cell{};
 	cell.set_material(0);
-	if (cell_layout.attr_count > 0) {
+	if (attr_count > 0) {
 		const auto& def = MaterialManager::get_material(0);
-		for (size_t a = 0; a < cell_layout.attr_count; ++a) {
+		for (size_t a = 0; a < attr_count; ++a) {
 			cell.set_attr_f(a, static_cast<float>(def.default_attributes[a]));
 		}
 	}
@@ -1481,16 +1877,18 @@ Cell Grid::make_empty_cell() {
 
 void Grid::clear() {
 	const uint32_t total = Grid::get_size();
-	resize_storage_buffers(total, cell_layout.cpu_stride_bytes);
+	resize_storage_buffers(total, attr_count);
 	Cell empty_cell = make_empty_cell();
-	if (empty_cell.raw == 0) {
-		std::fill(cells_storage.begin(), cells_storage.end(), 0ULL);
-		std::fill(next_cells_storage.begin(), next_cells_storage.end(), 0ULL);
-	} else {
+	std::fill(cells.begin(), cells.end(), empty_cell.material);
+	std::fill(next_cells.begin(), next_cells.end(), empty_cell.material);
+	if (attr_count > 0) {
 		for (uint32_t i = 0; i < total; ++i) {
-			write_cell_at(i, empty_cell);
+			float* dst = &cell_attrs[static_cast<size_t>(i) * attr_count];
+			for (uint8_t a = 0; a < attr_count; ++a) {
+				dst[a] = empty_cell.attrs[a];
+			}
 		}
-		next_cells_storage = cells_storage;
+		next_cell_attrs = cell_attrs;
 	}
 	updated_cells.assign(total, 0);
 	mutation_id++;
@@ -1523,21 +1921,21 @@ void Grid::restore_state(const std::vector<MaterialID>& state) {
 		return;
 	}
 
-	resize_storage_buffers(total, cell_layout.cpu_stride_bytes);
-	const auto& meta = SetManager::get_current_metadata();
-	for (uint32_t i = 0; i < total; ++i) {
-		Cell c{};
-		c.set_material(state[i]);
-		if (cell_layout.attr_count > 0) {
+	resize_storage_buffers(total, attr_count);
+	cells = state;
+	if (attr_count > 0) {
+		const auto& meta = SetManager::get_current_metadata();
+		for (uint32_t i = 0; i < total; ++i) {
 			const auto& def = MaterialManager::get_material(state[i]);
-			for (size_t a = 0; a < cell_layout.attr_count; ++a) {
+			float* dst = &cell_attrs[static_cast<size_t>(i) * attr_count];
+			for (size_t a = 0; a < attr_count; ++a) {
 				float min_v = (a < meta.attributes.size()) ? static_cast<float>(meta.attributes[a].min_val) : -1e9f;
 				float max_v = (a < meta.attributes.size()) ? static_cast<float>(meta.attributes[a].max_val) : 1e9f;
 				float val = std::clamp(static_cast<float>(def.default_attributes[a]), min_v, max_v);
-				c.set_attr_f(a, val);
+				bool is_float = ((attr_types >> a) & 1u) != 0u;
+				dst[a] = is_float ? val : std::round(val);
 			}
 		}
-		write_cell_at(i, c);
 	}
 	mutation_id++;
 
@@ -1555,11 +1953,11 @@ void Grid::restore_state_full(const std::vector<Cell>& state) {
 		return;
 	}
 
-	resize_storage_buffers(total, cell_layout.cpu_stride_bytes);
+	resize_storage_buffers(total, attr_count);
 	const auto& meta = SetManager::get_current_metadata();
 	for (uint32_t i = 0; i < total; ++i) {
 		Cell cell = state[i];
-		for (size_t a = 0; a < cell_layout.attr_count; ++a) {
+		for (size_t a = 0; a < attr_count; ++a) {
 			float min_v = (a < meta.attributes.size()) ? static_cast<float>(meta.attributes[a].min_val) : -1e9f;
 			float max_v = (a < meta.attributes.size()) ? static_cast<float>(meta.attributes[a].max_val) : 1e9f;
 			cell.set_attr_f(a, std::clamp(cell.get_attr_f(a), min_v, max_v));
@@ -1578,12 +1976,7 @@ void Grid::restore_state_full(const std::vector<Cell>& state) {
 
 std::vector<MaterialID> Grid::get_all_cells() {
 	ensure_cpu_synced_from_gpu();
-	const uint32_t total = Grid::get_size();
-	std::vector<MaterialID> state(total);
-	for (uint32_t i = 0; i < total; ++i) {
-		state[i] = read_cell_at(i).get_material();
-	}
-	return state;
+	return cells;
 }
 
 std::vector<Cell> Grid::get_all_cells_full() {

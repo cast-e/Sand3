@@ -1,0 +1,184 @@
+{
+    "name": "blood",
+    "id": 5,
+    "color": [
+        255,
+        0,
+        0
+    ],
+    "default_attributes": [
+        100.0,
+        0.0,
+        50.0
+    ],
+    "color_modifiers": [
+        {
+            "enabled": true,
+            "gradient": [
+                {
+                    "pos": 0.0,
+                    "color": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.4236453175544739
+                    ]
+                },
+                {
+                    "pos": 100.0,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0,
+                        0.0
+                    ]
+                }
+            ]
+        },
+        {
+            "enabled": true,
+            "gradient": [
+                {
+                    "pos": 0.0,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0,
+                        0.0
+                    ]
+                },
+                {
+                    "pos": 100.0,
+                    "color": [
+                        0.0,
+                        0.2758622169494629,
+                        1.0,
+                        1.0
+                    ]
+                }
+            ]
+        },
+        {
+            "enabled": false,
+            "gradient": [
+                {
+                    "pos": 0.0,
+                    "color": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "pos": 100.0,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0,
+                        1.0
+                    ]
+                }
+            ]
+        }
+    ],
+    "inherits_from": 1,
+    "last_synced_parent_rule_count": 4,
+    "rules": [
+        {
+            "inherited_rule": 0
+        },
+        {
+            "when": [
+                [],
+                [
+                    0
+                ]
+            ],
+            "then": [
+                0,
+                5
+            ],
+            "then_actions": [
+                null,
+                {
+                    "exprs": [
+                        "[0,0]",
+                        "[0,0]",
+                        "[0,0]"
+                    ]
+                }
+            ],
+            "bounds": [
+                0,
+                0,
+                0,
+                1
+            ]
+        },
+        {
+            "when": [
+                [],
+                [],
+                [],
+                [
+                    0
+                ]
+            ],
+            "then": [
+                0,
+                255,
+                255,
+                5
+            ],
+            "then_actions": [
+                null,
+                null,
+                null,
+                {
+                    "exprs": [
+                        "[0,0]",
+                        "[0,0]",
+                        "[0,0]"
+                    ]
+                }
+            ],
+            "bounds": [
+                0,
+                1,
+                0,
+                1
+            ],
+            "sym_x": true
+        },
+        {
+            "when": [
+                [],
+                [
+                    0
+                ]
+            ],
+            "then": [
+                0,
+                5
+            ],
+            "then_actions": [
+                null,
+                {
+                    "exprs": [
+                        "[0,0]",
+                        "[0,0]",
+                        "[0,0]"
+                    ]
+                }
+            ],
+            "bounds": [
+                0,
+                1,
+                0,
+                0
+            ],
+            "sym_x": true
+        }
+    ]
+}

@@ -1,0 +1,121 @@
+{
+    "name": "lung",
+    "id": 6,
+    "color": [
+        242,
+        150,
+        246
+    ],
+    "default_attributes": [
+        100.0,
+        0.0,
+        50.0
+    ],
+    "color_modifiers": [
+        {
+            "enabled": true,
+            "gradient": [
+                {
+                    "pos": 0.0,
+                    "color": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.33497536182403564
+                    ]
+                },
+                {
+                    "pos": 100.0,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0,
+                        0.0
+                    ]
+                }
+            ]
+        },
+        {
+            "enabled": true,
+            "gradient": [
+                {
+                    "pos": 0.0,
+                    "color": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ]
+                },
+                {
+                    "pos": 100.0,
+                    "color": [
+                        0.29556649923324585,
+                        0.42743080854415894,
+                        1.0,
+                        1.0
+                    ]
+                }
+            ]
+        },
+        {
+            "enabled": false,
+            "gradient": [
+                {
+                    "pos": 0.0,
+                    "color": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "pos": 100.0,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0,
+                        1.0
+                    ]
+                }
+            ]
+        }
+    ],
+    "inherits_from": 1,
+    "last_synced_parent_rule_count": 4,
+    "rules": [
+        {
+            "inherited_rule": 0
+        },
+        {
+            "inherited_rule": 2
+        },
+        {
+            "inherited_rule": 3
+        },
+        {
+            "when": [
+                []
+            ],
+            "then": [
+                255
+            ],
+            "then_actions": [
+                {
+                    "exprs": [
+                        "100",
+                        "0",
+                        ""
+                    ]
+                }
+            ],
+            "bounds": [
+                0,
+                0,
+                0,
+                0
+            ]
+        }
+    ]
+}

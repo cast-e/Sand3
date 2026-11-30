@@ -1,0 +1,50 @@
+{
+    "name": "food",
+    "id": 8,
+    "color": [
+        191,
+        164,
+        123
+    ],
+    "default_attributes": [
+        0.0,
+        0.0,
+        100.0
+    ],
+    "inherits_from": 5,
+    "last_synced_parent_rule_count": 3,
+    "rules": [
+        {
+            "inherited_rule": 0
+        },
+        {
+            "inherited_rule": 1
+        },
+        {
+            "inherited_rule": 2
+        },
+        {
+            "when": [
+                []
+            ],
+            "when_actions": [
+                {
+                    "exprs": [
+                        "",
+                        "",
+                        "==0"
+                    ]
+                }
+            ],
+            "then": [
+                0
+            ],
+            "bounds": [
+                0,
+                0,
+                0,
+                0
+            ]
+        }
+    ]
+}

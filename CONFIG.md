@@ -18,6 +18,8 @@ This guide documents the configuration system in Sand3, including `config.ini` (
    - [Supported Properties](#supported-properties)
    - [Dynamic Physics Attributes](#dynamic-physics-attributes)
    - [Attribute Equations & Cell Badges](#attribute-equations--cell-badges)
+   - [Dynamic Neighborhood Expansion](#dynamic-neighborhood-expansion)
+   - [Rule Groups & Material File Format (`.mat`)](#rule-groups--material-file-format-mat)
    - [Material Attribute Color Modifiers](#material-attribute-color-modifiers)
    - [[Heatmap] Heatmap Gradient](#heatmap-section-set-wide-heatmap-gradient)
    - [[Shortcuts] Per-Material Shortcuts](#shortcuts-section-per-material-shortcuts)
@@ -65,7 +67,6 @@ Controls simulation execution, multi-threading, frame rate targets, synchronizat
 | `processing_mode` | Integer (`0` or `1`) | `0` | Simulation backend:<br>• `0`: CPU Multithreaded (SIMD/threaded)<br>• `1`: GPU Compute (Vulkan Compute Shader) |
 | `thread_count` | Integer | Auto | Number of worker threads utilized when running in CPU mode. Defaults to half the vertical chunk strips or CPU hardware concurrency. |
 | `prevent_downclock`| Boolean | `true` | Runs a continuous background heartbeat loop during low-load frames to prevent modern GPUs from downclocking to power-saving clocks, preventing unpause frame drops. |
-| `allow_large_neighborhoods` | Boolean | `false` | Allows rule neighborhoods to exceed 100 cells without triggering confirmation warnings. |
 
 ---
 
@@ -89,6 +90,7 @@ Controls layout, scaling, typography, and styling of the Dear ImGui interface.
 | `font_size` | Float | `16.0` | Base font size in pixels. Requires application restart to reload font atlas. |
 | `show_fps` | Boolean | `true` | Display real-time FPS counter in the header. |
 | `show_active_cells`| Boolean| `true` | Display active simulated cells count in the header. |
+| `zoom_to_cursor` | Boolean | `false` | When enabled, zooming focuses on mouse cursor. When disabled (default), zooming centers on screen center. |
 | `base_spacing` | Float | `5.0` | Master base spacing in pixels. Changing this scales all derived UI spacings and paddings. |
 | `window_padding_x` | Float | `12.0` | Horizontal window padding in pixels (Base + 6.0). |
 | `window_padding_y` | Float | `12.0` | Vertical window padding in pixels (Base + 6.0). |
@@ -133,10 +135,8 @@ All keyboard shortcuts can be customized either directly in `config.ini` under `
 Key combinations can include zero or more modifiers separated by `+`, followed by a key name:
 - **Modifiers**: `Ctrl+`, `Shift+`, `Alt+` (case-insensitive)
 - **Standard Keys**: Letters (`A`-`Z`), digits (`0`-`9`)
-- **Special Keys**: `Space`, `Escape` (or `Esc`), `Enter` (or `Return`), `Delete` (or `Del`), `Backspace`, `Tab`, `PageUp`, `PageDown`, `Home`, `End`, `Insert`
-- **Directional Keys**: `Up`, `Down`, `Left`, `Right`
+- **Arrow Keys**: `Up`, `Down`, `Left`, `Right`
 - **Function Keys**: `F1` through `F12`
-- **Punctuation & Math**: `=`, `-`, `+`, `[`, `]`, `\`, `;`, `'`, `,`, `.`, `/`, `` ` ``
 - **Keypad**: `Keypad +`, `Keypad -`, etc.
 
 #### Complete List of Shortcut Action Identifiers
@@ -173,6 +173,12 @@ Key combinations can include zero or more modifiers separated by `+`, followed b
 | `toggle_transparent` | `Alt+T` | Tools & Selection | Toggle selection transparency mode |
 | `brush_shape` | `T` | Brush | Cycle brush shape (Square / Circle) |
 | `toggle_brush_option` | `O` | Brush / Tools | Toggle Overwrite setting on Brush tool / Switch between Add and Set modes on Attribute tool |
+| `toggle_air_mask` | `U` | Brush | Toggle Air Mask painting (empty cells only) |
+| `nudge_left` | `Left` | Tools & Selection | Nudge selection box left (Shift for 10 cells) |
+| `nudge_right` | `Right` | Tools & Selection | Nudge selection box right (Shift for 10 cells) |
+| `nudge_up` | `Up` | Tools & Selection | Nudge selection box up (Shift for 10 cells) |
+| `nudge_down` | `Down` | Tools & Selection | Nudge selection box down (Shift for 10 cells) |
+| `quick_select_1` .. `quick_select_9` | `1` .. `9` | General | Quick select material slot 1 through 9 |
 
 ---
 
@@ -271,21 +277,14 @@ All properties in `set_config.ini` are optional:
 
 ---
 
-### Dynamic Physics Attributes & Cell Bit-Budget
+### Dynamic Physics Attributes
 
-Sets can define up to **3 continuous or integer physics attributes** (such as Temperature, Electrical Charge, Pressure, or Velocity) alongside **up to 65,535 materials** (`MaterialID` 1 to 16 bits). Sand3 dynamically packs each cell into the smallest hardware stride required by the active set:
+Sets can define up to **8 continuous or integer physics attributes** (such as Temperature, Electrical Charge, Pressure, or Velocity) alongside **up to 65,535 materials** (`MaterialID`). Sand3 dynamically allocates memory only for the active attributes in the set:
 
-- **Adaptive Cell Stride**:
-  - **CPU Simulation**: `1`, `2`, `4`, or `8` bytes per cell depending on total bit usage (`material_bits + attr0_bits + attr1_bits + attr2_bits`).
-  - **GPU Compute (Vulkan)**: `4` bytes per cell (`uint32_t`, up to 31 data bits + 1 update bit) or `8` bytes per cell (`2 × uint32_t`, up to 63 data bits + 1 update bit).
-  - **Saves, Stamps & Undo Snapshots**: Sub-byte bit-packing (`1, 2, 4, 8, or 16` bits per cell for materials and `1–8` active bytes per cell for attributes) prior to Zlib compression.
-- **Bandwidth Modes (`bandwidth_mode` under `[Attributes]`)**:
-  - `0` (`Auto` / Balanced): Automatically fits materials and attributes into a single 32-bit GPU/CPU word (`<= 31` data bits) when possible, scaling up to 64-bit (`<= 63` data bits) when high material counts or wide attributes require it.
-  - `1` (`Compact` / Low Memory): Aggressively minimizes cell bit width to keep CPU/GPU memory bandwidth and save/stamp disk usage as low as possible.
-  - `2` (`MaxPrecision`): Allocates maximum precision bits (up to 32-bit IEEE 754 float or 16-bit half-float / quantized float) for attributes.
-- **Per-Channel Bit Overrides**:
-  - `material_bits`: Override material ID capacity (`0` = Auto-fit to active materials, or `1..16` bits for up to 65,535 materials). Reducing material bits in sets with few materials frees extra bits for attributes.
-  - `attr<N>_bits`: Override individual attribute bit width (`0` = Auto, or `1..32` bits).
+- **Dynamic Storage Layout**:
+  - **CPU Simulation**: `2` bytes per cell (`MaterialID`) plus `4 × attr_count` bytes per cell (`float`, `0` attribute bytes when a set has no attributes).
+  - **GPU Compute (Vulkan)**: `(1 + attr_count) × 4` bytes per cell (`uint32_t` words).
+  - **Saves, Stamps & Undo Snapshots**: Sub-byte bit-packing (`1, 2, 4, 8, or 16` bits per cell for materials) and `attr_count` floats per cell prior to Zlib compression.
 - **Real-Time Heatmaps**: Inspect continuous attributes visually across the canvas using customizable multi-stop color gradients. Configurable per-set in `set_config.ini` under `[Heatmap]` or adjusted on-the-fly via the toolbar heatmap popup. Toggle instantly with `H`.
 - **Attribute Tool (`V`)**: Paint attribute values or deltas onto the grid. Adjust brush value with `[` and `]`.
 
@@ -303,9 +302,106 @@ Material rule actions (`THEN`) can execute custom mathematical expressions to up
   - **Remove Badge**: `Shift + Click` on any badge to remove it from the formula.
   - **In-Place Typing**: Click on the equation box to edit operators, numbers, and functions directly on your keyboard.
 - **Operators & Functions**:
-  - Arithmetic: `+`, `-`, `*`, `/`, `%`, `^`
-  - Functions: `min(a, b)`, `max(a, b)`, `abs(x)`, `clamp(val, min, max)`, `round(x)`, `floor(x)`, `ceil(x)`
-  - Symmetries: Automatic rule symmetries (`sym_x`, `sym_y`, rotations) symmetrically transform both absolute and relative coordinates.
+  - **Arithmetic**: `+`, `-`, `*`, `/`, `%`, `^` (power)
+  - **Basic Math**: `abs(x)`, `min(a, b)`, `max(a, b)`, `clamp(val, lo, hi)`, `floor(x)`, `ceil(x)`, `round(x)`, `sign(x)`, `fract(x)`, `lerp(a, b, t)` / `mix(a, b, t)`
+  - **Trigonometry (radians)**: `sin(x)`, `cos(x)`, `tan(x)`, `asin(x)`, `acos(x)`, `atan(x)`, `atan2(y, x)`
+  - **Roots, Exponentials & Logarithms**: `sqrt(x)`, `exp(x)`, `ln(x)` (natural log), `log(x)` / `log10(x)` (base-10), `log2(x)` (base-2)
+  - **Random Numbers** (CPU & Vulkan GPU):
+    - Float: `rand()` (`[0, 1)`), `rand(max)` (`[0, max)`), `rand(min, max)` (`[min, max)`) — alias `randf(...)`
+    - Integer: `randi()` (`0` or `1`), `randi(max)` (`[0, max]` inclusive), `randi(min, max)` (`[min, max]` inclusive) — alias `randint(...)`
+  - **World Position**: `x`, `y` (or explicit `world.x`, `world.y`, `world_x`, `world_y`) evaluate to the current cell's grid coordinates. If a set defines a custom attribute literally named `x` or `y`, the attribute takes precedence for bare `x`/`y` while `world.x`/`world.y` always return world coordinates.
+  - **Constants**: `pi` (`3.14159...`), `tau` (`6.28318...`), `e` (`2.71828...`)
+  - **Cross-attribute & symbolic references**: `self` / `s` / `val`, `center` / `c`, `min` / `max`, `[dx,dy].attrName` (or `~[dx,dy].attrName`) reads another attribute from that cell; `[L,0]`, `[R,0]`, `[0,T]`, `[0,B]` (and corners like `[R,B]`) reference the far edge of a dynamically expanded rule.
+  - **Symmetries**: Automatic rule symmetries (`sym_x`, `sym_y`, rotations) symmetrically transform both absolute and relative coordinates.
+
+---
+
+### Dynamic Neighborhood Expansion
+
+Rules can expand any side (**Left**, **Right**, **Top**, **Bottom**) dynamically at runtime using a formula evaluated from the center cell's attributes (ideal for moving particles with velocity, fast-spreading liquids, or variable-range beams):
+
+- **Infinite-Matrix UI**: Click the `⋯` / `⋮` toggle button next to `+` / `-` on any side of the **WHEN** grid to enable dynamic expansion on both **WHEN** and **THEN**. The grid displays matrix brackets `[ ... ]` with an ellipsis band (`⋯`, `⋮`, `⋱`, `⋰`) for the in-between cells and a far-edge band (`L`, `R`, `T`, `B`).
+- **Expansion Formula Popup**: Click any ellipsis cell to edit the side's formula (e.g. `vy`, `abs(vx)`, `min(speed, 16)`).
+  - Bare attribute names evaluate on the center cell `(0,0)`; neighbor attributes (`[0,1].attr`) and all math functions are supported.
+  - Negative or non-finite results reject the rule; `0` collapses the side (rejecting if any active dynamic check/action overlaps the fixed box).
+- **Optional In-Between Cells**: By default, ellipsis cells act as **Wildcard** (not checked in `WHEN`) and **Unchanged** (not modified in `THEN`). Assigning materials or attribute conditions/equations to an ellipsis cell checks or updates every cell strictly between the fixed neighborhood and the far edge (`1..d-1`), with `self` and `~[dx,dy]` evaluated relative to each in-between cell.
+- **Performance Note**: Checking or modifying large dynamic spans evaluates every in-between cell per tick on both CPU and Vulkan GPU.
+In material files (`.mat`, JSON format), enabled dynamic sides are stored inside each rule under `"expand"`:
+```json
+"expand": {
+    "bottom": {
+        "formula": "vy",
+        "max_distance": 16
+    }
+}
+```
+Active cells in `"when"` and `"then"` use sparse coordinate keys such as `"[0,0]"`, `"[1,0]"`, `"[R...,0]"` (in-between span), and `"[R,0]"` (far edge), referencing materials and attributes by name.
+
+---
+
+### Rule Groups & Material File Format (`.mat`)
+
+Rules inside a material execute top-to-bottom. To run competing rules without order bias (for example, moving a particle along X or Y with equal priority), place them inside a **Rule Group**:
+
+- **`order`**: `"random"` (default — shuffles all rules in the group uniformly every step) or `"sequential"` (top-to-bottom).
+- **`match`**: `"first"` (default, omitted when default — stops evaluating the group once a rule matches) or `"all"` (runs every matching rule in the group).
+- **`continue_to_next`**: When `true`, continues evaluating rules and groups below this group even after a match.
+- **`chance` / `enabled`**: Optional group-level probability (`0.000001`–`100`) and enable toggle.
+- **Inheritance**: Child materials inherit both standalone rules and Rule Groups (`{"inherited": <index>}`).
+
+Sand3 saves `.mat` files in a concise, human-readable JSON format using full English keys, named materials, named attributes, sparse `"when"` / `"then"` cell maps, and `0–255` integer RGBA color modifier stops (omitting defaults, disabled color modifiers, and unused attributes). Legacy `.mat` files remain fully supported when loading.
+
+```json
+{
+    "name": "particle",
+    "id": 1,
+    "color": [255, 255, 255],
+    "default_attributes": {
+        "dx": 2,
+        "dy": 2
+    },
+    "rules": [
+        {
+            "group": "Movement",
+            "order": "random",
+            "rules": [
+                {
+                    "bounds": { "left": 0, "right": 0, "top": 0, "bottom": 0 },
+                    "expand": {
+                        "right": { "formula": "dx" }
+                    },
+                    "when": {
+                        "[R,0]": { "materials": ["empty"] }
+                    },
+                    "then": {
+                        "[0,0]": { "material": "empty" },
+                        "[R,0]": {
+                            "material": "particle",
+                            "expressions": { "dx": "[0,0]", "dy": "[0,0]" }
+                        }
+                    }
+                },
+                {
+                    "bounds": { "left": 0, "right": 0, "top": 0, "bottom": 0 },
+                    "expand": {
+                        "bottom": { "formula": "dy" }
+                    },
+                    "when": {
+                        "[0,B]": { "materials": ["empty"] }
+                    },
+                    "then": {
+                        "[0,0]": { "material": "empty" },
+                        "[0,B]": {
+                            "material": "particle",
+                            "expressions": { "dx": "[0,0]", "dy": "[0,0]" }
+                        }
+                    }
+                }
+            ]
+        }
+    ]
+}
+```
 
 ---
 
@@ -313,56 +409,31 @@ Material rule actions (`THEN`) can execute custom mathematical expressions to up
 
 Materials can dynamically modify their display colors based on attribute values (e.g. glowing incandescent red as temperature rises, or turning frosty blue below freezing).
 
-Each material supports up to **2 color modifier gradients** corresponding to physical attributes.
+Each material can enable a color modifier gradient (up to **8 stops** each) on any attribute defined in the set (up to 8 attributes).
 
 #### Color Modifier Properties
-- **Interactive Multi-Stop Gradient**: Define multiple color stops positioned along the attribute's valid range (`min_val` to `max_val`).
-- **Alpha Blending**: Each gradient stop includes an alpha channel (`rgba`), controlling how it composites over the material's base color:
-  - `alpha = 0.0`: Completely transparent — displays the material's underlying base color unchanged.
-  - `alpha = 1.0`: Completely opaque — replaces the material's base color with the gradient color.
-  - `0.0 < alpha < 1.0`: Smoothly blends the gradient color over the material's base color.
+- **Interactive Multi-Stop Gradient**: Define up to 8 color stops positioned along the attribute's valid range (`min_val` to `max_val`).
+- **Alpha Blending**: Each gradient stop includes an alpha channel (`[r, g, b, a]` in `0–255`), controlling how it composites over the material's base color:
+  - `a = 0`: Completely transparent — displays the material's underlying base color unchanged.
+  - `a = 255`: Completely opaque — replaces the material's base color with the gradient color.
+  - `0 < a < 255`: Smoothly blends the gradient color over the material's base color.
 - **Gradient Editor Controls**:
   - **Select Stop**: Left-click a stop handle to select it and edit its RGBA color.
   - **Move Stop**: Drag a stop handle horizontally. Stops have a drag delta threshold (4px) to prevent accidental movement when simply clicking to select.
-  - **Add Stop**: Left-click an empty area on the gradient bar to create a new stop sampled from the current gradient.
+  - **Add Stop**: Left-click an empty area on the gradient bar to create a new stop sampled from the current gradient (up to 8 stops).
   - **Remove Stop**: Right-click any stop handle to delete it (minimum 1 stop).
 
-In material files (`.mat`, JSON format), color modifiers are stored under `"color_modifiers"`:
+In material files (`.mat`, JSON format), only enabled color modifiers for existing attributes are stored under `"color_modifiers"`, keyed by attribute name with `0–255` integer RGBA arrays:
 ```json
-"color_modifiers": [
-    {
-        "enabled": true,
-        "gradient": [
-            {
-                "pos": 0.0,
-                "color": [0.0, 0.4, 1.0, 1.0]
-            },
-            {
-                "pos": 273.0,
-                "color": [0.0, 0.2, 1.0, 0.0]
-            },
-            {
-                "pos": 373.0,
-                "color": [0.0, 0.0, 0.0, 0.0]
-            },
-            {
-                "pos": 5000.0,
-                "color": [1.0, 0.0, 0.0, 1.0]
-            },
-            {
-                "pos": 10000.0,
-                "color": [1.0, 1.0, 1.0, 1.0]
-            }
-        ]
-    },
-    {
-        "enabled": false,
-        "gradient": [
-            { "pos": 0.0, "color": [0.0, 0.0, 0.0, 1.0] },
-            { "pos": 1.0, "color": [1.0, 1.0, 1.0, 1.0] }
-        ]
-    }
-]
+"color_modifiers": {
+    "temp": [
+        { "position": 0, "color": [0, 102, 255, 255] },
+        { "position": 273, "color": [0, 51, 255, 0] },
+        { "position": 373, "color": [0, 0, 0, 0] },
+        { "position": 5000, "color": [255, 0, 0, 255] },
+        { "position": 10000, "color": [255, 255, 255, 255] }
+    ]
+}
 ```
 
 ---
@@ -372,7 +443,7 @@ In material files (`.mat`, JSON format), color modifiers are stored under `"colo
 Material sets can configure a default multi-stop heatmap gradient for continuous attribute visualization. This is stored in `set_config.ini` under `[Heatmap]`:
 
 ```ini
-[Heatmap]
+[Heatmap_life]
 stop_count = 5
 stop0_pos = 0.0
 stop0_color = 0,0,1,1
@@ -388,7 +459,7 @@ stop4_color = 1,1,1,1
 
 | Key | Type | Description |
 | :--- | :--- | :--- |
-| `stop_count` | Integer | Total number of gradient stops (up to 8 stops for GPU compute acceleration). |
+| `stop_count` | Integer | Total number of gradient stops (up to 8 stops). |
 | `stop<N>_pos` | Float | Position of stop `N` in attribute units (between attribute `min_val` and `max_val`). |
 | `stop<N>_color` | Comma-separated Floats (`r,g,b,a`) | Normalized RGBA color values (`0.0` to `1.0`). |
 
@@ -434,7 +505,6 @@ show_simulation_status = true
 [Advanced]
 processing_mode = 1
 target_fps = 120
-allow_large_neighborhoods = true
 
 [Shortcuts]
 step_frame = Space

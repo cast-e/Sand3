@@ -33,7 +33,7 @@ static const MouseShortcutEntry MOUSE_SHORTCUTS[] = {
 	{"Fast Camera Pan", "Shift + W / A / S / D", "Pan camera at 2.5x speed"},
 	{"Move Selection", "Left Click Drag inside box", "Reposition floating selection area"},
 	{"Resize Selection Box", "Drag Handles on box border", "Resize active selection bounding box"},
-	{"Nudge Selection", "Arrow Keys", "Nudge selection box 1 cell (Shift for 10 cells)"},
+	{"Nudge Selection", "Arrow Keys (or custom Nudge shortcuts)", "Nudge selection box 1 cell (Shift for 10 cells)"},
 	{"Alternative Redo", "Ctrl + Shift + Z", "Secondary shortcut to redo undone action"},
 	{"Alternative Clear", "Ctrl + Shift + Delete", "Secondary shortcut to clear entire grid"},
 	{"Alternative Zoom", "Keypad + / Keypad -", "Secondary shortcuts to zoom camera in or out"},
@@ -155,9 +155,6 @@ void UIShortcuts::render() {
 
 		std::string last_cat;
 		for (const auto& s : ShortcutManager::get_all()) {
-			if (s.action >= ShortcutAction::QuickSelect1 && s.action <= ShortcutAction::QuickSelect9) {
-				continue;
-			}
 			std::string name_lower = s.display_name;
 			std::transform(name_lower.begin(), name_lower.end(), name_lower.begin(),
 						   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });

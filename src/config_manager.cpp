@@ -160,6 +160,8 @@ void ConfigManager::load() {
 						config.ui.show_active_cells = (val == "true");
 					else if (key == "show_simulation_status")
 						config.ui.show_simulation_status = (val == "true");
+					else if (key == "zoom_to_cursor")
+						config.ui.zoom_to_cursor = (val == "true");
 					else if (key == "tutorial_completed")
 						config.ui.tutorial_completed = (val == "true");
 					else if (key == "base_spacing")
@@ -234,6 +236,12 @@ void ConfigManager::load() {
 						parse_color_string(val, config.ui.selection_box_fill);
 					else if (key == "tutorial_highlight_color")
 						parse_color_string(val, config.ui.tutorial_highlight_color);
+					else if (key == "icon_button_color" || key == "icon_button")
+						parse_color_string(val, config.ui.icon_button_color);
+					else if (key == "icon_button_hovered")
+						parse_color_string(val, config.ui.icon_button_hovered);
+					else if (key == "icon_button_active")
+						parse_color_string(val, config.ui.icon_button_active);
 				} catch (...) {}
 			} else if (section == "Shortcuts") {
 				ShortcutManager::load_from_config(key, val);
@@ -402,6 +410,8 @@ void ConfigManager::save() {
 	if (config.ui.show_simulation_status != default_config.ui.show_simulation_status)
 		ui_lines.push_back(std::string("show_simulation_status = ") +
 						   (config.ui.show_simulation_status ? "true" : "false"));
+	if (config.ui.zoom_to_cursor != default_config.ui.zoom_to_cursor)
+		ui_lines.push_back(std::string("zoom_to_cursor = ") + (config.ui.zoom_to_cursor ? "true" : "false"));
 	if (config.ui.tutorial_completed != default_config.ui.tutorial_completed)
 		ui_lines.push_back(std::string("tutorial_completed = ") + (config.ui.tutorial_completed ? "true" : "false"));
 	if (std::fabs(config.ui.base_spacing - default_config.ui.base_spacing) > 0.01f)
@@ -474,8 +484,14 @@ void ConfigManager::save() {
 		ui_lines.push_back("selection_box_color = " + color_to_hex(config.ui.selection_box_color));
 	if (color_differs(config.ui.selection_box_fill, default_config.ui.selection_box_fill))
 		ui_lines.push_back("selection_box_fill = " + color_to_hex(config.ui.selection_box_fill));
-	if (color_differs(config.ui.tutorial_highlight_color, default_config.ui.tutorial_highlight_color))
-		ui_lines.push_back("tutorial_highlight_color = " + color_to_hex(config.ui.tutorial_highlight_color));
+		if (color_differs(config.ui.tutorial_highlight_color, default_config.ui.tutorial_highlight_color))
+		ui_lines.emplace_back("tutorial_highlight_color = " + color_to_hex(config.ui.tutorial_highlight_color));
+	if (color_differs(config.ui.icon_button_color, default_config.ui.icon_button_color))
+		ui_lines.emplace_back("icon_button_color = " + color_to_hex(config.ui.icon_button_color));
+	if (color_differs(config.ui.icon_button_hovered, default_config.ui.icon_button_hovered))
+		ui_lines.emplace_back("icon_button_hovered = " + color_to_hex(config.ui.icon_button_hovered));
+	if (color_differs(config.ui.icon_button_active, default_config.ui.icon_button_active))
+		ui_lines.emplace_back("icon_button_active = " + color_to_hex(config.ui.icon_button_active));
 
 	if (!ui_lines.empty()) {
 		out << "[UI]\n";

@@ -278,7 +278,12 @@ void ShortcutManager::init() {
 	add(ShortcutAction::CycleDisplayMode, "cycle_display_mode", "Cycle Display Mode (Normal / Heatmaps)", "General",
 		"H");
 	add(ShortcutAction::ToggleBrushOption, "toggle_brush_option", "Toggle Overwrite / Attribute Mode", "Brush", "O");
-	add(ShortcutAction::ToggleAirMask, "toggle_air_mask", "Toggle Air Mask", "Brush", "");
+	add(ShortcutAction::ToggleAirMask, "toggle_air_mask", "Toggle Air Mask", "Brush", "U");
+
+	add(ShortcutAction::NudgeLeft, "nudge_left", "Nudge Selection Left", "Tools & Selection", "Left");
+	add(ShortcutAction::NudgeRight, "nudge_right", "Nudge Selection Right", "Tools & Selection", "Right");
+	add(ShortcutAction::NudgeUp, "nudge_up", "Nudge Selection Up", "Tools & Selection", "Up");
+	add(ShortcutAction::NudgeDown, "nudge_down", "Nudge Selection Down", "Tools & Selection", "Down");
 
 	s_initialized = true;
 }

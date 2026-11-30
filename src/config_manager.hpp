@@ -28,6 +28,9 @@ struct UIConfig {
 	ImVec4 selection_box_color = ImVec4(80.0f / 255.0f, 200.0f / 255.0f, 1.0f, 1.0f);
 	ImVec4 selection_box_fill = ImVec4(50.0f / 255.0f, 150.0f / 255.0f, 1.0f, 30.0f / 255.0f);
 	ImVec4 tutorial_highlight_color = ImVec4(0.88f, 0.32f, 0.32f, 1.0f);
+	ImVec4 icon_button_color = ImVec4(0.20f, 0.20f, 0.20f, 1.0f);
+	ImVec4 icon_button_hovered = ImVec4(0.28f, 0.28f, 0.28f, 1.0f);
+	ImVec4 icon_button_active = ImVec4(0.36f, 0.36f, 0.36f, 1.0f);
 
 	float base_spacing = 5.0f;
 	float window_padding_x = 12.0f;
@@ -58,6 +61,7 @@ struct UIConfig {
 	float frame_border_size = 0.0f;
 	float tab_border_size = 0.0f;
 
+	bool zoom_to_cursor = false;
 	bool tutorial_completed = false;
 };
 
@@ -97,13 +101,13 @@ public:
 	static void load();
 	static void save();
 
-	static Config& get_config() { return config; }
-	static const Config& get_default_config() { return default_config; }
-	static std::unordered_map<std::string, std::string>& get_color_overrides() { return color_overrides; }
+	[[nodiscard]] static Config& get_config() { return config; }
+	[[nodiscard]] static const Config& get_default_config() { return default_config; }
+	[[nodiscard]] static std::unordered_map<std::string, std::string>& get_color_overrides() { return color_overrides; }
 
 	static bool parse_color_string(const std::string& str, ImVec4& out_col);
-	static std::string color_to_hex(const ImVec4& c);
-	static bool color_differs(const ImVec4& a, const ImVec4& b);
+	[[nodiscard]] static std::string color_to_hex(const ImVec4& c);
+	[[nodiscard]] static bool color_differs(const ImVec4& a, const ImVec4& b);
 
 private:
 	static Config config;

@@ -11,6 +11,9 @@ set(SOURCES
     window.hpp
     window.cpp
 
+    expression_manager.hpp
+    expression_manager.cpp
+
     material_manager.hpp
     material_manager.cpp
 
@@ -116,11 +119,44 @@ set(RESOURCES
 
 find_package(Threads REQUIRED)
 
+# Shader compilation for simulation.comp -> simulation.spv -> simulation_spv.h
+find_program(GLSLC_EXECUTABLE NAMES glslc glslangValidator HINTS $ENV{VULKAN_SDK}/bin)
+set(SIM_COMP "${CMAKE_CURRENT_SOURCE_DIR}/resources/simulation.comp")
+set(SIM_SPV "${CMAKE_CURRENT_SOURCE_DIR}/resources/simulation.spv")
+set(SIM_SPV_H "${CMAKE_CURRENT_SOURCE_DIR}/resources/simulation_spv.h")
+
+if(GLSLC_EXECUTABLE)
+    if(GLSLC_EXECUTABLE MATCHES "glslangValidator")
+        set(GLSL_COMPILE_CMD "${GLSLC_EXECUTABLE}" -V "${SIM_COMP}" -o "${SIM_SPV}")
+    else()
+        set(GLSL_COMPILE_CMD "${GLSLC_EXECUTABLE}" "${SIM_COMP}" -o "${SIM_SPV}")
+    endif()
+
+    add_custom_command(
+        OUTPUT "${SIM_SPV_H}" "${SIM_SPV}"
+        COMMAND ${GLSL_COMPILE_CMD}
+        COMMAND "${CMAKE_COMMAND}"
+            "-DSPV_INPUT=${SIM_SPV}"
+            "-DHEADER_OUT=${SIM_SPV_H}"
+            "-DARRAY_NAME=simulation_spv"
+            -P "${PROJECT_SOURCE_DIR}/cmake/pack_spv.cmake"
+        DEPENDS "${SIM_COMP}" "${PROJECT_SOURCE_DIR}/cmake/pack_spv.cmake" "${PROJECT_SOURCE_DIR}/cmake/pack_spv.py"
+        COMMENT "Compiling SPIR-V shader and packing into simulation_spv.h"
+        VERBATIM
+    )
+    add_custom_target(compile_shaders DEPENDS "${SIM_SPV_H}")
+else()
+    message(WARNING "Neither glslc nor glslangValidator found. Using existing simulation_spv.h.")
+endif()
+
 if (WIN32)
     set(RESOURCES ${RESOURCES} "resources/sand3.rc")
 endif()
 
 add_executable(sand3 ${SOURCES} ${RESOURCES})
+if(TARGET compile_shaders)
+    add_dependencies(sand3 compile_shaders)
+endif()
 
 target_link_libraries(sand3 PRIVATE fmt::fmt SDL3::SDL3-static Threads::Threads imgui nlohmann_json::nlohmann_json volk::volk CURL::libcurl)
 target_compile_definitions(sand3 PRIVATE HAVE_CURL)

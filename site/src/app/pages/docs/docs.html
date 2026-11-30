@@ -1,0 +1,24 @@
+<div class="docs-page">
+  <div class="docs-header">
+    <div class="docs-header-title">
+      <img src="/icons/book_open.png" class="silk-icon" alt="Docs" />
+      <h1>Documentation &amp; Configuration Reference</h1>
+    </div>
+    <a href="https://github.com/cast-e/Sand3/blob/main/CONFIG.md" target="_blank" class="btn btn-sm">
+      <img src="/icons/page_white_text.png" class="silk-icon" alt="GitHub" />
+      View CONFIG.md on GitHub
+    </a>
+  </div>
+
+  @if (loading()) {
+  <div class="docs-card docs-status">
+    <p>Loading configuration reference...</p>
+  </div>
+  } @else if (error()) {
+  <div class="docs-card docs-status docs-error">
+    <p>{{ error() }}</p>
+  </div>
+  } @else {
+  <article class="docs-card markdown-body" [innerHTML]="configContent() | markdown"></article>
+  }
+</div>

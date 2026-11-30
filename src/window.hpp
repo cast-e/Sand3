@@ -18,33 +18,33 @@ public:
 
 	static void present();
 
-	static SDL_Window* get_window();
-	static SDL_Renderer* get_renderer();
-	static uint32_t* get_buffer();
+	[[nodiscard]] static SDL_Window* get_window();
+	[[nodiscard]] static SDL_Renderer* get_renderer();
+	[[nodiscard]] static uint32_t* get_buffer();
 
-	static uint64_t get_frame_count();
+	[[nodiscard]] static uint64_t get_frame_count();
 
-	static uint32_t get_target_fps();
+	[[nodiscard]] static uint32_t get_target_fps();
 	static void set_target_fps(uint32_t target);
 
-	static bool get_vsync();
+	[[nodiscard]] static bool get_vsync();
 	static void set_vsync(bool enabled);
 	static void update_vsync_for_pause(bool paused);
 
-	static std::pair<int, int> get_size();
+	[[nodiscard]] static std::pair<int, int> get_size();
 
 	static void set_dst_rect(const SDL_FRect& rect);
-	static SDL_FRect get_dst_rect();
+	[[nodiscard]] static SDL_FRect get_dst_rect();
 
 	static void set_background_color(const ImVec4& color);
-	static ImVec4 get_background_color();
+	[[nodiscard]] static ImVec4 get_background_color();
 
 	static void set_window_title(const std::string& title);
 
 	static void set_cursor_wait(bool wait);
 	static void increment_busy();
 	static void decrement_busy();
-	static bool is_busy();
+	[[nodiscard]] static bool is_busy();
 
 private:
 	static SDL_Window* window;

@@ -163,11 +163,6 @@ SetMetadata SetManager::load_set_metadata(const std::string& name) {
 								try {
 									meta.attributes[i].default_val = std::stod(val);
 								} catch (...) {}
-							} else if (field == "bits") {
-								try {
-									meta.attributes[i].bit_width =
-										static_cast<uint8_t>(std::clamp(std::stoi(val), 0, 32));
-								} catch (...) {}
 							}
 						}
 					}
@@ -188,11 +183,11 @@ SetMetadata SetManager::load_set_metadata(const std::string& name) {
 					auto& grad = meta.attributes[attr_idx].heatmap_gradient;
 					if (key == "stop_count") {
 						try {
-							int cnt = std::clamp(std::stoi(val), 1, 32);
+							int cnt = std::clamp(std::stoi(val), 1, static_cast<int>(ColorGradient::MAX_STOPS));
 							grad.stops.resize(cnt);
 						} catch (...) {}
 					} else {
-						for (int i = 0; i < 32; ++i) {
+						for (int i = 0; i < static_cast<int>(ColorGradient::MAX_STOPS); ++i) {
 							std::string prefix = "stop" + std::to_string(i) + "_";
 							if (key.rfind(prefix, 0) == 0) {
 								if (grad.stops.size() <= static_cast<size_t>(i)) {
@@ -385,9 +380,6 @@ void SetManager::save_set_metadata(const std::string& name, const SetMetadata& m
 				file << "attr" << i << "_max = " << attr.max_val << "\n";
 				file << "attr" << i << "_default = " << attr.default_val << "\n";
 			}
-			if (attr.bit_width > 0) {
-				file << "attr" << i << "_bits = " << static_cast<int>(attr.bit_width) << "\n";
-			}
 		}
 	}
 
@@ -478,6 +470,7 @@ void SetManager::set_current_set(const std::string& name) {
 	UndoManager::init();
 	UI::clear_clipboard();
 	UI::deselect();
+	UI::set_unsaved_changes(false);
 	Window::set_cursor_wait(false);
 }
 
@@ -586,7 +579,7 @@ void SetManager::update_current_metadata(const SetMetadata& metadata) {
 			const auto& a = current_metadata.attributes[i];
 			const auto& b = metadata.attributes[i];
 			if (a.name != b.name || a.type != b.type || a.min_val != b.min_val || a.max_val != b.max_val ||
-				a.default_val != b.default_val || a.bit_width != b.bit_width) {
+				a.default_val != b.default_val) {
 				attrs_changed = true;
 				break;
 			}
@@ -594,11 +587,20 @@ void SetManager::update_current_metadata(const SetMetadata& metadata) {
 	}
 
 	current_metadata = metadata;
-	for (auto& attr : current_metadata.attributes) {
+	for (size_t a_idx = 0; a_idx < current_metadata.attributes.size(); ++a_idx) {
+		auto& attr = current_metadata.attributes[a_idx];
 		if (attr.min_val > attr.max_val) {
 			std::swap(attr.min_val, attr.max_val);
 		}
 		attr.default_val = std::clamp(attr.default_val, attr.min_val, attr.max_val);
+		float a_min = static_cast<float>(attr.min_val);
+		float a_max = static_cast<float>(attr.max_val);
+		attr.heatmap_gradient.clamp_to_range(a_min, a_max);
+		for (auto& m : MaterialManager::get_materials()) {
+			if (a_idx < m.attr_color_modifiers.size()) {
+				m.attr_color_modifiers[a_idx].gradient.clamp_to_range(a_min, a_max);
+			}
+		}
 	}
 	if (!current_metadata.attributes.empty()) {
 		current_metadata.heatmap_gradient = current_metadata.attributes[0].heatmap_gradient;

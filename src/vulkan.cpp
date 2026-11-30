@@ -3,6 +3,7 @@
 #include <fmt/base.h>
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
 
 #include "grid.hpp"
@@ -16,8 +17,10 @@ bool Vulkan::prevent_downclocking = false;
 int Vulkan::heatmap_attr_index = -1;
 uint32_t Vulkan::width = 0;
 uint32_t Vulkan::height = 0;
+uint32_t Vulkan::allocated_stride_u32 = 1;
 int Vulkan::last_sampled_hover_x = -1;
 int Vulkan::last_sampled_hover_y = -1;
+bool Vulkan::active_reach_valid = false;
 
 VkInstance Vulkan::instance = VK_NULL_HANDLE;
 VkPhysicalDevice Vulkan::physical_device = VK_NULL_HANDLE;
@@ -58,26 +61,26 @@ VkBuffer Vulkan::staging_buffer = VK_NULL_HANDLE;
 VkDeviceMemory Vulkan::staging_memory = VK_NULL_HANDLE;
 void* Vulkan::staging_mapped = nullptr;
 
+static constexpr VkDeviceSize STATS_BUFFER_BYTES = sizeof(uint32_t) * 16;
+
 VkDeviceSize Vulkan::get_active_grid_bytes() {
-	const auto& layout = Grid::get_cell_layout();
-	return static_cast<VkDeviceSize>(width) * height * (static_cast<VkDeviceSize>(layout.gpu_stride_u32) * sizeof(uint32_t));
+	return static_cast<VkDeviceSize>(width) * height *
+		   (static_cast<VkDeviceSize>(allocated_stride_u32) * sizeof(uint32_t));
 }
 
 void Vulkan::fill_push_constants(GpuPushConstants& pc) {
-	const auto& layout = Grid::get_cell_layout();
 	pc.sim_width = width;
 	pc.sim_height = height;
 	pc.heatmap_attr = heatmap_attr_index;
 	pc.heatmap_flags = (Grid::get_heatmap_logarithmic() ? 1u : 0u) | (Grid::get_heatmap_custom_range() ? 2u : 0u);
 	pc.heatmap_view_min = Grid::get_heatmap_view_min();
 	pc.heatmap_view_max = Grid::get_heatmap_view_max();
-	pc.cell_stride_u32 = layout.gpu_stride_u32;
-	pc.mat_bits = layout.mat_bits;
-	pc.attr_offsets_packed = layout.pack_attr_offsets();
-	pc.attr_bits_packed = layout.pack_attr_bits();
-	pc.attr_types = layout.attr_types;
+	pc.cell_stride_u32 = Grid::get_gpu_stride_u32();
+	pc.attr_count = Grid::get_attr_count();
+	pc.attr_types = Grid::get_attr_types();
 	pc.hovered_x = Grid::get_hovered_cell_x();
 	pc.hovered_y = Grid::get_hovered_cell_y();
+	pc.sim_flags = 0;
 	last_sampled_hover_x = pc.hovered_x;
 	last_sampled_hover_y = pc.hovered_y;
 }
@@ -147,6 +150,7 @@ bool Vulkan::init(uint32_t sim_width, uint32_t sim_height) {
 
 	width = sim_width;
 	height = sim_height;
+	allocated_stride_u32 = Grid::get_gpu_stride_u32();
 
 	if (volkInitialize() != VK_SUCCESS) {
 		fmt::print("Vulkan: volkInitialize failed. Vulkan is not available.\n");
@@ -359,17 +363,17 @@ bool Vulkan::init(uint32_t sim_width, uint32_t sim_height) {
 		return false;
 	}
 
-	VkDeviceSize max_grid_size_bytes = static_cast<VkDeviceSize>(width) * height * sizeof(uint64_t);
+	VkDeviceSize grid_size_bytes = get_active_grid_bytes();
 	VkDeviceSize display_size_bytes = static_cast<VkDeviceSize>(width) * height * sizeof(uint32_t);
 
-	create_buffer(max_grid_size_bytes,
+	create_buffer(grid_size_bytes,
 				  VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
 					  VK_BUFFER_USAGE_TRANSFER_DST_BIT,
 				  VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, current_grid_buffer,
 				  current_grid_memory);
 
 	create_buffer(
-		max_grid_size_bytes,
+		grid_size_bytes,
 		VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
 		VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, next_grid_buffer, next_grid_memory);
 
@@ -387,26 +391,26 @@ bool Vulkan::init(uint32_t sim_width, uint32_t sim_height) {
 	vkMapMemory(device, display_memory, 0, display_size_bytes, 0, reinterpret_cast<void**>(&display_mapped));
 	std::memset(display_mapped, 0, display_size_bytes);
 
-	create_buffer(sizeof(uint32_t) * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+	create_buffer(STATS_BUFFER_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
 				  VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
 				  VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, stats_buffer,
 				  stats_memory);
-	vkMapMemory(device, stats_memory, 0, sizeof(uint32_t) * 4, 0, reinterpret_cast<void**>(&stats_mapped));
-	std::memset(stats_mapped, 0, sizeof(uint32_t) * 4);
+	vkMapMemory(device, stats_memory, 0, STATS_BUFFER_BYTES, 0, reinterpret_cast<void**>(&stats_mapped));
+	std::memset(stats_mapped, 0, STATS_BUFFER_BYTES);
 
 	create_buffer(
-		max_grid_size_bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+		grid_size_bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
 		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
 		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, staging_buffer, staging_memory);
-	vkMapMemory(device, staging_memory, 0, max_grid_size_bytes, 0, &staging_mapped);
-	std::memset(staging_mapped, 0, max_grid_size_bytes);
+	vkMapMemory(device, staging_memory, 0, grid_size_bytes, 0, &staging_mapped);
+	std::memset(staging_mapped, 0, grid_size_bytes);
 
 	std::array<VkDescriptorBufferInfo, 5> buffer_infos{};
-	buffer_infos[0] = {current_grid_buffer, 0, max_grid_size_bytes};
-	buffer_infos[1] = {next_grid_buffer, 0, max_grid_size_bytes};
+	buffer_infos[0] = {current_grid_buffer, 0, grid_size_bytes};
+	buffer_infos[1] = {next_grid_buffer, 0, grid_size_bytes};
 	buffer_infos[2] = {rules_buffer, 0, sizeof(GpuRulesHeader)};
 	buffer_infos[3] = {display_buffer, 0, display_size_bytes};
-	buffer_infos[4] = {stats_buffer, 0, sizeof(uint32_t) * 4};
+	buffer_infos[4] = {stats_buffer, 0, STATS_BUFFER_BYTES};
 
 	std::array<VkWriteDescriptorSet, 5> writes{};
 	for (uint32_t i = 0; i < 5; ++i) {
@@ -436,6 +440,7 @@ bool Vulkan::resize(uint32_t new_width, uint32_t new_height) {
 
 	width = new_width;
 	height = new_height;
+	allocated_stride_u32 = Grid::get_gpu_stride_u32();
 
 	if (staging_memory) {
 		vkUnmapMemory(device, staging_memory);
@@ -466,17 +471,17 @@ bool Vulkan::resize(uint32_t new_width, uint32_t new_height) {
 		current_grid_buffer = VK_NULL_HANDLE;
 	}
 
-	VkDeviceSize max_grid_size_bytes = static_cast<VkDeviceSize>(width) * height * sizeof(uint64_t);
+	VkDeviceSize grid_size_bytes = get_active_grid_bytes();
 	VkDeviceSize display_size_bytes = static_cast<VkDeviceSize>(width) * height * sizeof(uint32_t);
 
-	create_buffer(max_grid_size_bytes,
+	create_buffer(grid_size_bytes,
 				  VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
 					  VK_BUFFER_USAGE_TRANSFER_DST_BIT,
 				  VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, current_grid_buffer,
 				  current_grid_memory);
 
 	create_buffer(
-		max_grid_size_bytes,
+		grid_size_bytes,
 		VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
 		VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, next_grid_buffer, next_grid_memory);
 
@@ -488,18 +493,18 @@ bool Vulkan::resize(uint32_t new_width, uint32_t new_height) {
 	std::memset(display_mapped, 0, display_size_bytes);
 
 	create_buffer(
-		max_grid_size_bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+		grid_size_bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
 		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
 		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, staging_buffer, staging_memory);
-	vkMapMemory(device, staging_memory, 0, max_grid_size_bytes, 0, &staging_mapped);
-	std::memset(staging_mapped, 0, max_grid_size_bytes);
+	vkMapMemory(device, staging_memory, 0, grid_size_bytes, 0, &staging_mapped);
+	std::memset(staging_mapped, 0, grid_size_bytes);
 
 	std::array<VkDescriptorBufferInfo, 5> buffer_infos{};
-	buffer_infos[0] = {current_grid_buffer, 0, max_grid_size_bytes};
-	buffer_infos[1] = {next_grid_buffer, 0, max_grid_size_bytes};
+	buffer_infos[0] = {current_grid_buffer, 0, grid_size_bytes};
+	buffer_infos[1] = {next_grid_buffer, 0, grid_size_bytes};
 	buffer_infos[2] = {rules_buffer, 0, sizeof(GpuRulesHeader)};
 	buffer_infos[3] = {display_buffer, 0, display_size_bytes};
-	buffer_infos[4] = {stats_buffer, 0, sizeof(uint32_t) * 4};
+	buffer_infos[4] = {stats_buffer, 0, STATS_BUFFER_BYTES};
 
 	std::array<VkWriteDescriptorSet, 5> writes{};
 	for (uint32_t i = 0; i < 5; ++i) {
@@ -514,6 +519,12 @@ bool Vulkan::resize(uint32_t new_width, uint32_t new_height) {
 
 	vkUpdateDescriptorSets(device, static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
 	return true;
+}
+
+void Vulkan::ensure_grid_buffers() {
+	if (initialized && allocated_stride_u32 != Grid::get_gpu_stride_u32()) {
+		resize(width, height);
+	}
 }
 
 void Vulkan::shutdown() {
@@ -623,9 +634,10 @@ void Vulkan::update_rules() {
 	if (!initialized || !rules_mapped) {
 		return;
 	}
+	active_reach_valid = false;
 
 	const auto& meta = SetManager::get_current_metadata();
-	for (size_t a = 0; a < 3; ++a) {
+	for (size_t a = 0; a < MAX_ATTRIBUTES; ++a) {
 		if (a < meta.attributes.size()) {
 			rules_mapped->attr_meta[a].min_val = static_cast<float>(meta.attributes[a].min_val);
 			rules_mapped->attr_meta[a].max_val = static_cast<float>(meta.attributes[a].max_val);
@@ -639,6 +651,8 @@ void Vulkan::update_rules() {
 		}
 	}
 
+	uint32_t current_group_idx = 0;
+	uint32_t current_child_idx = 0;
 	uint32_t current_rule_idx = 0;
 	uint32_t current_var_idx = 0;
 	uint32_t current_cond_idx = 0;
@@ -647,18 +661,187 @@ void Vulkan::update_rules() {
 	uint32_t current_mod_idx = 0;
 	uint32_t current_high_mat_idx = 0;
 
-	const uint32_t max_mat_id = std::min<uint32_t>(65535u, std::max<uint32_t>(255u, MaterialManager::get_max_material_id()));
+	const uint32_t max_mat_id =
+		std::min<uint32_t>(65535u, std::max<uint32_t>(255u, MaterialManager::get_max_material_id()));
+
+	auto emit_expr_ops = [&](const std::vector<ExprOp>& ops, uint32_t& out_start, uint32_t& out_count) {
+		if (ops.empty() || current_expr_op_idx + ops.size() > 16384u) {
+			out_start = 0;
+			out_count = 0;
+			return;
+		}
+		out_start = current_expr_op_idx;
+		out_count = static_cast<uint32_t>(ops.size());
+		for (const auto& op : ops) {
+			GpuExprOp& gop = rules_mapped->expr_ops[current_expr_op_idx++];
+			gop.type = (static_cast<uint32_t>(op.type) & 0xFFu) |
+					   ((static_cast<uint32_t>(op.x_mode) & 0xFFu) << 8u) |
+					   ((static_cast<uint32_t>(op.y_mode) & 0xFFu) << 16u) |
+					   ((static_cast<uint32_t>(op.attr) & 0xFFu) << 24u);
+			gop.dx = static_cast<int32_t>(op.dx);
+			gop.dy = static_cast<int32_t>(op.dy);
+			gop.val = op.val;
+		}
+	};
+
+	auto emit_rule = [&](const CompiledRule& r) -> uint32_t {
+		if (current_rule_idx >= 4096) {
+			return 0xFFFFFFFFu;
+		}
+		uint32_t rule_id = current_rule_idx++;
+		GpuRule& gpu_r = rules_mapped->rules[rule_id];
+		gpu_r.variant_start = current_var_idx;
+		gpu_r.variant_count = 0;
+		gpu_r.chance_scaled = static_cast<uint32_t>(std::clamp(r.chance, 0.0f, 100.0f) * 100000.0f);
+		gpu_r.flags = (r.multi_apply ? 1u : 0u) | (r.continue_to_next ? 2u : 0u);
+
+		for (const auto& v : r.variants) {
+			if (current_var_idx >= 8192) {
+				break;
+			}
+			gpu_r.variant_count++;
+
+			GpuRuleVariant& gpu_v = rules_mapped->variants[current_var_idx++];
+			gpu_v.cond_start = current_cond_idx;
+			gpu_v.cond_count = 0;
+			gpu_v.act_start = current_act_idx;
+			gpu_v.act_count = 0;
+			gpu_v.min_dx = static_cast<int32_t>(v.min_dx);
+			gpu_v.max_dx = static_cast<int32_t>(v.max_dx);
+			gpu_v.min_dy = static_cast<int32_t>(v.min_dy);
+			gpu_v.max_dy = static_cast<int32_t>(v.max_dy);
+			gpu_v.dyn_flags = (v.dyn_left.enabled ? 1u : 0u) | (v.dyn_right.enabled ? 2u : 0u) |
+							  (v.dyn_top.enabled ? 4u : 0u) | (v.dyn_bottom.enabled ? 8u : 0u);
+			uint32_t max_l = static_cast<uint32_t>(std::max(0, v.dyn_left.max_dist)) & 0xFFFFu;
+			uint32_t max_r = static_cast<uint32_t>(std::max(0, v.dyn_right.max_dist)) & 0xFFFFu;
+			uint32_t max_t = static_cast<uint32_t>(std::max(0, v.dyn_top.max_dist)) & 0xFFFFu;
+			uint32_t max_b = static_cast<uint32_t>(std::max(0, v.dyn_bottom.max_dist)) & 0xFFFFu;
+			gpu_v.dyn_max_lr = max_l | (max_r << 16u);
+			gpu_v.dyn_max_tb = max_t | (max_b << 16u);
+			gpu_v.pad = 0;
+			emit_expr_ops(v.dyn_left.expr_ops, gpu_v.dyn_expr_start[0], gpu_v.dyn_expr_count[0]);
+			emit_expr_ops(v.dyn_right.expr_ops, gpu_v.dyn_expr_start[1], gpu_v.dyn_expr_count[1]);
+			emit_expr_ops(v.dyn_top.expr_ops, gpu_v.dyn_expr_start[2], gpu_v.dyn_expr_count[2]);
+			emit_expr_ops(v.dyn_bottom.expr_ops, gpu_v.dyn_expr_start[3], gpu_v.dyn_expr_count[3]);
+
+			for (const auto& cond : v.conditions) {
+				if (current_cond_idx >= 32768) {
+					break;
+				}
+				GpuCondition& gpu_c = rules_mapped->conditions[current_cond_idx++];
+				gpu_c.dx = static_cast<int32_t>(cond.dx);
+				gpu_c.dy = static_cast<int32_t>(cond.dy);
+				gpu_c.coord_modes = (static_cast<uint32_t>(cond.x_mode) & 0xFFu) |
+									((static_cast<uint32_t>(cond.y_mode) & 0xFFu) << 8u) |
+									(cond.has_attr_cond ? (1u << 16u) : 0u);
+
+				uint32_t high_start = current_high_mat_idx;
+				uint32_t high_count = 0;
+				for (MaterialID hm : cond.high_allowed) {
+					if (current_high_mat_idx < 16384 && high_count < 32767) {
+						rules_mapped->high_mat_ids[current_high_mat_idx++] = static_cast<uint32_t>(hm);
+						high_count++;
+					}
+				}
+				gpu_c.high_allowed_info =
+					(cond.invert_high ? 0x80000000u : 0u) | ((high_count & 0x7FFFu) << 16u) | (high_start & 0xFFFFu);
+
+				for (uint32_t w = 0; w < 8; ++w) {
+					uint32_t word = 0;
+					for (uint32_t b = 0; b < 32; ++b) {
+						if (cond.allowed.test(w * 32 + b)) {
+							word |= (1u << b);
+						}
+					}
+					gpu_c.allowed_mask[w] = word;
+				}
+				for (size_t ac_i = 0; ac_i < MAX_ATTRIBUTES; ++ac_i) {
+					const auto& ac = cond.attr_conds[ac_i];
+					gpu_c.attr_conds[ac_i].op = static_cast<uint32_t>(ac.op);
+					gpu_c.attr_conds[ac_i].attr_index = ac.attr_index;
+					if (ac.op != CompareOp::None && !ac.expr_ops.empty()) {
+						emit_expr_ops(ac.expr_ops, gpu_c.attr_conds[ac_i].expr_start,
+									  gpu_c.attr_conds[ac_i].expr_count);
+					} else {
+						gpu_c.attr_conds[ac_i].expr_start = 0;
+						gpu_c.attr_conds[ac_i].expr_count = 0;
+					}
+				}
+				gpu_v.cond_count++;
+			}
+
+			for (const auto& act : v.actions) {
+				if (current_act_idx >= 16384) {
+					break;
+				}
+				GpuAction& gpu_a = rules_mapped->actions[current_act_idx++];
+				gpu_a.dx = static_cast<int32_t>(act.dx);
+				gpu_a.dy = static_cast<int32_t>(act.dy);
+				gpu_a.target_material = static_cast<uint32_t>(act.target_material);
+				bool has_attr_expr = false;
+				for (size_t a = 0; a < MAX_ATTRIBUTES; ++a) {
+					emit_expr_ops(act.attr_expr_ops[a], gpu_a.attr_actions[a].expr_start,
+								  gpu_a.attr_actions[a].expr_count);
+					if (gpu_a.attr_actions[a].expr_count > 0) {
+						has_attr_expr = true;
+					}
+				}
+				gpu_a.flags = (act.updated ? 1u : 0u) | ((static_cast<uint32_t>(act.x_mode) & 0xFFu) << 8u) |
+							  ((static_cast<uint32_t>(act.y_mode) & 0xFFu) << 16u) |
+							  (has_attr_expr ? (1u << 24u) : 0u);
+				gpu_v.act_count++;
+			}
+		}
+		return rule_id;
+	};
+
+	std::function<void(uint32_t, const CompiledRuleGroup&)> populate_group = [&](uint32_t grp_slot,
+																			   const CompiledRuleGroup& grp) {
+		std::vector<uint32_t> child_tokens;
+		child_tokens.reserve(grp.children.size());
+
+		for (const auto& child : grp.children) {
+			if (!child.is_group) {
+				uint32_t r_id = emit_rule(child.rule);
+				if (r_id != 0xFFFFFFFFu) {
+					child_tokens.emplace_back(r_id);
+				}
+			} else {
+				if (current_group_idx < 4096) {
+					uint32_t sub_slot = current_group_idx++;
+					populate_group(sub_slot, child.group);
+					child_tokens.emplace_back(0x80000000u | sub_slot);
+				}
+			}
+		}
+
+		GpuRuleGroup& gpu_g = rules_mapped->rule_groups[grp_slot];
+		gpu_g.rule_start = current_child_idx;
+		gpu_g.rule_count = 0;
+		for (uint32_t tok : child_tokens) {
+			if (current_child_idx >= 8192) {
+				break;
+			}
+			rules_mapped->group_children[current_child_idx++] = tok;
+			gpu_g.rule_count++;
+		}
+		gpu_g.chance_scaled = static_cast<uint32_t>(std::clamp(grp.chance, 0.0f, 100.0f) * 100000.0f);
+		gpu_g.flags = (grp.random_order ? 1u : 0u) | (grp.run_all ? 2u : 0u) | (grp.continue_to_next ? 4u : 0u);
+	};
 
 	for (uint32_t mat_id = 0; mat_id <= max_mat_id; ++mat_id) {
 		const auto& rm = MaterialManager::get_runtime_material(static_cast<MaterialID>(mat_id));
 		const auto& def = MaterialManager::get_material(static_cast<MaterialID>(mat_id));
 		GpuMaterial& gpu_m = rules_mapped->materials[mat_id];
 		gpu_m.color = rm.packed_color;
-		gpu_m.rule_start = current_rule_idx;
-		gpu_m.rule_count = static_cast<uint32_t>(rm.rules.size());
+		gpu_m.group_start = current_group_idx;
+		gpu_m.group_count = 0;
 		gpu_m.mod_start = current_mod_idx;
 		gpu_m.mod_count = 0;
-		for (size_t a = 0; a < 3; ++a) {
+		gpu_m.var_start = current_var_idx;
+		gpu_m.var_end = current_var_idx;
+		gpu_m.mat_flags = rm.has_dynamic_rules ? 1u : 0u;
+		for (size_t a = 0; a < MAX_ATTRIBUTES; ++a) {
 			gpu_m.default_attr[a] = static_cast<float>(def.default_attributes[a]);
 		}
 
@@ -685,122 +868,22 @@ void Vulkan::update_rules() {
 			gpu_m.mod_count++;
 		}
 
-		for (const auto& r : rm.rules) {
-			if (current_rule_idx >= 4096) {
-				break;
-			}
-
-			GpuRule& gpu_r = rules_mapped->rules[current_rule_idx++];
-			gpu_r.variant_start = current_var_idx;
-			gpu_r.variant_count = static_cast<uint32_t>(r.variants.size());
-			gpu_r.chance_scaled = static_cast<uint32_t>(std::clamp(r.chance, 0.0f, 100.0f) * 1000.0f);
-			gpu_r.flags = (r.multi_apply ? 1u : 0u) | (r.continue_to_next ? 2u : 0u);
-
-			for (const auto& v : r.variants) {
-				if (current_var_idx >= 8192) {
-					break;
-				}
-
-				GpuRuleVariant& gpu_v = rules_mapped->variants[current_var_idx++];
-				gpu_v.cond_start = current_cond_idx;
-				gpu_v.cond_count = 0;
-				gpu_v.act_start = current_act_idx;
-				gpu_v.act_count = 0;
-
-				for (const auto& cond : v.conditions) {
-					if (current_cond_idx >= 32768) {
-						break;
-					}
-					GpuCondition& gpu_c = rules_mapped->conditions[current_cond_idx++];
-					gpu_c.dx = static_cast<int32_t>(cond.dx);
-					gpu_c.dy = static_cast<int32_t>(cond.dy);
-					gpu_c.pad = 0;
-
-					uint32_t high_start = current_high_mat_idx;
-					uint32_t high_count = 0;
-					for (MaterialID hm : cond.high_allowed) {
-						if (current_high_mat_idx < 16384 && high_count < 32767) {
-							rules_mapped->high_mat_ids[current_high_mat_idx++] = static_cast<uint32_t>(hm);
-							high_count++;
-						}
-					}
-					gpu_c.high_allowed_info = (cond.invert_high ? 0x80000000u : 0u) |
-											  ((high_count & 0x7FFFu) << 16u) | (high_start & 0xFFFFu);
-
-					for (uint32_t w = 0; w < 8; ++w) {
-						uint32_t word = 0;
-						for (uint32_t b = 0; b < 32; ++b) {
-							if (cond.allowed.test(w * 32 + b)) {
-								word |= (1u << b);
-							}
-						}
-						gpu_c.allowed_mask[w] = word;
-					}
-					for (size_t ac_i = 0; ac_i < 3; ++ac_i) {
-						const auto& ac = cond.attr_conds[ac_i];
-						gpu_c.attr_conds[ac_i].op = static_cast<uint32_t>(ac.op);
-						gpu_c.attr_conds[ac_i].attr_index = ac.attr_index;
-						if (ac.op != CompareOp::None && !ac.expr_ops.empty()) {
-							gpu_c.attr_conds[ac_i].expr_start = static_cast<uint32_t>(current_expr_op_idx);
-							gpu_c.attr_conds[ac_i].expr_count = static_cast<uint32_t>(ac.expr_ops.size());
-							for (const auto& op : ac.expr_ops) {
-								if (current_expr_op_idx < 8192) {
-									GpuExprOp& gop = rules_mapped->expr_ops[current_expr_op_idx++];
-									gop.type = static_cast<uint32_t>(op.type);
-									gop.dx = static_cast<int32_t>(op.dx);
-									gop.dy = static_cast<int32_t>(op.dy);
-									gop.val =
-										(op.type == ExprOpType::LoadCellAttr) ? static_cast<float>(op.attr) : op.val;
-								}
-							}
-						} else {
-							gpu_c.attr_conds[ac_i].expr_start = 0;
-							gpu_c.attr_conds[ac_i].expr_count = 0;
-						}
-					}
-					gpu_v.cond_count++;
-				}
-
-				for (const auto& act : v.actions) {
-					if (current_act_idx >= 16384) {
-						break;
-					}
-					GpuAction& gpu_a = rules_mapped->actions[current_act_idx++];
-					gpu_a.dx = static_cast<int32_t>(act.dx);
-					gpu_a.dy = static_cast<int32_t>(act.dy);
-					gpu_a.target_material = static_cast<uint32_t>(act.target_material);
-					gpu_a.updated = act.updated ? 1u : 0u;
-					for (size_t a = 0; a < 3; ++a) {
-						const auto& ops = act.attr_expr_ops[a];
-						if (ops.empty()) {
-							gpu_a.attr_actions[a].expr_start = 0;
-							gpu_a.attr_actions[a].expr_count = 0;
-							gpu_a.attr_actions[a].pad[0] = 0;
-							gpu_a.attr_actions[a].pad[1] = 0;
-						} else {
-							gpu_a.attr_actions[a].expr_start = static_cast<uint32_t>(current_expr_op_idx);
-							gpu_a.attr_actions[a].expr_count = static_cast<uint32_t>(ops.size());
-							gpu_a.attr_actions[a].pad[0] = 0;
-							gpu_a.attr_actions[a].pad[1] = 0;
-							for (const auto& op : ops) {
-								if (current_expr_op_idx < 8192) {
-									GpuExprOp& gop = rules_mapped->expr_ops[current_expr_op_idx++];
-									gop.type = static_cast<uint32_t>(op.type);
-									gop.dx = static_cast<int32_t>(op.dx);
-									gop.dy = static_cast<int32_t>(op.dy);
-									gop.val =
-										(op.type == ExprOpType::LoadCellAttr) ? static_cast<float>(op.attr) : op.val;
-								}
-							}
-						}
-					}
-					gpu_v.act_count++;
-				}
-			}
+		uint32_t top_count = 0;
+		if (current_group_idx < 4096) {
+			top_count = std::min<uint32_t>(static_cast<uint32_t>(rm.rule_groups.size()), 4096u - current_group_idx);
 		}
+		uint32_t top_start = current_group_idx;
+		current_group_idx += top_count;
+		gpu_m.group_start = top_start;
+		gpu_m.group_count = top_count;
+
+		for (uint32_t g_i = 0; g_i < top_count; ++g_i) {
+			populate_group(top_start + g_i, rm.rule_groups[g_i]);
+		}
+		gpu_m.var_end = current_var_idx;
 	}
 
-	for (uint32_t a = 0; a < 3; ++a) {
+	for (uint32_t a = 0; a < MAX_ATTRIBUTES; ++a) {
 		if (a < meta.attributes.size()) {
 			const auto& grad = meta.attributes[a].heatmap_gradient;
 			rules_mapped->heatmap_stop_count[a] = std::min(static_cast<uint32_t>(grad.stops.size()), 32u);
@@ -824,12 +907,15 @@ void Vulkan::update_rules() {
 	rules_mapped->total_conditions = current_cond_idx;
 	rules_mapped->total_actions = current_act_idx;
 	rules_mapped->total_expr_ops = current_expr_op_idx;
+	rules_mapped->total_groups = current_group_idx;
 }
 
 void Vulkan::step(uint32_t frame_count, bool upload_pending) {
 	if (!initialized) {
 		return;
 	}
+
+	ensure_grid_buffers();
 
 	vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX);
 	vkResetFences(device, 1, &fence);
@@ -858,6 +944,7 @@ void Vulkan::step(uint32_t frame_count, bool upload_pending) {
 	}
 
 	vkCmdFillBuffer(command_buffer, stats_buffer, 0, sizeof(uint32_t), 0);
+	vkCmdFillBuffer(command_buffer, stats_buffer, sizeof(uint32_t) * 10, sizeof(uint32_t) * 4, 0);
 
 	VkBufferCopy copy_region{};
 	copy_region.srcOffset = 0;
@@ -878,10 +965,35 @@ void Vulkan::step(uint32_t frame_count, bool upload_pending) {
 	const bool reverse_x = (frame_count % 2 == 0);
 	const bool reverse_y = (frame_count % 2 == 1);
 
-	uint32_t rx = std::max(1, Grid::get_max_rule_radius_x());
-	uint32_t ry = std::max(1, Grid::get_max_rule_radius_y());
-	uint32_t step_x = 2 * rx + 1;
-	uint32_t step_y = 2 * ry + 1;
+	const auto& reach = Grid::get_rule_reach();
+	uint32_t eff_neg_x = static_cast<uint32_t>(std::max(0, reach.fixed_neg_x));
+	uint32_t eff_pos_x = static_cast<uint32_t>(std::max(0, reach.fixed_pos_x));
+	uint32_t eff_neg_y = static_cast<uint32_t>(std::max(0, reach.fixed_neg_y));
+	uint32_t eff_pos_y = static_cast<uint32_t>(std::max(0, reach.fixed_pos_y));
+	bool use_atomic_claims = false;
+
+	if (reach.has_dynamic_rules) {
+		if (!upload_pending && active_reach_valid && !reach.has_non_local_dyn && stats_mapped) {
+			eff_neg_x = std::max(eff_neg_x, stats_mapped[10]);
+			eff_pos_x = std::max(eff_pos_x, stats_mapped[11]);
+			eff_neg_y = std::max(eff_neg_y, stats_mapped[12]);
+			eff_pos_y = std::max(eff_pos_y, stats_mapped[13]);
+		} else {
+			eff_neg_x = static_cast<uint32_t>(std::max(0, reach.static_neg_x));
+			eff_pos_x = static_cast<uint32_t>(std::max(0, reach.static_pos_x));
+			eff_neg_y = static_cast<uint32_t>(std::max(0, reach.static_neg_y));
+			eff_pos_y = static_cast<uint32_t>(std::max(0, reach.static_pos_y));
+		}
+	}
+
+	uint32_t step_x = std::min(width, std::max(1u, eff_neg_x + eff_pos_x + 1u));
+	uint32_t step_y = std::min(height, std::max(1u, eff_neg_y + eff_pos_y + 1u));
+
+	if (step_x * step_y > 36u) {
+		use_atomic_claims = true;
+		step_x = std::min(step_x, 4u);
+		step_y = std::min(step_y, 4u);
+	}
 
 	GpuPushConstants pc{};
 	fill_push_constants(pc);
@@ -891,6 +1003,7 @@ void Vulkan::step(uint32_t frame_count, bool upload_pending) {
 	pc.reverse_y = reverse_y ? 1 : 0;
 	pc.step_x = step_x;
 	pc.step_y = step_y;
+	pc.sim_flags = (use_atomic_claims ? 1u : 0u) | (reach.has_dynamic_rules ? 2u : 0u);
 
 	VkMemoryBarrier phase_barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
 	phase_barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT;
@@ -942,18 +1055,29 @@ void Vulkan::step(uint32_t frame_count, bool upload_pending) {
 
 	vkQueueSubmit(compute_queue, 1, &submit_info, fence);
 	vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX);
+	active_reach_valid = true;
 }
 
 void Vulkan::write_staging_cell(uint32_t idx, const Cell& cell) {
 	if (!staging_mapped) {
 		return;
 	}
-	const auto& layout = Grid::get_cell_layout();
-	if (layout.gpu_stride_u32 == 1) {
-		static_cast<uint32_t*>(staging_mapped)[idx] = static_cast<uint32_t>(cell.raw & 0x7FFFFFFFULL);
-	} else {
-		static_cast<uint64_t*>(staging_mapped)[idx] = cell.raw & 0x7FFFFFFFFFFFFFFFULL;
+	const uint32_t stride = allocated_stride_u32;
+	const uint8_t ac = std::min<uint8_t>(Grid::get_attr_count(), static_cast<uint8_t>(stride - 1));
+	uint32_t* dst = static_cast<uint32_t*>(staging_mapped) + static_cast<size_t>(idx) * stride;
+	dst[0] = static_cast<uint32_t>(cell.material);
+	for (uint8_t a = 0; a < ac; ++a) {
+		dst[1 + a] = std::bit_cast<uint32_t>(cell.attrs[a]);
 	}
+}
+
+void Vulkan::write_staging_material_only(uint32_t idx, uint16_t mat) {
+	if (!staging_mapped) {
+		return;
+	}
+	const uint32_t stride = allocated_stride_u32;
+	uint32_t* dst = static_cast<uint32_t*>(staging_mapped) + static_cast<size_t>(idx) * stride;
+	dst[0] = static_cast<uint32_t>(mat);
 }
 
 Cell Vulkan::get_hovered_cell(uint32_t x, uint32_t y) {
@@ -961,13 +1085,13 @@ Cell Vulkan::get_hovered_cell(uint32_t x, uint32_t y) {
 		return Cell{};
 	}
 	if (static_cast<int>(x) == last_sampled_hover_x && static_cast<int>(y) == last_sampled_hover_y) {
-		const auto& layout = Grid::get_cell_layout();
-		if (layout.gpu_stride_u32 == 1) {
-			return Cell{static_cast<uint64_t>(stats_mapped[1] & 0x7FFFFFFFu)};
+		Cell c{};
+		c.material = static_cast<MaterialID>(stats_mapped[1] & 0xFFFFu);
+		const uint8_t ac = Grid::get_attr_count();
+		for (uint8_t a = 0; a < ac; ++a) {
+			c.attrs[a] = std::bit_cast<float>(stats_mapped[2 + a]);
 		}
-		uint64_t raw = static_cast<uint64_t>(stats_mapped[1]) |
-					   (static_cast<uint64_t>(stats_mapped[2] & 0x7FFFFFFFu) << 32ULL);
-		return Cell{raw};
+		return c;
 	}
 	Grid::ensure_cpu_synced_from_gpu();
 	return Grid::read_cell_at(y * width + x);
@@ -977,31 +1101,30 @@ void Vulkan::upload_grid_from_cpu() {
 	if (!initialized || !staging_mapped) {
 		return;
 	}
+	active_reach_valid = false;
+
+	ensure_grid_buffers();
 
 	vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX);
 	vkResetFences(device, 1, &fence);
 
-	const auto& layout = Grid::get_cell_layout();
 	const uint32_t count = width * height;
-	const void* cpu_raw = Grid::get_raw_cells_data();
+	const uint32_t stride = allocated_stride_u32;
+	const uint8_t ac = Grid::get_attr_count();
+	const MaterialID* src_mats = Grid::get_raw_materials().data();
+	const float* src_attrs = Grid::get_raw_attrs().data();
+	uint32_t* dst = static_cast<uint32_t*>(staging_mapped);
 
-	if (layout.gpu_stride_u32 == 1) {
-		uint32_t* dst = static_cast<uint32_t*>(staging_mapped);
-		if (layout.cpu_stride_bytes == 4) {
-			std::memcpy(dst, cpu_raw, static_cast<size_t>(count) * sizeof(uint32_t));
-		} else if (layout.cpu_stride_bytes == 1) {
-			const uint8_t* src = static_cast<const uint8_t*>(cpu_raw);
-			for (uint32_t i = 0; i < count; ++i) {
-				dst[i] = src[i];
-			}
-		} else {
-			const uint16_t* src = static_cast<const uint16_t*>(cpu_raw);
-			for (uint32_t i = 0; i < count; ++i) {
-				dst[i] = src[i];
-			}
+	if (ac == 0) {
+		for (uint32_t i = 0; i < count; ++i) {
+			dst[i] = static_cast<uint32_t>(src_mats[i]);
 		}
 	} else {
-		std::memcpy(staging_mapped, cpu_raw, static_cast<size_t>(count) * sizeof(uint64_t));
+		for (uint32_t i = 0; i < count; ++i) {
+			uint32_t* cell_dst = dst + static_cast<size_t>(i) * stride;
+			cell_dst[0] = static_cast<uint32_t>(src_mats[i]);
+			std::memcpy(cell_dst + 1, src_attrs + static_cast<size_t>(i) * ac, ac * sizeof(float));
+		}
 	}
 
 	VkDeviceSize grid_size_bytes = get_active_grid_bytes();
@@ -1087,33 +1210,25 @@ void Vulkan::download_grid_to_cpu() {
 	vkQueueSubmit(compute_queue, 1, &submit_info, fence);
 	vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX);
 
-	const auto& layout = Grid::get_cell_layout();
 	const uint32_t count = width * height;
-	void* cpu_raw = Grid::get_raw_cells_data_mut();
+	const uint32_t stride = allocated_stride_u32;
+	const uint8_t ac = Grid::get_attr_count();
+	const uint32_t* src = static_cast<const uint32_t*>(staging_mapped);
+	MaterialID* dst_mats = Grid::get_raw_materials_mut().data();
+	float* dst_attrs = Grid::get_raw_attrs_mut().data();
 
-	if (layout.gpu_stride_u32 == 1) {
-		const uint32_t* src = static_cast<const uint32_t*>(staging_mapped);
-		if (layout.cpu_stride_bytes == 4) {
-			uint32_t* dst = static_cast<uint32_t*>(cpu_raw);
-			for (uint32_t i = 0; i < count; ++i) {
-				dst[i] = src[i] & 0x7FFFFFFFu;
-			}
-		} else if (layout.cpu_stride_bytes == 1) {
-			uint8_t* dst = static_cast<uint8_t*>(cpu_raw);
-			for (uint32_t i = 0; i < count; ++i) {
-				dst[i] = static_cast<uint8_t>(src[i]);
-			}
-		} else {
-			uint16_t* dst = static_cast<uint16_t*>(cpu_raw);
-			for (uint32_t i = 0; i < count; ++i) {
-				dst[i] = static_cast<uint16_t>(src[i]);
-			}
+	if (ac == 0) {
+		for (uint32_t i = 0; i < count; ++i) {
+			dst_mats[i] = static_cast<MaterialID>(src[i] & 0xFFFFu);
 		}
 	} else {
-		const uint64_t* src = static_cast<const uint64_t*>(staging_mapped);
-		uint64_t* dst = static_cast<uint64_t*>(cpu_raw);
 		for (uint32_t i = 0; i < count; ++i) {
-			dst[i] = src[i] & 0x7FFFFFFFFFFFFFFFULL;
+			const uint32_t* cell_src = src + static_cast<size_t>(i) * stride;
+			dst_mats[i] = static_cast<MaterialID>(cell_src[0] & 0xFFFFu);
+			float* dst_a = dst_attrs + static_cast<size_t>(i) * ac;
+			for (uint8_t a = 0; a < ac; ++a) {
+				dst_a[a] = std::bit_cast<float>(cell_src[1 + a]);
+			}
 		}
 	}
 }
@@ -1147,6 +1262,7 @@ void Vulkan::copy_staging_to_grid() {
 
 	vkQueueSubmit(compute_queue, 1, &submit_info, fence);
 	vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX);
+	active_reach_valid = false;
 }
 
 void Vulkan::clear() {
@@ -1154,20 +1270,31 @@ void Vulkan::clear() {
 		return;
 	}
 
+	ensure_grid_buffers();
+
 	vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX);
 	vkResetFences(device, 1, &fence);
 
-	const auto& layout = Grid::get_cell_layout();
 	const uint32_t count = width * height;
+	const uint32_t stride = allocated_stride_u32;
+	const uint8_t ac = Grid::get_attr_count();
 	VkDeviceSize size = get_active_grid_bytes();
 	Cell empty_cell = Grid::make_empty_cell();
+	uint32_t* dst = static_cast<uint32_t*>(staging_mapped);
 
-	if (empty_cell.raw == 0) {
+	if (ac == 0 && empty_cell.material == 0) {
 		std::memset(staging_mapped, 0, size);
-	} else if (layout.gpu_stride_u32 == 1) {
-		std::fill_n(static_cast<uint32_t*>(staging_mapped), count, static_cast<uint32_t>(empty_cell.raw));
+	} else if (ac == 0) {
+		std::fill_n(dst, count, static_cast<uint32_t>(empty_cell.material));
 	} else {
-		std::fill_n(static_cast<uint64_t*>(staging_mapped), count, empty_cell.raw);
+		uint32_t pattern[1 + MAX_ATTRIBUTES];
+		pattern[0] = static_cast<uint32_t>(empty_cell.material);
+		for (uint8_t a = 0; a < ac; ++a) {
+			pattern[1 + a] = std::bit_cast<uint32_t>(empty_cell.attrs[a]);
+		}
+		for (uint32_t i = 0; i < count; ++i) {
+			std::memcpy(dst + static_cast<size_t>(i) * stride, pattern, stride * sizeof(uint32_t));
+		}
 	}
 
 	uint32_t bg_color;
@@ -1195,7 +1322,7 @@ void Vulkan::clear() {
 	copy_region.size = size;
 	vkCmdCopyBuffer(command_buffer, staging_buffer, current_grid_buffer, 1, &copy_region);
 	vkCmdCopyBuffer(command_buffer, staging_buffer, next_grid_buffer, 1, &copy_region);
-	vkCmdFillBuffer(command_buffer, stats_buffer, 0, sizeof(uint32_t) * 4, 0);
+	vkCmdFillBuffer(command_buffer, stats_buffer, 0, STATS_BUFFER_BYTES, 0);
 
 	vkEndCommandBuffer(command_buffer);
 
@@ -1205,12 +1332,15 @@ void Vulkan::clear() {
 
 	vkQueueSubmit(compute_queue, 1, &submit_info, fence);
 	vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX);
+	active_reach_valid = false;
 }
 
 void Vulkan::refresh_display(bool upload_pending) {
 	if (!initialized) {
 		return;
 	}
+
+	ensure_grid_buffers();
 
 	vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX);
 	vkResetFences(device, 1, &fence);

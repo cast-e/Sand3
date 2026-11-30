@@ -1,13 +1,11 @@
 #pragma once
 
-#include <stdint.h>
-
+#include <cstdint>
 #include <deque>
 #include <memory>
 #include <string>
 #include <vector>
 
-#include "grid.hpp"
 #include "material_manager.hpp"
 #include "ui.hpp"
 
@@ -15,9 +13,10 @@ struct CompactGridSnapshot {
 	uint64_t mutation_id = 0;
 	uint32_t width = 0;
 	uint32_t height = 0;
-	CellBitLayout layout{};
+	uint8_t attr_count = 0;
 	uint8_t pack_bits_per_cell = 8;
 	std::vector<uint8_t> packed_data;
+	std::vector<float> attr_data;
 };
 
 struct UndoSnapshot {
@@ -36,8 +35,8 @@ public:
 
 	static void init();
 	static void push_snapshot(const std::string& action_name = "");
-	static bool can_undo();
-	static bool can_redo();
+	[[nodiscard]] static bool can_undo();
+	[[nodiscard]] static bool can_redo();
 	static void undo();
 	static void redo();
 	static void clear();

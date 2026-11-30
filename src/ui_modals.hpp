@@ -74,7 +74,7 @@ public:
 									 CompressionQuality quality);
 
 	static void close_current();
-	static bool has_active_modal();
+	[[nodiscard]] static bool has_active_modal();
 
 	static void render();
 };

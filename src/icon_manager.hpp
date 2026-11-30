@@ -52,6 +52,12 @@ enum class IconID {
 	Zoom,
 	Brick,
 	Cog,
+	ArrowSwitch,
+	ListNumbers,
+	Stop,
+	ArrowDivide,
+	FolderAdd,
+	FolderGo,
 	Count
 };
 
@@ -59,5 +65,5 @@ class IconManager {
 public:
 	static void init();
 	static void shutdown();
-	static SDL_Texture* get(IconID id);
+	[[nodiscard]] static SDL_Texture* get(IconID id);
 };

@@ -52,9 +52,26 @@ bool UIWidgets::button_with_icon(const char* label, SDL_Texture* icon, const ImV
 	bool hovered, held;
 	bool pressed = ImGui::ButtonBehavior(bb, id, &hovered, &held, ImGuiButtonFlags_None);
 
-	const ImU32 col = ImGui::GetColorU32((held && hovered) ? ImGuiCol_ButtonActive
-										 : hovered		   ? ImGuiCol_ButtonHovered
-														   : ImGuiCol_Button);
+	bool btn_col_pushed = false;
+	for (int i = 0; i < g.ColorStack.Size; ++i) {
+		if (g.ColorStack[i].Col == ImGuiCol_Button) {
+			btn_col_pushed = true;
+			break;
+		}
+	}
+
+	ImU32 col;
+	if (!btn_col_pushed && icon != nullptr) {
+		const ImVec4& ic_col = (held && hovered) ? cfg.ui.icon_button_active
+							   : hovered		 ? cfg.ui.icon_button_hovered
+												 : cfg.ui.icon_button_color;
+		col = ImGui::ColorConvertFloat4ToU32(ic_col);
+	} else {
+		col = ImGui::GetColorU32((held && hovered) ? ImGuiCol_ButtonActive
+								 : hovered		   ? ImGuiCol_ButtonHovered
+												   : ImGuiCol_Button);
+	}
+
 	ImGui::RenderNavCursor(bb, id);
 	ImGui::RenderFrame(bb.Min, bb.Max, col, true, style.FrameRounding);
 
@@ -165,18 +182,18 @@ bool UIWidgets::selectable_with_color(const char* label, const ImVec4& color, bo
 
 bool UIWidgets::custom_checkbox(const char* label, bool* val, IconID icon_id, const char* tooltip,
 								const ImVec2& size_arg) {
-	const auto& style = ImGui::GetStyle();
+	const auto& cfg = ConfigManager::get_config();
 	if (*val) {
-		const ImVec4& active_col = style.Colors[ImGuiCol_ButtonActive];
+		const ImVec4& active_col = cfg.ui.icon_button_active;
 		ImVec4 hover_col = ImVec4(std::min(1.0f, active_col.x * 1.25f), std::min(1.0f, active_col.y * 1.25f),
 								  std::min(1.0f, active_col.z * 1.25f), 1.0f);
 		ImGui::PushStyleColor(ImGuiCol_Button, active_col);
 		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hover_col);
 		ImGui::PushStyleColor(ImGuiCol_ButtonActive, active_col);
 	} else {
-		ImGui::PushStyleColor(ImGuiCol_Button, style.Colors[ImGuiCol_Button]);
-		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, style.Colors[ImGuiCol_ButtonHovered]);
-		ImGui::PushStyleColor(ImGuiCol_ButtonActive, style.Colors[ImGuiCol_ButtonActive]);
+		ImGui::PushStyleColor(ImGuiCol_Button, cfg.ui.icon_button_color);
+		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, cfg.ui.icon_button_hovered);
+		ImGui::PushStyleColor(ImGuiCol_ButtonActive, cfg.ui.icon_button_active);
 	}
 
 	SDL_Texture* tex = (icon_id != IconID::Count) ? IconManager::get(icon_id) : nullptr;
@@ -384,6 +401,14 @@ bool UIWidgets::gradient_editor(const char* label, ColorGradient& gradient, floa
 		}
 	}
 
+	if (is_hovered && !s_is_dragging && !s_is_panning_rmb) {
+		if (gradient.stops.size() >= ColorGradient::MAX_STOPS) {
+			ImGui::SetTooltip("Click to select/drag stop (Max %zu stops reached)\nRight-click stop or Del to delete", ColorGradient::MAX_STOPS);
+		} else {
+			ImGui::SetTooltip("Click to add stop or select/drag existing\nRight-click stop or Del to delete");
+		}
+	}
+
 	if (is_hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
 		int closest_stop = -1;
 		float min_dist = 1e9f;
@@ -403,7 +428,8 @@ bool UIWidgets::gradient_editor(const char* label, ColorGradient& gradient, floa
 			s_drag_start_stop_pos = gradient.stops[closest_stop].pos;
 			s_is_dragging = false;
 			s_active_grad_id = current_grad_id;
-		} else {
+			changed = true;
+		} else if (gradient.stops.size() < ColorGradient::MAX_STOPS) {
 			float new_pos = x_to_pos(io.MousePos.x);
 			std::array<float, 4> new_col = gradient.sample(new_pos);
 			int new_idx = gradient.add_stop(new_pos, new_col);
@@ -538,6 +564,9 @@ bool UIWidgets::gradient_editor(const char* label, ColorGradient& gradient, floa
 	if (ImGui::BeginPopup("##stop_color_picker_popup")) {
 		if (ImGui::ColorPicker4("##picker", sel_stop.color.data(),
 								ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreviewHalf)) {
+			for (float& ch : sel_stop.color) {
+				ch = std::round(std::clamp(ch, 0.0f, 1.0f) * 255.0f) / 255.0f;
+			}
 			changed = true;
 		}
 		ImGui::EndPopup();

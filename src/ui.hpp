@@ -22,20 +22,20 @@ struct SelectionBox {
 	int current_x = 0;
 	int current_y = 0;
 
-	int min_x() const { return std::clamp(std::min(start_x, current_x), 0, static_cast<int>(Grid::get_width()) - 1); }
-	int max_x() const { return std::clamp(std::max(start_x, current_x), 0, static_cast<int>(Grid::get_width()) - 1); }
-	int min_y() const { return std::clamp(std::min(start_y, current_y), 0, static_cast<int>(Grid::get_height()) - 1); }
-	int max_y() const { return std::clamp(std::max(start_y, current_y), 0, static_cast<int>(Grid::get_height()) - 1); }
-	int width() const { return max_x() - min_x() + 1; }
-	int height() const { return max_y() - min_y() + 1; }
-	bool contains(int x, int y) const { return x >= min_x() && x <= max_x() && y >= min_y() && y <= max_y(); }
+	[[nodiscard]] int min_x() const { return std::clamp(std::min(start_x, current_x), 0, static_cast<int>(Grid::get_width()) - 1); }
+	[[nodiscard]] int max_x() const { return std::clamp(std::max(start_x, current_x), 0, static_cast<int>(Grid::get_width()) - 1); }
+	[[nodiscard]] int min_y() const { return std::clamp(std::min(start_y, current_y), 0, static_cast<int>(Grid::get_height()) - 1); }
+	[[nodiscard]] int max_y() const { return std::clamp(std::max(start_y, current_y), 0, static_cast<int>(Grid::get_height()) - 1); }
+	[[nodiscard]] int width() const { return max_x() - min_x() + 1; }
+	[[nodiscard]] int height() const { return max_y() - min_y() + 1; }
+	[[nodiscard]] bool contains(int x, int y) const { return x >= min_x() && x <= max_x() && y >= min_y() && y <= max_y(); }
 };
 
 struct ClipboardData {
 	int width = 0;
 	int height = 0;
 	std::vector<Cell> cells;
-	bool empty() const { return cells.empty() || width <= 0 || height <= 0; }
+	[[nodiscard]] bool empty() const { return cells.empty() || width <= 0 || height <= 0; }
 	void clear() {
 		width = 0;
 		height = 0;
@@ -120,7 +120,6 @@ public:
 	static void paste_clipboard();
 	static void clear_clipboard();
 	static void load_stamp(const std::vector<Cell>& cells, uint32_t w, uint32_t h);
-	static void load_stamp(const std::vector<uint8_t>& cells, uint32_t w, uint32_t h);
 	static void deselect();
 	static void restore_selection_state(ToolMode mode, SelectionState state, const SelectionBox& box);
 	static void start_moving_selection(int gx, int gy);

@@ -12,12 +12,17 @@ struct GradientStop {
 };
 
 struct ColorGradient {
+	static constexpr size_t MAX_STOPS = 8;
 	std::vector<GradientStop> stops = {{0.0f, {0.0f, 0.0f, 0.0f, 1.0f}}, {1.0f, {1.0f, 1.0f, 1.0f, 1.0f}}};
 	int selected_stop = 0;
 
 	void sort_stops() {
 		if (stops.empty())
 			return;
+
+		if (stops.size() > MAX_STOPS) {
+			stops.resize(MAX_STOPS);
+		}
 
 		GradientStop sel{};
 		bool had_sel = (selected_stop >= 0 && selected_stop < static_cast<int>(stops.size()));
@@ -41,7 +46,7 @@ struct ColorGradient {
 		}
 	}
 
-	std::array<float, 4> sample(float t) const {
+	[[nodiscard]] std::array<float, 4> sample(float t) const {
 		if (stops.empty()) {
 			return {1.0f, 1.0f, 1.0f, 1.0f};
 		}
@@ -68,6 +73,9 @@ struct ColorGradient {
 	}
 
 	int add_stop(float pos, const std::array<float, 4>& color) {
+		if (stops.size() >= MAX_STOPS) {
+			return selected_stop;
+		}
 		GradientStop s;
 		s.pos = pos;
 		s.color = color;
@@ -95,14 +103,34 @@ struct ColorGradient {
 		return true;
 	}
 
-	static ColorGradient create_default(float min_val = 0.0f, float max_val = 1.0f) {
+	bool clamp_to_range(float min_val, float max_val) {
+		if (max_val < min_val) {
+			std::swap(min_val, max_val);
+		}
+		bool any_clamped = false;
+		for (auto& s : stops) {
+			if (s.pos < min_val) {
+				s.pos = min_val;
+				any_clamped = true;
+			} else if (s.pos > max_val) {
+				s.pos = max_val;
+				any_clamped = true;
+			}
+		}
+		if (any_clamped) {
+			sort_stops();
+		}
+		return any_clamped;
+	}
+
+	[[nodiscard]] static ColorGradient create_default(float min_val = 0.0f, float max_val = 1.0f) {
 		ColorGradient g;
 		g.stops = {{min_val, {0.0f, 0.0f, 0.0f, 1.0f}}, {max_val, {1.0f, 1.0f, 1.0f, 1.0f}}};
 		g.selected_stop = 0;
 		return g;
 	}
 
-	static ColorGradient default_heatmap(float min_val = 0.0f, float max_val = 100.0f) {
+	[[nodiscard]] static ColorGradient default_heatmap(float min_val = 0.0f, float max_val = 100.0f) {
 		float span = max_val - min_val;
 		ColorGradient g;
 		g.stops = {{min_val, {0.0f, 0.0f, 1.0f, 1.0f}},

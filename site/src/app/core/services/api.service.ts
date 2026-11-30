@@ -121,6 +121,10 @@ export class ApiService {
     return this.http.get<{ content: string; source: string }>(`${this.baseUrl}/github/readme`);
   }
 
+  getConfigDocs(): Observable<{ content: string; source: string }> {
+    return this.http.get<{ content: string; source: string }>(`${this.baseUrl}/github/config-docs`);
+  }
+
   getInstructions(): Observable<any> {
     return this.http.get<any>(`${this.baseUrl}/github/instructions`);
   }

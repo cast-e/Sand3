@@ -12,7 +12,18 @@ export class MarkdownPipe implements PipeTransform {
   transform(content: string | null | undefined): SafeHtml {
     if (!content) return '';
     try {
-      const rawHtml = marked.parse(content, { gfm: true, breaks: true }) as string;
+      const renderer = new marked.Renderer();
+      renderer.heading = ({ tokens, depth }) => {
+        const html = renderer.parser.parseInline(tokens);
+        const plain = html.replace(/<[^>]+>/g, '');
+        const slug = plain
+          .toLowerCase()
+          .trim()
+          .replace(/[^\w\s-]/g, '')
+          .replace(/\s+/g, '-');
+        return `<h${depth} id="${slug}">${html}</h${depth}>\n`;
+      };
+      const rawHtml = marked.parse(content, { gfm: true, breaks: true, renderer }) as string;
       return this.sanitizer.bypassSecurityTrustHtml(rawHtml);
     } catch {
       return content;

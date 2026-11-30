@@ -17,7 +17,6 @@ struct AttributeDefinition {
 	double min_val = 0.0;
 	double max_val = 255.0;
 	double default_val = 0.0;
-	uint8_t bit_width = 0;
 	ColorGradient heatmap_gradient;
 };
 
@@ -48,13 +47,13 @@ class SetManager {
 public:
 	SetManager() = delete;
 
-	static std::vector<std::string> get_sets();
-	static SetMetadata load_set_metadata(const std::string& name);
+	[[nodiscard]] static std::vector<std::string> get_sets();
+	[[nodiscard]] static SetMetadata load_set_metadata(const std::string& name);
 	static void save_set_metadata(const std::string& name, const SetMetadata& metadata);
 
-	static std::string get_current_set();
-	static const SetMetadata& get_current_metadata();
-	static bool has_attributes();
+	[[nodiscard]] static std::string get_current_set();
+	[[nodiscard]] static const SetMetadata& get_current_metadata();
+	[[nodiscard]] static bool has_attributes();
 
 	static void set_current_set(const std::string& name);
 	static void create_new_empty_set(const std::string& name);
@@ -66,15 +65,15 @@ public:
 	static void update_current_metadata(const SetMetadata& metadata);
 	static void save_current_set();
 
-	static std::string compute_set_hash(const std::string& set_name);
-	static bool is_set_online(const std::string& set_name);
+	[[nodiscard]] static std::string compute_set_hash(const std::string& set_name);
+	[[nodiscard]] static bool is_set_online(const std::string& set_name);
 	static void mark_set_online(const std::string& set_name, bool online);
 	static void set_workshop_info(const std::string& set_name, const std::string& workshop_id,
 								  const std::string& workshop_hash, uint32_t version = 1,
 								  const std::string& author = "");
 	static void clear_workshop_info(const std::string& set_name);
 
-	static std::string get_current_material_shortcut(const std::string& mat_name);
+	[[nodiscard]] static std::string get_current_material_shortcut(const std::string& mat_name);
 	static void set_current_material_shortcut(const std::string& mat_name, const std::string& key_combo);
 	static void remove_current_material_shortcut(const std::string& mat_name);
 	static void clear_current_material_shortcuts();

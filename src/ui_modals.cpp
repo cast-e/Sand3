@@ -972,11 +972,11 @@ void UIModals::render() {
 				auto& mats = MaterialManager::get_materials();
 				for (auto& m : mats) {
 					if (m.id == 0) {
-						UndoManager::push_snapshot("Add Rule");
+												UndoManager::push_snapshot("Add Rule");
 						RuleDefinition new_rule;
 						new_rule.init_default(m.id);
-						m.rules.push_back(new_rule);
-						m.rule_order.push_back({false, m.rules.size() - 1});
+						m.rule_entries.emplace_back(RuleEntry::make_rule(new_rule));
+						m.rule_order.emplace_back(false, m.rule_entries.size() - 1);
 						MaterialManager::rebuild_compiled_rules();
 						break;
 					}
@@ -1011,9 +1011,10 @@ void UIModals::render() {
 				auto& mats = MaterialManager::get_materials();
 				for (auto& m : mats) {
 					if (m.id == s_pending_expand_mat_id) {
-						if (s_pending_expand_rule_idx < static_cast<int>(m.rules.size())) {
+						if (s_pending_expand_rule_idx < static_cast<int>(m.rule_entries.size()) &&
+							!m.rule_entries[s_pending_expand_rule_idx].is_group) {
 							UndoManager::push_snapshot("Expand Rule Neighborhood");
-							auto& rule = m.rules[s_pending_expand_rule_idx];
+							auto& rule = m.rule_entries[s_pending_expand_rule_idx].rule;
 							if (s_pending_expand_side == 0)
 								rule.expand_top();
 							else if (s_pending_expand_side == 1)

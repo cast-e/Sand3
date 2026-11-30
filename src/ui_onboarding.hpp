@@ -8,6 +8,6 @@ public:
 	static void render();
 	static void open();
 	static void close();
-	static bool is_open();
+	[[nodiscard]] static bool is_open();
 	static void fetch_popular_sets();
 };

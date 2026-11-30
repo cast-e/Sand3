@@ -17,7 +17,6 @@
 #include "icon_manager.hpp"
 #include "material_manager.hpp"
 #include "resources/roboto_ttf.h"
-#include "save_manager.hpp"
 #include "set_manager.hpp"
 #include "shortcut_manager.hpp"
 #include "toast_manager.hpp"
@@ -142,12 +141,6 @@ static ImGuiMouseCursor get_cursor_for_resize_handle(ResizeHandle h) {
 	}
 }
 
-struct LineSpan {
-	int y;
-	int x0;
-	int x1;
-};
-
 static bool s_line_brush_active = false;
 static ImVec2 s_line_brush_start_grid(0.0f, 0.0f);
 
@@ -174,38 +167,41 @@ static std::vector<LineSpan> compute_line_spans(ImVec2 start_grid, ImVec2 end_gr
 	std::vector<int> row_min_x(total_rows, std::numeric_limits<int>::max());
 	std::vector<int> row_max_x(total_rows, std::numeric_limits<int>::min());
 
-	auto stamp = [&](const GridRect& b) {
-		if (shape == BrushShape::Square || brush_size <= 1) {
-			for (int y = b.y; y < b.y + brush_size; ++y) {
-				int r_idx = y - min_y;
-				if (r_idx >= 0 && r_idx < total_rows) {
-					row_min_x[r_idx] = std::min(row_min_x[r_idx], b.x);
-					row_max_x[r_idx] = std::max(row_max_x[r_idx], b.x + brush_size);
-				}
+	struct RowOffset {
+		int dx0, dx1;
+		bool valid;
+	};
+	std::vector<RowOffset> row_offsets(brush_size);
+	if (shape == BrushShape::Square || brush_size <= 1) {
+		for (int i = 0; i < brush_size; ++i) {
+			row_offsets[i] = {0, brush_size, true};
+		}
+	} else {
+		float r = static_cast<float>(brush_size) * 0.5f;
+		float r_sq = r * r;
+		for (int i = 0; i < brush_size; ++i) {
+			float cdy = (static_cast<float>(i) + 0.5f) - r;
+			float dy_sq = cdy * cdy;
+			if (dy_sq <= r_sq) {
+				float dx_max = std::sqrt(r_sq - dy_sq);
+				int x0 = static_cast<int>(std::ceil(r - dx_max - 0.5f));
+				int x1 = static_cast<int>(std::floor(r + dx_max - 0.5f)) + 1;
+				row_offsets[i] = {x0, x1, x0 < x1};
+			} else {
+				row_offsets[i] = {0, 0, false};
 			}
-		} else {
-			float cx = static_cast<float>(b.x) + static_cast<float>(brush_size) * 0.5f;
-			float cy = static_cast<float>(b.y) + static_cast<float>(brush_size) * 0.5f;
-			float r = static_cast<float>(brush_size) * 0.5f;
-			float r_sq = r * r;
+		}
+	}
 
-			for (int i = 0; i < brush_size; ++i) {
-				int y = b.y + i;
-				int r_idx = y - min_y;
-				if (r_idx < 0 || r_idx >= total_rows)
-					continue;
-
-				float cdy = (static_cast<float>(y) + 0.5f) - cy;
-				float dy_sq = cdy * cdy;
-				if (dy_sq <= r_sq) {
-					float dx_max = std::sqrt(r_sq - dy_sq);
-					int x0 = static_cast<int>(std::ceil(cx - dx_max - 0.5f));
-					int x1 = static_cast<int>(std::floor(cx + dx_max - 0.5f)) + 1;
-					if (x0 < x1) {
-						row_min_x[r_idx] = std::min(row_min_x[r_idx], x0);
-						row_max_x[r_idx] = std::max(row_max_x[r_idx], x1);
-					}
-				}
+	auto stamp = [&](const GridRect& b) {
+		for (int i = 0; i < brush_size; ++i) {
+			if (!row_offsets[i].valid)
+				continue;
+			int y = b.y + i;
+			int r_idx = y - min_y;
+			if (r_idx >= 0 && r_idx < total_rows) {
+				row_min_x[r_idx] = std::min(row_min_x[r_idx], b.x + row_offsets[i].dx0);
+				row_max_x[r_idx] = std::max(row_max_x[r_idx], b.x + row_offsets[i].dx1);
 			}
 		}
 	};
@@ -235,8 +231,6 @@ static std::vector<LineSpan> compute_line_spans(ImVec2 start_grid, ImVec2 end_gr
 		int y = min_y + i;
 		if (row_min_x[i] < row_max_x[i]) {
 			spans.push_back({y, row_min_x[i], row_max_x[i]});
-		} else {
-			spans.push_back({y, 1, 0});
 		}
 	}
 	return spans;
@@ -303,46 +297,6 @@ static void render_pixel_spans(ImDrawList* draw_list, const std::vector<LineSpan
 	}
 }
 
-template <typename Func>
-static void parallel_for_rows(int min_y, int max_y, Func&& func) {
-	int count = max_y - min_y;
-	if (count <= 0)
-		return;
-
-	unsigned int num_threads = std::thread::hardware_concurrency();
-	if (num_threads == 0)
-		num_threads = 4;
-
-	if (count < 16 || num_threads <= 1) {
-		for (int y = min_y; y < max_y; ++y) {
-			func(y);
-		}
-		return;
-	}
-
-	num_threads = std::min<unsigned int>(num_threads, static_cast<unsigned int>(count));
-	std::vector<std::thread> workers;
-	workers.reserve(num_threads);
-
-	int rows_per_thread = static_cast<int>(count / num_threads);
-	int extra = static_cast<int>(count % num_threads);
-
-	int start_y = min_y;
-	for (unsigned int t = 0; t < num_threads; ++t) {
-		int end_y = start_y + rows_per_thread + (t < static_cast<unsigned int>(extra) ? 1 : 0);
-		workers.emplace_back([start_y, end_y, &func]() {
-			for (int y = start_y; y < end_y; ++y) {
-				func(y);
-			}
-		});
-		start_y = end_y;
-	}
-
-	for (auto& worker : workers) {
-		worker.join();
-	}
-}
-
 static void paint_brush_at(int start_x, int start_y, int brush_size, MaterialID mat_id, BrushShape shape) {
 	int min_x = std::clamp(start_x, 0, static_cast<int>(Grid::get_width()));
 	int max_x = std::clamp(start_x + brush_size, 0, static_cast<int>(Grid::get_width()));
@@ -352,29 +306,20 @@ static void paint_brush_at(int start_x, int start_y, int brush_size, MaterialID 
 	if (min_x >= max_x || min_y >= max_y)
 		return;
 
-	Grid::ensure_cpu_synced_from_gpu();
+	std::vector<LineSpan> spans;
+	spans.reserve(max_y - min_y);
 
 	if (shape == BrushShape::Square || brush_size <= 1) {
-		parallel_for_rows(min_y, max_y, [min_x, max_x, mat_id](int y) {
-			for (int x = min_x; x < max_x; ++x) {
-				if (UI::brush_air_mask && mat_id != 0 &&
-					Grid::get_cell(static_cast<uint32_t>(x), static_cast<uint32_t>(y)) != 0) {
-					continue;
-				}
-				if (UI::brush_overwrite_attributes) {
-					Grid::set_cell(static_cast<uint32_t>(x), static_cast<uint32_t>(y), mat_id);
-				} else {
-					Grid::set_cell_material_only(static_cast<uint32_t>(x), static_cast<uint32_t>(y), mat_id);
-				}
-			}
-		});
+		for (int y = min_y; y < max_y; ++y) {
+			spans.push_back({y, min_x, max_x});
+		}
 	} else {
 		float cx = static_cast<float>(start_x) + static_cast<float>(brush_size) * 0.5f;
 		float cy = static_cast<float>(start_y) + static_cast<float>(brush_size) * 0.5f;
 		float r = static_cast<float>(brush_size) * 0.5f;
 		float r_sq = r * r;
 
-		parallel_for_rows(min_y, max_y, [min_x, max_x, cx, cy, r_sq, mat_id](int y) {
+		for (int y = min_y; y < max_y; ++y) {
 			float dy = (static_cast<float>(y) + 0.5f) - cy;
 			float dy_sq = dy * dy;
 			if (dy_sq <= r_sq) {
@@ -383,44 +328,22 @@ static void paint_brush_at(int start_x, int start_y, int brush_size, MaterialID 
 				int rx_max = static_cast<int>(std::floor(cx + dx_max - 0.5f)) + 1;
 				rx_min = std::clamp(rx_min, min_x, max_x);
 				rx_max = std::clamp(rx_max, min_x, max_x);
-				for (int x = rx_min; x < rx_max; ++x) {
-					if (UI::brush_air_mask && mat_id != 0 &&
-						Grid::get_cell(static_cast<uint32_t>(x), static_cast<uint32_t>(y)) != 0) {
-						continue;
-					}
-					if (UI::brush_overwrite_attributes) {
-						Grid::set_cell(static_cast<uint32_t>(x), static_cast<uint32_t>(y), mat_id);
-					} else {
-						Grid::set_cell_material_only(static_cast<uint32_t>(x), static_cast<uint32_t>(y), mat_id);
-					}
+				if (rx_min < rx_max) {
+					spans.push_back({y, rx_min, rx_max});
 				}
 			}
-		});
+		}
+	}
+
+	if (!spans.empty()) {
+		Grid::paint_material_spans(spans, mat_id, UI::brush_air_mask, UI::brush_overwrite_attributes);
 	}
 }
 
 static void paint_spans(const std::vector<LineSpan>& spans, MaterialID mat_id) {
-	Grid::ensure_cpu_synced_from_gpu();
-	for (const auto& span : spans) {
-		if (span.x0 >= span.x1)
-			continue;
-		int y = span.y;
-		if (y < 0 || y >= static_cast<int>(Grid::get_height()))
-			continue;
-		int x0 = std::clamp(span.x0, 0, static_cast<int>(Grid::get_width()));
-		int x1 = std::clamp(span.x1, 0, static_cast<int>(Grid::get_width()));
-		for (int x = x0; x < x1; ++x) {
-			if (UI::brush_air_mask && mat_id != 0 &&
-				Grid::get_cell(static_cast<uint32_t>(x), static_cast<uint32_t>(y)) != 0) {
-				continue;
-			}
-			if (UI::brush_overwrite_attributes) {
-				Grid::set_cell(static_cast<uint32_t>(x), static_cast<uint32_t>(y), mat_id);
-			} else {
-				Grid::set_cell_material_only(static_cast<uint32_t>(x), static_cast<uint32_t>(y), mat_id);
-			}
-		}
-	}
+	if (spans.empty())
+		return;
+	Grid::paint_material_spans(spans, mat_id, UI::brush_air_mask, UI::brush_overwrite_attributes);
 }
 
 static void paint_line(ImVec2 start_grid, ImVec2 end_grid, int brush_size, MaterialID mat_id, BrushShape shape) {
@@ -430,6 +353,13 @@ static void paint_line(ImVec2 start_grid, ImVec2 end_grid, int brush_size, Mater
 
 static uint32_t s_attr_stroke_id = 0;
 static std::vector<uint32_t> s_attr_cell_stroke;
+
+static void paint_attribute_spans(const std::vector<LineSpan>& spans, uint8_t attr_idx, float val, bool set_exact) {
+	if (spans.empty())
+		return;
+	Grid::paint_attribute_spans(spans, attr_idx, val, set_exact, UI::attr_brush_continuous, s_attr_stroke_id,
+								s_attr_cell_stroke);
+}
 
 static void paint_attribute_brush_at(int start_x, int start_y, int brush_size, uint8_t attr_idx, float val,
 									 bool set_exact, BrushShape shape) {
@@ -441,35 +371,20 @@ static void paint_attribute_brush_at(int start_x, int start_y, int brush_size, u
 	if (min_x >= max_x || min_y >= max_y)
 		return;
 
-	Grid::ensure_cpu_synced_from_gpu();
-
-	uint32_t grid_sz = Grid::get_size();
-	if (s_attr_cell_stroke.size() != grid_sz) {
-		s_attr_cell_stroke.assign(grid_sz, 0);
-	}
-	uint32_t w = Grid::get_width();
+	std::vector<LineSpan> spans;
+	spans.reserve(max_y - min_y);
 
 	if (shape == BrushShape::Square || brush_size <= 1) {
-		parallel_for_rows(min_y, max_y, [min_x, max_x, w, attr_idx, val, set_exact](int y) {
-			for (int x = min_x; x < max_x; ++x) {
-				uint32_t idx = static_cast<uint32_t>(y) * w + static_cast<uint32_t>(x);
-				if (!UI::attr_brush_continuous && s_attr_stroke_id != 0 &&
-					s_attr_cell_stroke[idx] == s_attr_stroke_id) {
-					continue;
-				}
-				if (s_attr_stroke_id != 0) {
-					s_attr_cell_stroke[idx] = s_attr_stroke_id;
-				}
-				Grid::adjust_cell_attr(static_cast<uint32_t>(x), static_cast<uint32_t>(y), attr_idx, val, set_exact);
-			}
-		});
+		for (int y = min_y; y < max_y; ++y) {
+			spans.push_back({y, min_x, max_x});
+		}
 	} else {
 		float cx = static_cast<float>(start_x) + static_cast<float>(brush_size) * 0.5f;
 		float cy = static_cast<float>(start_y) + static_cast<float>(brush_size) * 0.5f;
 		float r = static_cast<float>(brush_size) * 0.5f;
 		float r_sq = r * r;
 
-		parallel_for_rows(min_y, max_y, [min_x, max_x, cx, cy, r_sq, w, attr_idx, val, set_exact](int y) {
+		for (int y = min_y; y < max_y; ++y) {
 			float dy = (static_cast<float>(y) + 0.5f) - cy;
 			float dy_sq = dy * dy;
 			if (dy_sq <= r_sq) {
@@ -478,49 +393,15 @@ static void paint_attribute_brush_at(int start_x, int start_y, int brush_size, u
 				int rx_max = static_cast<int>(std::floor(cx + dx_max - 0.5f)) + 1;
 				rx_min = std::clamp(rx_min, min_x, max_x);
 				rx_max = std::clamp(rx_max, min_x, max_x);
-				for (int x = rx_min; x < rx_max; ++x) {
-					uint32_t idx = static_cast<uint32_t>(y) * w + static_cast<uint32_t>(x);
-					if (!UI::attr_brush_continuous && s_attr_stroke_id != 0 &&
-						s_attr_cell_stroke[idx] == s_attr_stroke_id) {
-						continue;
-					}
-					if (s_attr_stroke_id != 0) {
-						s_attr_cell_stroke[idx] = s_attr_stroke_id;
-					}
-					Grid::adjust_cell_attr(static_cast<uint32_t>(x), static_cast<uint32_t>(y), attr_idx, val,
-										   set_exact);
+				if (rx_min < rx_max) {
+					spans.push_back({y, rx_min, rx_max});
 				}
 			}
-		});
-	}
-}
-
-static void paint_attribute_spans(const std::vector<LineSpan>& spans, uint8_t attr_idx, float val, bool set_exact) {
-	Grid::ensure_cpu_synced_from_gpu();
-	uint32_t grid_sz = Grid::get_size();
-	if (s_attr_cell_stroke.size() != grid_sz) {
-		s_attr_cell_stroke.assign(grid_sz, 0);
-	}
-	uint32_t w = Grid::get_width();
-
-	for (const auto& span : spans) {
-		if (span.x0 >= span.x1)
-			continue;
-		int y = span.y;
-		if (y < 0 || y >= static_cast<int>(Grid::get_height()))
-			continue;
-		int x0 = std::clamp(span.x0, 0, static_cast<int>(w));
-		int x1 = std::clamp(span.x1, 0, static_cast<int>(w));
-		for (int x = x0; x < x1; ++x) {
-			uint32_t idx = static_cast<uint32_t>(y) * w + static_cast<uint32_t>(x);
-			if (!UI::attr_brush_continuous && s_attr_stroke_id != 0 && s_attr_cell_stroke[idx] == s_attr_stroke_id) {
-				continue;
-			}
-			if (s_attr_stroke_id != 0) {
-				s_attr_cell_stroke[idx] = s_attr_stroke_id;
-			}
-			Grid::adjust_cell_attr(static_cast<uint32_t>(x), static_cast<uint32_t>(y), attr_idx, val, set_exact);
 		}
+	}
+
+	if (!spans.empty()) {
+		paint_attribute_spans(spans, attr_idx, val, set_exact);
 	}
 }
 
@@ -559,38 +440,41 @@ static std::vector<LineSpan> compute_continuous_stroke_spans(ImVec2& prev_grid, 
 	std::vector<int> row_min_x(total_rows, std::numeric_limits<int>::max());
 	std::vector<int> row_max_x(total_rows, std::numeric_limits<int>::min());
 
-	auto stamp = [&](const GridRect& b) {
-		if (shape == BrushShape::Square || brush_size <= 1) {
-			for (int y = b.y; y < b.y + brush_size; ++y) {
-				int r_idx = y - min_y;
-				if (r_idx >= 0 && r_idx < total_rows) {
-					row_min_x[r_idx] = std::min(row_min_x[r_idx], b.x);
-					row_max_x[r_idx] = std::max(row_max_x[r_idx], b.x + brush_size);
-				}
+	struct RowOffset {
+		int dx0, dx1;
+		bool valid;
+	};
+	std::vector<RowOffset> row_offsets(brush_size);
+	if (shape == BrushShape::Square || brush_size <= 1) {
+		for (int i = 0; i < brush_size; ++i) {
+			row_offsets[i] = {0, brush_size, true};
+		}
+	} else {
+		float r = static_cast<float>(brush_size) * 0.5f;
+		float r_sq = r * r;
+		for (int i = 0; i < brush_size; ++i) {
+			float cdy = (static_cast<float>(i) + 0.5f) - r;
+			float dy_sq = cdy * cdy;
+			if (dy_sq <= r_sq) {
+				float dx_max = std::sqrt(r_sq - dy_sq);
+				int x0 = static_cast<int>(std::ceil(r - dx_max - 0.5f));
+				int x1 = static_cast<int>(std::floor(r + dx_max - 0.5f)) + 1;
+				row_offsets[i] = {x0, x1, x0 < x1};
+			} else {
+				row_offsets[i] = {0, 0, false};
 			}
-		} else {
-			float cx = static_cast<float>(b.x) + static_cast<float>(brush_size) * 0.5f;
-			float cy = static_cast<float>(b.y) + static_cast<float>(brush_size) * 0.5f;
-			float r = static_cast<float>(brush_size) * 0.5f;
-			float r_sq = r * r;
+		}
+	}
 
-			for (int i = 0; i < brush_size; ++i) {
-				int y = b.y + i;
-				int r_idx = y - min_y;
-				if (r_idx < 0 || r_idx >= total_rows)
-					continue;
-
-				float cdy = (static_cast<float>(y) + 0.5f) - cy;
-				float dy_sq = cdy * cdy;
-				if (dy_sq <= r_sq) {
-					float dx_max = std::sqrt(r_sq - dy_sq);
-					int x0 = static_cast<int>(std::ceil(cx - dx_max - 0.5f));
-					int x1 = static_cast<int>(std::floor(cx + dx_max - 0.5f)) + 1;
-					if (x0 < x1) {
-						row_min_x[r_idx] = std::min(row_min_x[r_idx], x0);
-						row_max_x[r_idx] = std::max(row_max_x[r_idx], x1);
-					}
-				}
+	auto stamp = [&](const GridRect& b) {
+		for (int i = 0; i < brush_size; ++i) {
+			if (!row_offsets[i].valid)
+				continue;
+			int y = b.y + i;
+			int r_idx = y - min_y;
+			if (r_idx >= 0 && r_idx < total_rows) {
+				row_min_x[r_idx] = std::min(row_min_x[r_idx], b.x + row_offsets[i].dx0);
+				row_max_x[r_idx] = std::max(row_max_x[r_idx], b.x + row_offsets[i].dx1);
 			}
 		}
 	};
@@ -1319,19 +1203,6 @@ void UI::load_stamp(const std::vector<Cell>& cells, uint32_t w, uint32_t h) {
 	paste_clipboard();
 }
 
-void UI::load_stamp(const std::vector<uint8_t>& cells, uint32_t w, uint32_t h) {
-	if (cells.empty() || w == 0 || h == 0)
-		return;
-	const CellBitLayout& layout = Grid::get_cell_layout();
-	clipboard.cells.assign(cells.size(), Cell{0});
-	for (size_t i = 0; i < cells.size(); ++i) {
-		clipboard.cells[i].set_material(cells[i], layout);
-	}
-	clipboard.width = static_cast<int>(w);
-	clipboard.height = static_cast<int>(h);
-	paste_clipboard();
-}
-
 void UI::start_moving_selection(int gx, int gy) {
 	if (selection_state != SelectionState::Selected)
 		return;
@@ -1784,18 +1655,17 @@ void UI::render_mouse_overlay() {
 			int bw = floating_width;
 			int bh = floating_height;
 			ScreenRect srect = grid_to_screen_rect_wh(current_floating_x, current_floating_y, bw, bh);
-			const CellBitLayout& layout = Grid::get_cell_layout();
 
 			for (int y = 0; y < bh; ++y) {
 				int x = 0;
 				while (x < bw) {
-					MaterialID m = floating_cells[y * bw + x].get_material(layout);
+					MaterialID m = floating_cells[y * bw + x].get_material();
 					if (m == 0 && transparent_mode) {
 						x++;
 						continue;
 					}
 					int start_x = x;
-					while (x < bw && floating_cells[y * bw + x].get_material(layout) == m) {
+					while (x < bw && floating_cells[y * bw + x].get_material() == m) {
 						x++;
 					}
 					int len = x - start_x;
@@ -1818,18 +1688,17 @@ void UI::render_mouse_overlay() {
 			int bw = clipboard.width;
 			int bh = clipboard.height;
 			ScreenRect srect = grid_to_screen_rect_wh(current_floating_x, current_floating_y, bw, bh);
-			const CellBitLayout& layout = Grid::get_cell_layout();
 
 			for (int y = 0; y < bh; ++y) {
 				int x = 0;
 				while (x < bw) {
-					MaterialID m = clipboard.cells[y * bw + x].get_material(layout);
+					MaterialID m = clipboard.cells[y * bw + x].get_material();
 					if (m == 0 && transparent_mode) {
 						x++;
 						continue;
 					}
 					int start_x = x;
-					while (x < bw && clipboard.cells[y * bw + x].get_material(layout) == m) {
+					while (x < bw && clipboard.cells[y * bw + x].get_material() == m) {
 						x++;
 					}
 					int len = x - start_x;
@@ -2018,7 +1887,21 @@ void UI::handle_zoom_and_pan(ImGuiIO& io) {
 		dt = 0.016f;
 
 	float t = 1.0f - std::exp(-10.0f * dt);
+	float prev_zoom = zoom;
 	zoom = zoom + (target_zoom - zoom) * t;
+
+	const auto& cfg = ConfigManager::get_config();
+	if (cfg.ui.zoom_to_cursor && prev_zoom > 0.0f && zoom > 0.0f && prev_zoom != zoom && target_w > 0.0f &&
+		target_h > 0.0f) {
+		ImVec2 mouse_pos = io.MousePos;
+		float zoom_ratio = (1.0f / prev_zoom) - (1.0f / zoom);
+		float grid_w = static_cast<float>(Grid::get_width());
+		float grid_h = static_cast<float>(Grid::get_height());
+		target_pan_x += (mouse_pos.x - rem_w * 0.5f) * (grid_w / target_w) * zoom_ratio;
+		target_pan_y += (mouse_pos.y - rem_h * 0.5f) * (grid_h / target_h) * zoom_ratio;
+		target_pan_x = std::clamp(target_pan_x, -grid_w, grid_w);
+		target_pan_y = std::clamp(target_pan_y, -grid_h, grid_h);
+	}
 
 	float w_new = std::max(target_w * zoom, 1.0f);
 	float h_new = std::max(target_h * zoom, 1.0f);
@@ -2207,13 +2090,13 @@ void UI::handle_keyboard_shortcuts(ImGuiIO& io) {
 		int nudge_x = 0;
 		int nudge_y = 0;
 		int step = io.KeyShift ? 10 : 1;
-		if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow))
+		if (ShortcutManager::is_action_pressed(ShortcutAction::NudgeLeft, true))
 			nudge_x -= step;
-		if (ImGui::IsKeyPressed(ImGuiKey_RightArrow))
+		if (ShortcutManager::is_action_pressed(ShortcutAction::NudgeRight, true))
 			nudge_x += step;
-		if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
+		if (ShortcutManager::is_action_pressed(ShortcutAction::NudgeUp, true))
 			nudge_y -= step;
-		if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
+		if (ShortcutManager::is_action_pressed(ShortcutAction::NudgeDown, true))
 			nudge_y += step;
 
 		if (nudge_x != 0 || nudge_y != 0) {
@@ -2692,7 +2575,8 @@ void UI::handle_canvas_interaction() {
 			}
 		}
 
-		uint8_t target_attr = static_cast<uint8_t>(std::clamp(attr_tool_target_index, 0, 2));
+		uint8_t target_attr =
+			static_cast<uint8_t>(std::clamp(attr_tool_target_index, 0, static_cast<int>(MAX_ATTRIBUTES) - 1));
 		bool set_exact = (attr_tool_mode == 1);
 		const auto& attrs = SetManager::get_current_metadata().attributes;
 		float def_val = (target_attr < attrs.size()) ? static_cast<float>(attrs[target_attr].default_val) : 0.0f;
@@ -2792,7 +2676,7 @@ void UI::handle_canvas_interaction() {
 		if (left_down || right_down) {
 			MaterialID mat_id = left_down ? selected_id : 0;
 			step_freehand_stroke(
-				grid_pos, mouse_size, brush_shape, false, io,
+				grid_pos, mouse_size, brush_shape, true, io,
 				[&](const GridRect& b) { paint_brush_at(b.x, b.y, b.w, mat_id, brush_shape); },
 				[&](const std::vector<LineSpan>& spans) { paint_spans(spans, mat_id); });
 		} else {

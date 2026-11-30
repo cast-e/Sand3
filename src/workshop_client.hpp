@@ -54,13 +54,13 @@ public:
 	static void update();
 
 	static void set_base_url(const std::string& url);
-	static const std::string& get_base_url();
+	[[nodiscard]] static const std::string& get_base_url();
 
-	static std::string get_client_uuid();
+	[[nodiscard]] static std::string get_client_uuid();
 
-	static bool is_logged_in();
-	static const std::string& get_logged_in_username();
-	static const std::string& get_auth_token();
+	[[nodiscard]] static bool is_logged_in();
+	[[nodiscard]] static const std::string& get_logged_in_username();
+	[[nodiscard]] static const std::string& get_auth_token();
 	static void set_auth_token(const std::string& token);
 	static void login(const std::string& username, const std::string& password,
 					  const std::function<void(bool success, const std::string& error)>& callback);

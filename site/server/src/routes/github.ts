@@ -10,6 +10,7 @@ export const githubRouter = Router();
 
 const GITHUB_REPO = 'cast-e/Sand3';
 const LOCAL_README_PATH = path.resolve(__dirname, '../../../../README.md');
+const LOCAL_CONFIG_PATH = path.resolve(__dirname, '../../../../CONFIG.md');
 
 interface CacheEntry<T> {
   data: T;
@@ -168,6 +169,36 @@ githubRouter.get('/readme', async (_req, res): Promise<void> => {
   }
 
   res.status(404).json({ error: 'README not found' });
+});
+
+githubRouter.get('/config-docs', async (_req, res): Promise<void> => {
+  const cacheKey = 'github:config-docs';
+  const cached = getCached(cacheKey, 15 * 60 * 1000);
+  if (cached) {
+    res.json({ content: cached, source: 'cache' });
+    return;
+  }
+
+  try {
+    const response = await fetch(`https://raw.githubusercontent.com/${GITHUB_REPO}/main/CONFIG.md`);
+    if (response.ok) {
+      const content = await response.text();
+      setCached(cacheKey, content);
+      res.json({ content, source: 'github' });
+      return;
+    }
+  } catch (err: any) {
+    console.warn('Could not fetch raw CONFIG.md from GitHub, falling back to local file:', err.message);
+  }
+
+  if (fs.existsSync(LOCAL_CONFIG_PATH)) {
+    const localContent = fs.readFileSync(LOCAL_CONFIG_PATH, 'utf-8');
+    setCached(cacheKey, localContent);
+    res.json({ content: localContent, source: 'local' });
+    return;
+  }
+
+  res.status(404).json({ error: 'CONFIG.md not found' });
 });
 
 githubRouter.get('/instructions', (req, res) => {

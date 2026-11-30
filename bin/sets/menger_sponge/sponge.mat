@@ -1,0 +1,12 @@
+{
+    "name": "sponge",
+    "id": 1,
+    "color": [
+        0,
+        0,
+        0
+    ],
+    "default_attributes": {
+        "dist": 1
+    }
+}
