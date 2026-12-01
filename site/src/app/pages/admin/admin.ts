@@ -312,7 +312,7 @@ export class AdminComponent implements OnInit {
     });
   }
 
-  getThumbnailUrl(itemId: string): string {
-    return this.api.getThumbnailUrl(itemId);
+  getThumbnailUrl(itemId: string, versionTag?: string): string {
+    return this.api.getThumbnailUrl(itemId, versionTag);
   }
 }

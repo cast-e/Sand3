@@ -27,9 +27,10 @@ bool UIWidgets::button_with_icon(const char* label, SDL_Texture* icon, const ImV
 	const char* label_end = ImGui::FindRenderedTextEnd(label);
 	const ImVec2 text_size = ImGui::CalcTextSize(label, label_end, false);
 
-	float default_btn_h = (cfg.ui.button_size > 0) ? static_cast<float>(cfg.ui.button_size) : 30.0f;
+	const float ui_scale = UITheme::get_ui_scale();
+	float default_btn_h = ((cfg.ui.button_size > 0) ? static_cast<float>(cfg.ui.button_size) : 30.0f) * ui_scale;
 	float req_h = (size_arg.y > 0.0f) ? size_arg.y : default_btn_h;
-	float base_icon_sz = (cfg.ui.icon_size > 0) ? static_cast<float>(cfg.ui.icon_size) : 16.0f;
+	float base_icon_sz = ((cfg.ui.icon_size > 0) ? static_cast<float>(cfg.ui.icon_size) : 16.0f) * ui_scale;
 	float icon_sz =
 		icon ? std::min(base_icon_sz, std::max(8.0f, (req_h >= base_icon_sz + 2.0f) ? base_icon_sz : (req_h - 2.0f)))
 			 : 0.0f;
@@ -359,7 +360,7 @@ bool UIWidgets::gradient_editor(const char* label, ColorGradient& gradient, floa
 	}
 
 	if (is_hovered) {
-		if (io.MouseWheel != 0.0f) {
+		if (io.MouseWheel != 0.0f && io.KeyShift) {
 			float zoom_factor = (io.MouseWheel > 0.0f) ? 1.25f : (1.0f / 1.25f);
 			float mouse_pos_val = x_to_pos(io.MousePos.x);
 			float new_zoom = std::clamp(zoom_state.zoom * zoom_factor, 1.0f, 50.0f);
@@ -539,7 +540,7 @@ bool UIWidgets::gradient_editor(const char* label, ColorGradient& gradient, floa
 		}
 	}
 	if (ImGui::IsItemHovered()) {
-		ImGui::SetTooltip("Zoom out gradient view (- / Scroll down)");
+		ImGui::SetTooltip("Zoom out gradient view ( - / Shift + Scroll down)");
 	}
 
 	ImGui::SameLine(0.0f, spacing);
@@ -550,7 +551,7 @@ bool UIWidgets::gradient_editor(const char* label, ColorGradient& gradient, floa
 		}
 	}
 	if (ImGui::IsItemHovered()) {
-		ImGui::SetTooltip("Zoom in gradient view (+ / Scroll up)");
+		ImGui::SetTooltip("Zoom in gradient view ( + / Shift + Scroll up)");
 	}
 
 	ImGui::SameLine(0.0f, spacing);

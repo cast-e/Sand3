@@ -6,39 +6,28 @@
         255,
         255
     ],
-    "default_attributes": [
-        500.0,
-        0.0,
-        0.0
-    ],
+    "default_attributes": {
+        "temp": 500
+    },
     "rules": [
         {
-            "when": [
-                [],
-                []
-            ],
-            "then": [
-                255,
-                255
-            ],
-            "then_actions": [
-                {
-                    "exprs": [
-                        "500",
-                        "",
-                        ""
-                    ],
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 1,
+                "bottom": 0
+            },
+            "then": {
+                "[0,-1]": {
+                    "expressions": {
+                        "temp": "500"
+                    },
                     "updated": false
-                },
-                null
-            ],
-            "bounds": [
-                0,
-                0,
-                -1,
-                0
-            ],
-            "sym_rot": true
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            }
         }
     ]
 }

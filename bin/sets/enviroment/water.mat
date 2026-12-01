@@ -8,48 +8,58 @@
     ],
     "rules": [
         {
-            "when": [
-                [],
-                [],
-                [],
-                [
-                    0,
-                    3
-                ]
-            ],
-            "then": [
-                0,
-                255,
-                255,
-                5
-            ],
-            "bounds": [
-                0,
-                1,
-                0,
-                1
-            ],
-            "sym_x": true
+            "bounds": {
+                "left": 0,
+                "right": 1,
+                "top": 0,
+                "bottom": 1
+            },
+            "when": {
+                "[1,1]": {
+                    "materials": [
+                        "empty",
+                        "fire"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty"
+                },
+                "[1,1]": {
+                    "material": "water"
+                }
+            },
+            "symmetry": {
+                "flip_x": true
+            }
         },
         {
-            "when": [
-                [],
-                [
-                    0,
-                    3
-                ]
-            ],
-            "then": [
-                0,
-                5
-            ],
-            "bounds": [
-                0,
-                1,
-                0,
-                0
-            ],
-            "sym_x": true
+            "bounds": {
+                "left": 0,
+                "right": 1,
+                "top": 0,
+                "bottom": 0
+            },
+            "when": {
+                "[1,0]": {
+                    "materials": [
+                        "empty",
+                        "fire"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty"
+                },
+                "[1,0]": {
+                    "material": "water"
+                }
+            },
+            "symmetry": {
+                "flip_x": true
+            }
         }
     ]
 }

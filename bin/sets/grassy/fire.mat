@@ -8,112 +8,139 @@
     ],
     "rules": [
         {
-            "when": [
-                [
-                    2,
-                    3,
-                    4
-                ],
-                [],
-                [],
-                []
-            ],
-            "then": [
-                5,
-                255,
-                255,
-                5
-            ],
-            "bounds": [
-                -1,
-                0,
-                -1,
-                0
-            ],
-            "sym_x": true
+            "bounds": {
+                "left": 1,
+                "right": 0,
+                "top": 1,
+                "bottom": 0
+            },
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "grass_seed",
+                        "grass",
+                        "grass_root"
+                    ]
+                }
+            },
+            "then": {
+                "[-1,-1]": {
+                    "material": "fire"
+                },
+                "[0,0]": {
+                    "material": "fire"
+                }
+            },
+            "symmetry": {
+                "flip_x": true
+            }
         },
         {
-            "when": [
-                [
-                    2,
-                    3,
-                    4
-                ],
-                []
-            ],
-            "then": [
-                5,
-                5
-            ],
-            "bounds": [
-                -1,
-                0,
-                0,
-                0
-            ],
-            "sym_x": true
+            "bounds": {
+                "left": 1,
+                "right": 0,
+                "top": 0,
+                "bottom": 0
+            },
+            "when": {
+                "[-1,0]": {
+                    "materials": [
+                        "grass_seed",
+                        "grass",
+                        "grass_root"
+                    ]
+                }
+            },
+            "then": {
+                "[-1,0]": {
+                    "material": "fire"
+                },
+                "[0,0]": {
+                    "material": "fire"
+                }
+            },
+            "symmetry": {
+                "flip_x": true
+            }
         },
         {
-            "when": [
-                [
-                    0
-                ],
-                [],
-                [],
-                []
-            ],
-            "then": [
-                5,
-                255,
-                255,
-                0
-            ],
-            "bounds": [
-                -1,
-                0,
-                -1,
-                0
-            ],
-            "sym_x": true,
-            "chance": 25.0
+            "bounds": {
+                "left": 1,
+                "right": 0,
+                "top": 1,
+                "bottom": 0
+            },
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[-1,-1]": {
+                    "material": "fire"
+                },
+                "[0,0]": {
+                    "material": "empty"
+                }
+            },
+            "symmetry": {
+                "flip_x": true
+            },
+            "chance": 25
         },
         {
-            "when": [
-                [
-                    0
-                ],
-                []
-            ],
-            "then": [
-                5,
-                0
-            ],
-            "bounds": [
-                -1,
-                0,
-                0,
-                0
-            ],
-            "sym_x": true
+            "bounds": {
+                "left": 1,
+                "right": 0,
+                "top": 0,
+                "bottom": 0
+            },
+            "when": {
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[-1,0]": {
+                    "material": "fire"
+                },
+                "[0,0]": {
+                    "material": "empty"
+                }
+            },
+            "symmetry": {
+                "flip_x": true
+            }
         },
         {
-            "when": [
-                [
-                    0
-                ],
-                []
-            ],
-            "then": [
-                5,
-                0
-            ],
-            "bounds": [
-                0,
-                0,
-                -1,
-                0
-            ],
-            "sym_x": true
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 1,
+                "bottom": 0
+            },
+            "when": {
+                "[0,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[0,-1]": {
+                    "material": "fire"
+                },
+                "[0,0]": {
+                    "material": "empty"
+                }
+            },
+            "symmetry": {
+                "flip_x": true
+            }
         }
     ]
 }

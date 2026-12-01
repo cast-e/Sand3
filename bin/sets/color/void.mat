@@ -8,34 +8,32 @@
     ],
     "rules": [
         {
-            "when": [
-                [],
-                [],
-                [],
-                [],
-                [],
-                [],
-                [],
-                [],
-                []
-            ],
-            "then": [
-                0,
-                0,
-                0,
-                0,
-                255,
-                0,
-                0,
-                0,
-                0
-            ],
-            "bounds": [
-                -1,
-                1,
-                -1,
-                1
-            ]
+            "then": {
+                "[-1,-1]": {
+                    "material": "empty"
+                },
+                "[0,-1]": {
+                    "material": "empty"
+                },
+                "[1,-1]": {
+                    "material": "empty"
+                },
+                "[-1,0]": {
+                    "material": "empty"
+                },
+                "[1,0]": {
+                    "material": "empty"
+                },
+                "[-1,1]": {
+                    "material": "empty"
+                },
+                "[0,1]": {
+                    "material": "empty"
+                },
+                "[1,1]": {
+                    "material": "empty"
+                }
+            }
         }
     ]
 }

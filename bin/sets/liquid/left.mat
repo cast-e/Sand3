@@ -8,160 +8,168 @@
     ],
     "rules": [
         {
-            "when": [
-                [
-                    0,
-                    2
-                ],
-                [
-                    0,
-                    2
-                ],
-                [],
-                [
-                    0,
-                    2
-                ],
-                [
-                    0,
-                    2
-                ],
-                [],
-                [
-                    0,
-                    2
-                ],
-                [
-                    0,
-                    2
-                ],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                255,
-                255,
-                0,
-                255,
-                255,
-                255,
-                255,
-                255,
-                1
-            ],
-            "bounds": [
-                -2,
-                0,
-                0,
-                2
-            ]
+            "bounds": {
+                "left": 2,
+                "right": 0,
+                "top": 0,
+                "bottom": 2
+            },
+            "when": {
+                "[-2,0]": {
+                    "materials": [
+                        "empty",
+                        "left"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty",
+                        "left"
+                    ]
+                },
+                "[-2,1]": {
+                    "materials": [
+                        "empty",
+                        "left"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty",
+                        "left"
+                    ]
+                },
+                "[-2,2]": {
+                    "materials": [
+                        "empty",
+                        "left"
+                    ]
+                },
+                "[-1,2]": {
+                    "materials": [
+                        "empty",
+                        "left"
+                    ]
+                },
+                "[0,2]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty"
+                },
+                "[0,2]": {
+                    "material": "liquid"
+                }
+            }
         },
         {
-            "when": [
-                [],
-                [],
-                [],
-                [],
-                [],
-                [],
-                [
-                    0
-                ],
-                [],
-                []
-            ],
-            "then": [
-                255,
-                255,
-                0,
-                255,
-                255,
-                255,
-                2,
-                255,
-                255
-            ],
-            "bounds": [
-                -2,
-                0,
-                0,
-                2
-            ]
+            "bounds": {
+                "left": 2,
+                "right": 0,
+                "top": 0,
+                "bottom": 2
+            },
+            "when": {
+                "[-2,2]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty"
+                },
+                "[-2,2]": {
+                    "material": "left"
+                }
+            }
         },
         {
-            "when": [
-                [
-                    0
-                ],
-                [],
-                []
-            ],
-            "then": [
-                2,
-                255,
-                0
-            ],
-            "bounds": [
-                -2,
-                0,
-                0,
-                0
-            ]
+            "bounds": {
+                "left": 2,
+                "right": 0,
+                "top": 0,
+                "bottom": 0
+            },
+            "when": {
+                "[-2,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[-2,0]": {
+                    "material": "left"
+                },
+                "[0,0]": {
+                    "material": "empty"
+                }
+            }
         },
         {
-            "when": [
-                [],
-                [],
-                [
-                    0
-                ],
-                []
-            ],
-            "then": [
-                255,
-                0,
-                2,
-                255
-            ],
-            "bounds": [
-                -1,
-                0,
-                0,
-                1
-            ]
+            "bounds": {
+                "left": 1,
+                "right": 0,
+                "top": 0,
+                "bottom": 1
+            },
+            "when": {
+                "[-1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty"
+                },
+                "[-1,1]": {
+                    "material": "left"
+                }
+            }
         },
         {
-            "when": [
-                [
-                    0
-                ],
-                []
-            ],
-            "then": [
-                2,
-                0
-            ],
-            "bounds": [
-                -1,
-                0,
-                0,
-                0
-            ]
+            "bounds": {
+                "left": 1,
+                "right": 0,
+                "top": 0,
+                "bottom": 0
+            },
+            "when": {
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[-1,0]": {
+                    "material": "left"
+                },
+                "[0,0]": {
+                    "material": "empty"
+                }
+            }
         },
         {
-            "when": [
-                []
-            ],
-            "then": [
-                1
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                0
-            ]
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 0
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "liquid"
+                }
+            }
         }
     ]
 }

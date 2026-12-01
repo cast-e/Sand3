@@ -299,16 +299,28 @@ void ConfigManager::load() {
 
 	SDL_Window* window = Window::get_window();
 	if (window) {
-		if (config.window_width > 200 && config.window_height > 200) {
-			SDL_SetWindowSize(window, static_cast<int>(config.window_width), static_cast<int>(config.window_height));
-		}
-		if (config.window_x >= 0 && config.window_y >= 0) {
-			SDL_SetWindowPosition(window, config.window_x, config.window_y);
-		}
-		if (config.is_maximized) {
-			SDL_MaximizeWindow(window);
-		} else if (config.is_fullscreen) {
+		if (config.is_fullscreen) {
 			SDL_SetWindowFullscreen(window, true);
+		} else if (config.is_maximized) {
+			SDL_MaximizeWindow(window);
+		} else {
+			SDL_RestoreWindow(window);
+			if (config.window_width > 200 && config.window_height > 200) {
+				int target_w = static_cast<int>(config.window_width);
+				int target_h = static_cast<int>(config.window_height);
+				SDL_DisplayID disp = SDL_GetDisplayForWindow(window);
+				if (disp == 0)
+					disp = SDL_GetPrimaryDisplay();
+				SDL_Rect usable{0, 0, 0, 0};
+				if (disp != 0 && SDL_GetDisplayUsableBounds(disp, &usable) && usable.w > 200 && usable.h > 200) {
+					target_w = std::min(target_w, usable.w);
+					target_h = std::min(target_h, usable.h);
+				}
+				SDL_SetWindowSize(window, target_w, target_h);
+			}
+			if (config.window_x >= 0 && config.window_y >= 0) {
+				SDL_SetWindowPosition(window, config.window_x, config.window_y);
+			}
 		}
 	}
 }

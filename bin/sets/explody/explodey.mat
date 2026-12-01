@@ -2,21 +2,80 @@
     "name": "explodey",
     "id": 1,
     "color": [
-        76,
-        0,
-        76
+        60,
+        60,
+        60
     ],
+    "color_modifiers": {
+        "dx": [
+            {
+                "position": -32,
+                "color": [
+                    0,
+                    255,
+                    0,
+                    128
+                ]
+            },
+            {
+                "position": 0,
+                "color": [
+                    255,
+                    255,
+                    255,
+                    0
+                ]
+            },
+            {
+                "position": 32,
+                "color": [
+                    255,
+                    0,
+                    0,
+                    128
+                ]
+            }
+        ],
+        "dy": [
+            {
+                "position": -32,
+                "color": [
+                    255,
+                    255,
+                    0,
+                    128
+                ]
+            },
+            {
+                "position": 0,
+                "color": [
+                    255,
+                    255,
+                    255,
+                    0
+                ]
+            },
+            {
+                "position": 32,
+                "color": [
+                    0,
+                    0,
+                    255,
+                    128
+                ]
+            }
+        ]
+    },
     "rules": [
         {
             "group": "Check",
             "order": "random",
-            "match": "all",
             "continue_to_next": true,
             "rules": [
                 {
                     "bounds": {
                         "left": 1,
-                        "right": 1,
+                        "right": 0,
                         "top": 0,
                         "bottom": 0
                     },
@@ -25,41 +84,25 @@
                             "materials": [
                                 "empty"
                             ]
-                        },
-                        "[1,0]": {
-                            "materials": [
-                                "explodey"
-                            ]
                         }
                     },
                     "then": {
-                        "[-1,0]": {
-                            "updated": false
-                        },
                         "[0,0]": {
                             "expressions": {
                                 "dx": "[0,0]-1"
                             },
                             "updated": false
-                        },
-                        "[1,0]": {
-                            "updated": false
                         }
                     }
                 },
                 {
                     "bounds": {
-                        "left": 1,
+                        "left": 0,
                         "right": 1,
                         "top": 0,
                         "bottom": 0
                     },
                     "when": {
-                        "[-1,0]": {
-                            "materials": [
-                                "explodey"
-                            ]
-                        },
                         "[1,0]": {
                             "materials": [
                                 "empty"
@@ -67,17 +110,11 @@
                         }
                     },
                     "then": {
-                        "[-1,0]": {
-                            "updated": false
-                        },
                         "[0,0]": {
                             "expressions": {
                                 "dx": "[0,0]+1"
                             },
                             "updated": false
-                        },
-                        "[1,0]": {
-                            "updated": false
                         }
                     }
                 },
@@ -85,15 +122,10 @@
                     "bounds": {
                         "left": 0,
                         "right": 0,
-                        "top": 1,
+                        "top": 0,
                         "bottom": 1
                     },
                     "when": {
-                        "[0,-1]": {
-                            "materials": [
-                                "explodey"
-                            ]
-                        },
                         "[0,1]": {
                             "materials": [
                                 "empty"
@@ -101,17 +133,11 @@
                         }
                     },
                     "then": {
-                        "[0,-1]": {
-                            "updated": false
-                        },
                         "[0,0]": {
                             "expressions": {
                                 "dy": "[0,0]+1"
                             },
                             "updated": false
-                        },
-                        "[0,1]": {
-                            "updated": false
                         }
                     }
                 },
@@ -120,31 +146,20 @@
                         "left": 0,
                         "right": 0,
                         "top": 1,
-                        "bottom": 1
+                        "bottom": 0
                     },
                     "when": {
                         "[0,-1]": {
                             "materials": [
                                 "empty"
                             ]
-                        },
-                        "[0,1]": {
-                            "materials": [
-                                "explodey"
-                            ]
                         }
                     },
                     "then": {
-                        "[0,-1]": {
-                            "updated": false
-                        },
                         "[0,0]": {
                             "expressions": {
                                 "dy": "[0,0]-1"
                             },
-                            "updated": false
-                        },
-                        "[0,1]": {
                             "updated": false
                         }
                     }
@@ -154,7 +169,6 @@
         {
             "group": "Move",
             "order": "random",
-            "match": "all",
             "rules": [
                 {
                     "bounds": {

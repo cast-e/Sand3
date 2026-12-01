@@ -6,197 +6,154 @@
         112,
         112
     ],
-    "default_attributes": [
-        100.0,
-        0.0,
-        50.0
-    ],
-    "color_modifiers": [
-        {
-            "enabled": true,
-            "gradient": [
-                {
-                    "pos": 0.0,
-                    "color": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        0.33497536182403564
-                    ]
-                },
-                {
-                    "pos": 100.0,
-                    "color": [
-                        1.0,
-                        1.0,
-                        1.0,
-                        0.0
-                    ]
-                }
-            ]
-        },
-        {
-            "enabled": true,
-            "gradient": [
-                {
-                    "pos": 0.0,
-                    "color": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        0.0
-                    ]
-                },
-                {
-                    "pos": 100.0,
-                    "color": [
-                        0.29556649923324585,
-                        0.42743080854415894,
-                        1.0,
-                        1.0
-                    ]
-                }
-            ]
-        },
-        {
-            "enabled": false,
-            "gradient": [
-                {
-                    "pos": 0.0,
-                    "color": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ]
-                },
-                {
-                    "pos": 100.0,
-                    "color": [
-                        1.0,
-                        1.0,
-                        1.0,
-                        1.0
-                    ]
-                }
-            ]
-        }
-    ],
+    "default_attributes": {
+        "O2": 100,
+        "G": 50
+    },
+    "color_modifiers": {
+        "O2": [
+            {
+                "position": 0,
+                "color": [
+                    0,
+                    0,
+                    0,
+                    85
+                ]
+            },
+            {
+                "position": 100,
+                "color": [
+                    255,
+                    255,
+                    255,
+                    0
+                ]
+            }
+        ],
+        "CO2": [
+            {
+                "position": 0,
+                "color": [
+                    0,
+                    0,
+                    0,
+                    0
+                ]
+            },
+            {
+                "position": 100,
+                "color": [
+                    75,
+                    109,
+                    255,
+                    255
+                ]
+            }
+        ]
+    },
     "rules": [
         {
-            "when": [
-                [],
-                [
-                    1,
-                    2,
-                    3,
-                    4,
-                    5,
-                    6
-                ]
-            ],
-            "then": [
-                255,
-                255
-            ],
-            "then_actions": [
-                {
-                    "exprs": [
-                        "([0,0] + [1,0])/2",
-                        "([0,0] + [1,0])/2",
-                        "([0,0] + [1,0])/2"
-                    ],
+            "bounds": {
+                "left": 0,
+                "right": 1,
+                "top": 0,
+                "bottom": 0
+            },
+            "when": {
+                "[1,0]": {
+                    "materials": [
+                        "flesh",
+                        "hypodermis",
+                        "dermis",
+                        "epidermis",
+                        "blood",
+                        "lung"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "expressions": {
+                        "O2": "([0,0] + [1,0])/2",
+                        "CO2": "([0,0] + [1,0])/2",
+                        "G": "([0,0] + [1,0])/2"
+                    },
                     "updated": false
                 },
-                {
-                    "exprs": [
-                        "([0,0] + [1,0])/2",
-                        "([0,0] + [1,0])/2",
-                        "([0,0] + [1,0])/2"
-                    ],
+                "[1,0]": {
+                    "expressions": {
+                        "O2": "([0,0] + [1,0])/2",
+                        "CO2": "([0,0] + [1,0])/2",
+                        "G": "([0,0] + [1,0])/2"
+                    },
                     "updated": false
                 }
-            ],
-            "bounds": [
-                0,
-                1,
-                0,
-                0
-            ],
-            "sym_rot": true,
+            },
+            "symmetry": {
+                "rotate": true
+            },
             "continue_to_next": true
         },
         {
-            "when": [
-                []
-            ],
-            "when_actions": [
-                {
-                    "exprs": [
-                        "==0",
-                        "",
-                        ""
-                    ]
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 0
+            },
+            "when": {
+                "[0,0]": {
+                    "expressions": {
+                        "O2": "==0"
+                    }
                 }
-            ],
-            "then": [
-                12
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                0
-            ]
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "dead"
+                }
+            }
         },
         {
-            "when": [
-                []
-            ],
-            "when_actions": [
-                {
-                    "exprs": [
-                        "",
-                        "",
-                        "==0"
-                    ]
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 0
+            },
+            "when": {
+                "[0,0]": {
+                    "expressions": {
+                        "G": "==0"
+                    }
                 }
-            ],
-            "then": [
-                12
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                0
-            ]
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "dead"
+                }
+            }
         },
         {
-            "when": [
-                []
-            ],
-            "then": [
-                255
-            ],
-            "then_actions": [
-                {
-                    "exprs": [
-                        "[0,0]-0.1",
-                        "[0,0]+0.1",
-                        "[0,0]-0.05"
-                    ],
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 0
+            },
+            "then": {
+                "[0,0]": {
+                    "expressions": {
+                        "O2": "[0,0]-0.1",
+                        "CO2": "[0,0]+0.1",
+                        "G": "[0,0]-0.05"
+                    },
                     "updated": false
                 }
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                0
-            ],
-            "continue_to_next": true,
-            "chance": 20.0
+            },
+            "chance": 20,
+            "continue_to_next": true
         }
     ]
 }

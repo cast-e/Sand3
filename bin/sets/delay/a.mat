@@ -6,229 +6,153 @@
         255,
         255
     ],
-    "color_modifiers": [
-        {
-            "enabled": true,
-            "gradient": [
-                {
-                    "pos": 0.0,
-                    "color": [
-                        1.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ]
-                },
-                {
-                    "pos": 15.0,
-                    "color": [
-                        0.0,
-                        1.0,
-                        0.0,
-                        1.0
-                    ]
-                },
-                {
-                    "pos": 30.0,
-                    "color": [
-                        0.0,
-                        1.0,
-                        1.0,
-                        1.0
-                    ]
-                },
-                {
-                    "pos": 45.4054069519043,
-                    "color": [
-                        0.0,
-                        0.0,
-                        1.0,
-                        1.0
-                    ]
-                },
-                {
-                    "pos": 60.0,
-                    "color": [
-                        1.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ]
-                }
-            ]
-        },
-        {
-            "enabled": false,
-            "gradient": [
-                {
-                    "pos": 0.0,
-                    "color": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ]
-                },
-                {
-                    "pos": 1.0,
-                    "color": [
-                        1.0,
-                        1.0,
-                        1.0,
-                        1.0
-                    ]
-                }
-            ]
-        },
-        {
-            "enabled": false,
-            "gradient": [
-                {
-                    "pos": 0.0,
-                    "color": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ]
-                },
-                {
-                    "pos": 1.0,
-                    "color": [
-                        1.0,
-                        1.0,
-                        1.0,
-                        1.0
-                    ]
-                }
-            ]
-        }
-    ],
+    "color_modifiers": {
+        "attr0": [
+            {
+                "position": 0,
+                "color": [
+                    255,
+                    0,
+                    0,
+                    255
+                ]
+            },
+            {
+                "position": 15,
+                "color": [
+                    0,
+                    255,
+                    0,
+                    255
+                ]
+            },
+            {
+                "position": 30,
+                "color": [
+                    0,
+                    255,
+                    255,
+                    255
+                ]
+            },
+            {
+                "position": 45.4054069519043,
+                "color": [
+                    0,
+                    0,
+                    255,
+                    255
+                ]
+            },
+            {
+                "position": 60,
+                "color": [
+                    255,
+                    0,
+                    0,
+                    255
+                ]
+            }
+        ]
+    },
     "rules": [
         {
-            "when": [
-                []
-            ],
-            "when_actions": [
-                {
-                    "exprs": [
-                        "<60",
-                        "",
-                        ""
-                    ]
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 0
+            },
+            "when": {
+                "[0,0]": {
+                    "expressions": {
+                        "attr0": "<60"
+                    }
                 }
-            ],
-            "then": [
-                255
-            ],
-            "then_actions": [
-                {
-                    "exprs": [
-                        "[0,0]+1",
-                        "",
-                        ""
-                    ]
+            },
+            "then": {
+                "[0,0]": {
+                    "expressions": {
+                        "attr0": "[0,0]+1"
+                    }
                 }
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                0
-            ]
+            }
         },
         {
-            "when": [
-                [],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                0,
-                1
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                1
-            ],
-            "sym_rot": true
-        },
-        {
-            "when": [
-                [],
-                [
-                    1
-                ]
-            ],
-            "when_actions": [
-                {
-                    "exprs": [
-                        "",
-                        "",
-                        ""
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 1
+            },
+            "when": {
+                "[0,1]": {
+                    "materials": [
+                        "empty"
                     ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty"
                 },
-                {
-                    "exprs": [
-                        "!= [0,0]",
-                        "",
-                        ""
-                    ]
+                "[0,1]": {
+                    "material": "a"
                 }
-            ],
-            "then": [
-                1,
-                1
-            ],
-            "then_actions": [
-                {
-                    "exprs": [
-                        "[0,1]",
-                        "",
-                        ""
-                    ]
-                },
-                {
-                    "exprs": [
-                        "[0,0]",
-                        "",
-                        ""
-                    ]
-                }
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                1
-            ],
-            "sym_rot": true
+            },
+            "symmetry": {
+                "rotate": true
+            }
         },
         {
-            "when": [
-                []
-            ],
-            "then": [
-                255
-            ],
-            "then_actions": [
-                {
-                    "exprs": [
-                        "0",
-                        "",
-                        ""
-                    ]
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 1
+            },
+            "when": {
+                "[0,1]": {
+                    "materials": [
+                        "a"
+                    ],
+                    "expressions": {
+                        "attr0": "!= [0,0]"
+                    }
                 }
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                0
-            ]
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "a",
+                    "expressions": {
+                        "attr0": "[0,1]"
+                    }
+                },
+                "[0,1]": {
+                    "material": "a",
+                    "expressions": {
+                        "attr0": "[0,0]"
+                    }
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            }
+        },
+        {
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 0
+            },
+            "then": {
+                "[0,0]": {
+                    "expressions": {
+                        "attr0": "0"
+                    }
+                }
+            }
         }
     ]
 }

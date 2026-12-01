@@ -116,9 +116,25 @@ const storage = multer.diskStorage({
   }
 });
 
+function detectImageFormat(buf: Buffer): { mime: string; ext: string } {
+  if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+    return { mime: 'image/png', ext: '.png' };
+  }
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return { mime: 'image/jpeg', ext: '.jpg' };
+  }
+  if (buf.length >= 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') {
+    return { mime: 'image/webp', ext: '.webp' };
+  }
+  if (buf.length >= 4 && buf.toString('ascii', 0, 4) === 'GIF8') {
+    return { mime: 'image/gif', ext: '.gif' };
+  }
+  return { mime: 'image/png', ext: '.png' };
+}
+
 const upload = multer({
   storage,
-  limits: { fileSize: 25 * 1024 * 1024 }
+  limits: { fileSize: 25 * 1024 * 1024, fieldSize: 25 * 1024 * 1024 }
 });
 
 export const itemsRouter = Router();
@@ -368,11 +384,18 @@ itemsRouter.get('/:id/thumbnail', async (req: Request, res: Response): Promise<v
   }
 
 
+  const cacheHeader = req.query['v']
+    ? 'public, max-age=86400, immutable'
+    : 'public, max-age=60, must-revalidate';
+
   if (item.thumbnail_path) {
     const thumbFile = path.resolve(THUMBNAILS_DIR, item.thumbnail_path);
     if (thumbFile.startsWith(THUMBNAILS_DIR) && fs.existsSync(thumbFile)) {
-      res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
-      res.sendFile(thumbFile);
+      const fileBuf = fs.readFileSync(thumbFile);
+      const { mime } = detectImageFormat(fileBuf);
+      res.setHeader('Content-Type', mime);
+      res.setHeader('Cache-Control', cacheHeader);
+      res.send(fileBuf);
       return;
     }
   }
@@ -382,15 +405,16 @@ itemsRouter.get('/:id/thumbnail', async (req: Request, res: Response): Promise<v
     await ensureItemBlobsTable();
     const blob = (await db.prepare('SELECT thumbnail_data FROM item_blobs WHERE item_id = ?').get(id)) as any;
     if (blob && blob.thumbnail_data) {
-      const cleanData = blob.thumbnail_data.replace(/^data:image\/\w+;base64,/, '');
+      const cleanData = blob.thumbnail_data.replace(/^data:image\/[^;]+;base64,/, '');
       const thumbBuffer = Buffer.from(cleanData, 'base64');
-      const thumbFilename = item.thumbnail_path || `${id}.png`;
+      const { mime, ext } = detectImageFormat(thumbBuffer);
+      const thumbFilename = item.thumbnail_path || `${id}${ext}`;
       try {
         fs.writeFileSync(path.join(THUMBNAILS_DIR, thumbFilename), thumbBuffer);
       } catch { }
 
-      res.setHeader('Content-Type', 'image/png');
-      res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+      res.setHeader('Content-Type', mime);
+      res.setHeader('Cache-Control', cacheHeader);
       res.send(thumbBuffer);
       return;
     }
@@ -493,9 +517,10 @@ itemsRouter.post('/', uploadFields, async (req: Request, res: Response): Promise
         thumbnailDataBase64 = fs.readFileSync(path.join(THUMBNAILS_DIR, thumbnailPath)).toString('base64');
       } catch { }
     } else if (body.thumbnail_data) {
-      thumbnailDataBase64 = body.thumbnail_data.replace(/^data:image\/\w+;base64,/, '');
+      thumbnailDataBase64 = String(body.thumbnail_data).replace(/^data:image\/[^;]+;base64,/, '');
       const thumbBuffer = Buffer.from(thumbnailDataBase64, 'base64');
-      const thumbFilename = `${id}.png`;
+      const { ext } = detectImageFormat(thumbBuffer);
+      const thumbFilename = `${id}_${Date.now()}${ext}`;
       fs.writeFileSync(path.join(THUMBNAILS_DIR, thumbFilename), thumbBuffer);
       thumbnailPath = thumbFilename;
     }
@@ -677,9 +702,10 @@ itemsRouter.put('/:id', uploadFields, async (req: Request, res: Response): Promi
         thumbnailDataBase64 = fs.readFileSync(path.join(THUMBNAILS_DIR, thumbnailPath)).toString('base64');
       } catch { }
     } else if (body.thumbnail_data) {
-      thumbnailDataBase64 = body.thumbnail_data.replace(/^data:image\/\w+;base64,/, '');
+      thumbnailDataBase64 = String(body.thumbnail_data).replace(/^data:image\/[^;]+;base64,/, '');
       const thumbBuffer = Buffer.from(thumbnailDataBase64, 'base64');
-      const thumbFilename = `${id}_v${version}.png`;
+      const { ext } = detectImageFormat(thumbBuffer);
+      const thumbFilename = `${id}_v${version}_${Date.now()}${ext}`;
       fs.writeFileSync(path.join(THUMBNAILS_DIR, thumbFilename), thumbBuffer);
       thumbnailPath = thumbFilename;
       thumbUpdated = true;

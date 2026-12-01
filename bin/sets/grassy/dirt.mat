@@ -8,45 +8,53 @@
     ],
     "rules": [
         {
-            "when": [
-                [],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                0,
-                1
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                1
-            ]
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 1
+            },
+            "when": {
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty"
+                },
+                "[0,1]": {
+                    "material": "dirt"
+                }
+            }
         },
         {
-            "when": [
-                [],
-                [],
-                [],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                0,
-                255,
-                255,
-                1
-            ],
-            "bounds": [
-                0,
-                1,
-                0,
-                1
-            ],
-            "sym_x": true
+            "bounds": {
+                "left": 0,
+                "right": 1,
+                "top": 0,
+                "bottom": 1
+            },
+            "when": {
+                "[1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty"
+                },
+                "[1,1]": {
+                    "material": "dirt"
+                }
+            },
+            "symmetry": {
+                "flip_x": true
+            }
         }
     ]
 }

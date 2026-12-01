@@ -20,7 +20,6 @@
 
 ImVec4 UITheme::default_colors[ImGuiCol_COUNT];
 bool UITheme::default_colors_initialized = false;
-static bool s_show_theme_preview = true;
 
 static const CuratedColor CURATED_THEME_COLORS[] = {
 	{ImGuiCol_TitleBg, "Window Title Bar", "Title Bar Normal"},
@@ -101,14 +100,30 @@ static const CuratedColor CURATED_THEME_COLORS[] = {
 	{CustomCol_TutorialHighlight, "Modals & Highlights", "Tutorial Highlight Marking"},
 };
 
+float UITheme::get_ui_scale() {
+	SDL_Window* win = Window::get_window();
+	SDL_DisplayID display_id = win ? SDL_GetDisplayForWindow(win) : SDL_GetPrimaryDisplay();
+	if (display_id == 0) {
+		display_id = SDL_GetPrimaryDisplay();
+	}
+	SDL_Rect bounds{0, 0, 1920, 1080};
+	if (display_id != 0 && SDL_GetDisplayBounds(display_id, &bounds) && bounds.w > 0 && bounds.h > 0) {
+		float sx = static_cast<float>(bounds.w) / 1920.0f;
+		float sy = static_cast<float>(bounds.h) / 1080.0f;
+		return std::clamp(std::min(sx, sy), 0.75f, 2.0f);
+	}
+	return 1.0f;
+}
+
 void UITheme::apply_theme_style(ImGuiStyle& style, const UIConfig& cfg) {
-	style.WindowRounding = cfg.window_rounding;
-	style.ChildRounding = cfg.child_rounding;
-	style.FrameRounding = cfg.frame_rounding;
-	style.PopupRounding = cfg.popup_rounding;
-	style.ScrollbarRounding = cfg.scrollbar_rounding;
-	style.GrabRounding = cfg.grab_rounding;
-	style.TabRounding = cfg.tab_rounding;
+	const float scale = get_ui_scale();
+	style.WindowRounding = cfg.window_rounding * scale;
+	style.ChildRounding = cfg.child_rounding * scale;
+	style.FrameRounding = cfg.frame_rounding * scale;
+	style.PopupRounding = cfg.popup_rounding * scale;
+	style.ScrollbarRounding = cfg.scrollbar_rounding * scale;
+	style.GrabRounding = cfg.grab_rounding * scale;
+	style.TabRounding = cfg.tab_rounding * scale;
 
 	style.WindowBorderSize = cfg.window_border_size;
 	style.ChildBorderSize = cfg.child_border_size;
@@ -116,25 +131,25 @@ void UITheme::apply_theme_style(ImGuiStyle& style, const UIConfig& cfg) {
 	style.FrameBorderSize = cfg.frame_border_size;
 	style.TabBorderSize = cfg.tab_border_size;
 
-	style.WindowPadding = ImVec2(cfg.window_padding_x, cfg.window_padding_y);
-	style.FramePadding = ImVec2(cfg.frame_padding_x, cfg.frame_padding_y);
-	style.ItemSpacing = ImVec2(cfg.item_spacing_x, cfg.item_spacing_y);
-	style.ItemInnerSpacing = ImVec2(cfg.item_inner_spacing_x, cfg.item_inner_spacing_y);
-	style.CellPadding = ImVec2(cfg.cell_padding_x, cfg.cell_padding_y);
-	style.IndentSpacing = cfg.indent_spacing;
-	style.ScrollbarSize = cfg.scrollbar_size;
-	style.GrabMinSize = cfg.grab_min_size;
+	style.WindowPadding = ImVec2(cfg.window_padding_x * scale, cfg.window_padding_y * scale);
+	style.FramePadding = ImVec2(cfg.frame_padding_x * scale, cfg.frame_padding_y * scale);
+	style.ItemSpacing = ImVec2(cfg.item_spacing_x * scale, cfg.item_spacing_y * scale);
+	style.ItemInnerSpacing = ImVec2(cfg.item_inner_spacing_x * scale, cfg.item_inner_spacing_y * scale);
+	style.CellPadding = ImVec2(cfg.cell_padding_x * scale, cfg.cell_padding_y * scale);
+	style.IndentSpacing = cfg.indent_spacing * scale;
+	style.ScrollbarSize = cfg.scrollbar_size * scale;
+	style.GrabMinSize = cfg.grab_min_size * scale;
 }
 
 float UITheme::get_spacing(float offset) {
 	const auto& cfg = ConfigManager::get_config();
-	return std::max(0.0f, cfg.ui.base_spacing + offset);
+	return std::max(0.0f, (cfg.ui.base_spacing + offset) * get_ui_scale());
 }
 
 float UITheme::get_button_height(float offset) {
 	const auto& cfg = ConfigManager::get_config();
 	float base_h = (cfg.ui.button_size > 0) ? static_cast<float>(cfg.ui.button_size) : 30.0f;
-	return std::max(16.0f, base_h + offset);
+	return std::max(16.0f, (base_h + offset) * get_ui_scale());
 }
 
 void UITheme::init_style() {
@@ -340,21 +355,19 @@ bool UITheme::apply_theme_from_file(const std::string& theme_path, const std::st
 }
 
 void UITheme::render_theme_preview_window() {
-	if (!s_show_theme_preview)
-		return;
-
 	ImGui::SetNextWindowSize(ImVec2(350.0f, 0.0f), ImGuiCond_Always);
 	ImGui::SetNextWindowPos(ImVec2(static_cast<float>(ConfigManager::get_config().ui.sidebar_width) + 60.0f, 60.0f),
 							ImGuiCond_Always);
 
-	if (ImGui::Begin("Live Theme Preview###theme_preview", &s_show_theme_preview, ImGuiWindowFlags_AlwaysAutoResize)) {
+	if (ImGui::Begin("Live Theme Preview###theme_preview", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
 		const auto& style = ImGui::GetStyle();
 		float btn_h = get_button_height();
 
 		ImGui::TextDisabled("Live preview of current UI styling & palette:");
-		ImGui::Spacing();
 
+		ImGui::Spacing();
 		ImGui::SeparatorText("Typography & Text");
+
 		ImGui::Text("Standard Text: %s", "The quick brown fox jumps");
 		ImGui::TextDisabled("Disabled Text: Secondary details and hints");
 		ImGui::TextColored(style.Colors[ImGuiCol_TextLink], "Link / Accent: Interactive element");
@@ -362,6 +375,7 @@ void UITheme::render_theme_preview_window() {
 
 		ImGui::Spacing();
 		ImGui::SeparatorText("Buttons & Interactive");
+
 		if (UIWidgets::button("Button", ImVec2(0.0f, 0.0f))) {}
 		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		if (UIWidgets::button_with_icon("Action", IconManager::get(IconID::Play), ImVec2(0.0f, 0.0f))) {}
@@ -449,24 +463,20 @@ void UITheme::render_theme_editor() {
 	if (ImGui::BeginTabItem("Theme")) {
 		render_theme_preview_window();
 
-		ImGui::Spacing();
-
 		auto& cfg = ConfigManager::get_config();
 		const auto& def_cfg = ConfigManager::get_default_config();
 		ImGuiStyle& style = ImGui::GetStyle();
 
-		ImGui::Spacing();
-		float theme_btn_h = get_button_height(-6.0f);
 		if (UIWidgets::button_with_icon("Share Custom Theme to Workshop", IconManager::get(IconID::Transmit),
-										ImVec2(-1, theme_btn_h))) {
+										ImVec2(-1, get_button_height()))) {
 			UIModals::open_workshop_share_theme();
 		}
 		if (ImGui::IsItemHovered()) {
 			ImGui::SetTooltip("Publish your current UI styling and color palette to the Community Workshop.");
 		}
-		ImGui::Spacing();
+		ImGui::SameLine(0.0f, get_spacing());
 
-		if (UIWidgets::button("Reset Style to Defaults", ImVec2(220, theme_btn_h))) {
+		if (UIWidgets::button("Reset Style to Defaults", ImVec2(220, get_button_height()))) {
 			cfg.ui.base_spacing = def_cfg.ui.base_spacing;
 			cfg.ui.window_padding_x = def_cfg.ui.window_padding_x;
 			cfg.ui.window_padding_y = def_cfg.ui.window_padding_y;
@@ -514,10 +524,8 @@ void UITheme::render_theme_editor() {
 			ConfigManager::save();
 			Window::set_background_color(cfg.ui.background_color);
 		}
-		ImGui::SameLine(0.0f, UITheme::get_spacing());
-		ImGui::Checkbox("Show Live Preview Window", &s_show_theme_preview);
-		ImGui::Spacing();
 
+		ImGui::Spacing();
 		ImGui::SeparatorText("Layout & Dimensions");
 		int btn_size = cfg.ui.button_size;
 		if (ImGui::InputInt("Button Size", &btn_size, 1, 5)) {

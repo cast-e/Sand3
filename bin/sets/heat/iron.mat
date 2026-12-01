@@ -6,185 +6,118 @@
         171,
         171
     ],
-    "default_attributes": [
-        300.0,
-        0.0,
-        0.0
-    ],
-    "color_modifiers": [
-        {
-            "enabled": true,
-            "gradient": [
-                {
-                    "pos": 0.0,
-                    "color": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        0.0
-                    ]
-                },
-                {
-                    "pos": 900.0,
-                    "color": [
-                        1.0,
-                        1.0,
-                        1.0,
-                        0.0
-                    ]
-                },
-                {
-                    "pos": 1000.0,
-                    "color": [
-                        1.0,
-                        0.0,
-                        0.0,
-                        0.5023696422576904
-                    ]
-                },
-                {
-                    "pos": 3000.0,
-                    "color": [
-                        1.0,
-                        0.6550217866897583,
-                        0.0,
-                        0.5023696422576904
-                    ]
-                },
-                {
-                    "pos": 6500.0,
-                    "color": [
-                        1.0,
-                        1.0,
-                        1.0,
-                        0.5023696422576904
-                    ]
-                },
-                {
-                    "pos": 10000.0,
-                    "color": [
-                        0.0,
-                        0.6200873851776123,
-                        1.0,
-                        0.5023696422576904
-                    ]
-                }
-            ]
-        },
-        {
-            "enabled": false,
-            "gradient": [
-                {
-                    "pos": 0.0,
-                    "color": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ]
-                },
-                {
-                    "pos": 1.0,
-                    "color": [
-                        1.0,
-                        1.0,
-                        1.0,
-                        1.0
-                    ]
-                }
-            ]
-        },
-        {
-            "enabled": false,
-            "gradient": [
-                {
-                    "pos": 0.0,
-                    "color": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ]
-                },
-                {
-                    "pos": 1.0,
-                    "color": [
-                        1.0,
-                        1.0,
-                        1.0,
-                        1.0
-                    ]
-                }
-            ]
-        }
-    ],
-    "inherits_from": 0,
+    "inherits_from": "empty",
     "last_synced_parent_rule_count": 5,
-    "rules": [
-        {
-            "when": [
-                [],
-                [
+    "default_attributes": {
+        "temp": 300
+    },
+    "color_modifiers": {
+        "temp": [
+            {
+                "position": 0,
+                "color": [
+                    0,
+                    0,
+                    0,
                     0
                 ]
-            ],
-            "when_actions": [
-                {
-                    "exprs": [
-                        ">= 1811",
-                        "",
-                        ""
-                    ]
+            },
+            {
+                "position": 900,
+                "color": [
+                    255,
+                    255,
+                    255,
+                    0
+                ]
+            },
+            {
+                "position": 1000,
+                "color": [
+                    255,
+                    0,
+                    0,
+                    128
+                ]
+            },
+            {
+                "position": 3000,
+                "color": [
+                    255,
+                    167,
+                    0,
+                    128
+                ]
+            },
+            {
+                "position": 6500,
+                "color": [
+                    255,
+                    255,
+                    255,
+                    128
+                ]
+            },
+            {
+                "position": 10000,
+                "color": [
+                    0,
+                    158,
+                    255,
+                    128
+                ]
+            }
+        ]
+    },
+    "rules": [
+        {
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 1
+            },
+            "when": {
+                "[0,0]": {
+                    "expressions": {
+                        "temp": ">= 1811"
+                    }
                 },
-                {
-                    "exprs": [
-                        "",
-                        "",
-                        ""
+                "[0,1]": {
+                    "materials": [
+                        "empty"
                     ]
                 }
-            ],
-            "then": [
-                0,
-                3
-            ],
-            "then_actions": [
-                {
-                    "exprs": [
-                        "[0,1]",
-                        "",
-                        ""
-                    ]
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty",
+                    "expressions": {
+                        "temp": "[0,1]"
+                    }
                 },
-                {
-                    "exprs": [
-                        "[0,0]",
-                        "",
-                        ""
-                    ]
+                "[0,1]": {
+                    "material": "iron",
+                    "expressions": {
+                        "temp": "[0,0]"
+                    }
                 }
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                1
-            ]
+            }
         },
         {
-            "inherited_rule": 0
+            "inherited": 0
         },
         {
-            "inherited_rule": 1
+            "inherited": 1
         },
         {
-            "inherited_rule": 2
+            "inherited": 2
         },
         {
-            "inherited_rule": 3
+            "inherited": 3
         },
         {
-            "inherited_rule": 4
+            "inherited": 4
         }
     ]
 }

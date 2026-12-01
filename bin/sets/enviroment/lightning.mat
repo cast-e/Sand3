@@ -6,205 +6,149 @@
         242,
         0
     ],
-    "color_modifiers": [
-        {
-            "enabled": true,
-            "mult": [
-                0.0,
-                0.0,
-                0.0
-            ],
-            "add": [
-                0.0,
-                235.0,
-                255.0
-            ]
-        },
-        {
-            "enabled": false,
-            "mult": [
-                1.0,
-                1.0,
-                1.0
-            ],
-            "add": [
-                0.0,
-                0.0,
-                0.0
-            ]
-        },
-        {
-            "enabled": false,
-            "mult": [
-                1.0,
-                1.0,
-                1.0
-            ],
-            "add": [
-                0.0,
-                0.0,
-                0.0
-            ]
-        }
-    ],
+    "color_modifiers": {
+        "head": [
+            {
+                "position": 0,
+                "color": [
+                    255,
+                    255,
+                    255,
+                    0
+                ]
+            },
+            {
+                "position": 1,
+                "color": [
+                    0,
+                    195,
+                    255,
+                    255
+                ]
+            }
+        ]
+    },
     "rules": [
         {
-            "when": [
-                [],
-                [],
-                [],
-                [],
-                [
-                    0,
-                    2,
-                    3,
-                    5,
-                    6
-                ],
-                [],
-                [
-                    0,
-                    3,
-                    2,
-                    5,
-                    6
-                ],
-                [],
-                []
-            ],
-            "when_attrs": [
-                [],
-                [],
-                [
-                    {
-                        "attr": 0,
-                        "op": 1,
-                        "target": 1,
-                        "val": 0
+            "bounds": {
+                "left": 2,
+                "right": 0,
+                "top": 0,
+                "bottom": 2
+            },
+            "when": {
+                "[0,0]": {
+                    "expressions": {
+                        "head": "==0"
                     }
-                ],
-                [],
-                [],
-                [],
-                [],
-                [],
-                []
-            ],
-            "then": [
-                255,
-                255,
-                255,
-                255,
-                6,
-                255,
-                6,
-                255,
-                255
-            ],
-            "then_actions": [
-                null,
-                null,
-                {
-                    "exprs": [
-                        "1",
-                        "",
-                        ""
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty",
+                        "cloud",
+                        "fire",
+                        "water",
+                        "lightning"
                     ]
                 },
-                null,
-                {
-                    "exprs": [
-                        "1",
-                        "",
-                        ""
+                "[-2,2]": {
+                    "materials": [
+                        "empty",
+                        "fire",
+                        "cloud",
+                        "water",
+                        "lightning"
                     ]
-                },
-                null,
-                null,
-                null,
-                null
-            ],
-            "bounds": [
-                -2,
-                0,
-                0,
-                2
-            ],
-            "sym_x": true
-        },
-        {
-            "when": [
-                [],
-                [],
-                [
-                    4,
-                    1
-                ],
-                []
-            ],
-            "then": [
-                255,
-                0,
-                3,
-                255
-            ],
-            "bounds": [
-                -1,
-                0,
-                0,
-                1
-            ],
-            "sym_x": true
-        },
-        {
-            "when": [
-                []
-            ],
-            "when_attrs": [
-                [
-                    {
-                        "attr": 0,
-                        "op": 1,
-                        "target": 1,
-                        "val": 0
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "expressions": {
+                        "head": "1"
                     }
-                ]
-            ],
-            "then": [
-                0
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                0
-            ],
+                },
+                "[-1,1]": {
+                    "material": "lightning",
+                    "expressions": {
+                        "head": "1"
+                    }
+                },
+                "[-2,2]": {
+                    "material": "lightning"
+                }
+            },
+            "symmetry": {
+                "flip_x": true
+            }
+        },
+        {
+            "bounds": {
+                "left": 1,
+                "right": 0,
+                "top": 0,
+                "bottom": 1
+            },
+            "when": {
+                "[-1,1]": {
+                    "materials": [
+                        "leaf",
+                        "bark"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty"
+                },
+                "[-1,1]": {
+                    "material": "fire"
+                }
+            },
+            "symmetry": {
+                "flip_x": true
+            }
+        },
+        {
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 0
+            },
+            "when": {
+                "[0,0]": {
+                    "expressions": {
+                        "head": "==0"
+                    }
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty"
+                }
+            },
             "chance": 0.4000000059604645
         },
         {
-            "when": [
-                []
-            ],
-            "when_attrs": [
-                [
-                    {
-                        "attr": 0,
-                        "op": 1,
-                        "target": 1,
-                        "val": 1
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 0
+            },
+            "when": {
+                "[0,0]": {
+                    "expressions": {
+                        "head": "==1"
                     }
-                ]
-            ],
-            "then": [
-                0
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                0
-            ],
-            "chance": 2.0
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty"
+                }
+            },
+            "chance": 2
         }
     ]
 }

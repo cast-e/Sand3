@@ -8,23 +8,25 @@
     ],
     "rules": [
         {
-            "when": [
-                [],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                255,
-                1
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                1
-            ],
-            "chance": 50.0
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 1
+            },
+            "when": {
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[0,1]": {
+                    "material": "liquid"
+                }
+            },
+            "chance": 50
         }
     ]
 }

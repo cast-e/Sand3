@@ -9,6 +9,7 @@
 #include <unordered_set>
 
 #include "config_manager.hpp"
+#include "fmt/format.h"
 #include "material_manager.hpp"
 #include "set_manager.hpp"
 #include "shortcut_manager.hpp"
@@ -177,8 +178,7 @@ void UIShortcuts::render() {
 			if (s.category != last_cat) {
 				if (!last_cat.empty())
 					ImGui::Spacing();
-				ImGui::Text("%s", s.category.c_str());
-				ImGui::Separator();
+				ImGui::SeparatorText(s.category.c_str());
 				last_cat = s.category;
 			}
 
@@ -235,8 +235,7 @@ void UIShortcuts::render() {
 
 			if (!mouse_header_shown) {
 				ImGui::Spacing();
-				ImGui::Text("Canvas & Mouse Controls");
-				ImGui::Separator();
+				ImGui::SeparatorText("Canvas & Mouse Controls");
 				mouse_header_shown = true;
 			}
 
@@ -249,9 +248,8 @@ void UIShortcuts::render() {
 		}
 
 		ImGui::Spacing();
-		ImGui::Text("Material Shortcuts (Set: %s)", SetManager::get_current_set().c_str());
-		ImGui::Separator();
-		ImGui::TextDisabled("Stored in set_config.ini under [Shortcuts]. If a material is assigned a custom shortcut, "
+		ImGui::SeparatorText(fmt::format("Material Shortcuts (Set: {})", SetManager::get_current_set()).c_str());
+		ImGui::TextDisabled("Stored in set_config.ini under [Shortcuts].\nIf a material is assigned a custom shortcut, "
 							"next materials follow the order.");
 		if (ImGui::SmallButton("Reset Set Material Shortcuts to Default")) {
 			SetManager::clear_current_material_shortcuts();

@@ -54,7 +54,7 @@ int main(int argc, char* argv[]) {
 	std::atexit(IPC::cleanup);
 	std::atexit(WorkshopCache::cleanup);
 
-	Window::init(1600, 900);
+	Window::init(1280, 720);
 	Grid::init();
 	ConfigManager::load();
 	UI::init();

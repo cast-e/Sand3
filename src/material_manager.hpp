@@ -320,7 +320,7 @@ struct MaterialDefinition {
 		}
 		return total;
 	}
-	bool has_any_rules() const { return !rule_entries.empty(); }
+	bool has_any_rules() const { return !rule_order.empty(); }
 };
 
 struct CompiledCondition {

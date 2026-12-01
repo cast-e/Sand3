@@ -74,11 +74,10 @@ export class UploadComponent implements OnInit {
   onThumbnailSelected(event: any) {
     const file = event.target.files?.[0];
     if (file) {
-      const reader = new FileReader();
-      reader.onload = (e: any) => {
-        this.thumbnailData.set(e.target.result);
-      };
-      reader.readAsDataURL(file);
+      this.api.processThumbnailFile(file).then(
+        (pngDataUrl) => this.thumbnailData.set(pngDataUrl),
+        () => this.errorMessage.set('Could not process selected thumbnail image. Please choose a valid image file.')
+      );
     }
   }
 

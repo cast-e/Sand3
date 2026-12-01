@@ -8,778 +8,777 @@
     ],
     "rules": [
         {
-            "when": [
-                [
-                    1
-                ],
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255
-            ],
-            "bounds": [
-                -1,
-                1,
-                -1,
-                1
-            ],
-            "sym_x": true,
-            "sym_rot": true
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "symmetry": {
+                "flip_x": true,
+                "rotate": true
+            }
         },
         {
-            "when": [
-                [
-                    0
-                ],
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [
-                    1
-                ],
-                [],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255
-            ],
-            "bounds": [
-                -1,
-                1,
-                -1,
-                1
-            ],
-            "sym_x": true,
-            "sym_rot": true
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "symmetry": {
+                "flip_x": true,
+                "rotate": true
+            }
         },
         {
-            "when": [
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255
-            ],
-            "bounds": [
-                -1,
-                1,
-                -1,
-                1
-            ],
-            "sym_rot": true
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            }
         },
         {
-            "when": [
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [],
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255
-            ],
-            "bounds": [
-                -1,
-                1,
-                -1,
-                1
-            ],
-            "sym_x": true,
-            "sym_rot": true
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "symmetry": {
+                "flip_x": true,
+                "rotate": true
+            }
         },
         {
-            "when": [
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    1
-                ],
-                [],
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255
-            ],
-            "bounds": [
-                -1,
-                1,
-                -1,
-                1
-            ],
-            "sym_rot": true
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            }
         },
         {
-            "when": [
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    1
-                ]
-            ],
-            "then": [
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255
-            ],
-            "bounds": [
-                -1,
-                1,
-                -1,
-                1
-            ],
-            "sym_x": true
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                }
+            },
+            "symmetry": {
+                "flip_x": true
+            }
         },
         {
-            "when": [
-                [
-                    1
-                ],
-                [
-                    1
-                ],
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255
-            ],
-            "bounds": [
-                -1,
-                1,
-                -1,
-                1
-            ],
-            "sym_rot": true
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            }
         },
         {
-            "when": [
-                [
-                    0
-                ],
-                [
-                    1
-                ],
-                [
-                    1
-                ],
-                [
-                    1
-                ],
-                [],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255
-            ],
-            "bounds": [
-                -1,
-                1,
-                -1,
-                1
-            ],
-            "sym_x": true,
-            "sym_rot": true
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "symmetry": {
+                "flip_x": true,
+                "rotate": true
+            }
         },
         {
-            "when": [
-                [
-                    0
-                ],
-                [
-                    1
-                ],
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [],
-                [
-                    0
-                ],
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255
-            ],
-            "bounds": [
-                -1,
-                1,
-                -1,
-                1
-            ],
-            "sym_x": true,
-            "sym_rot": true
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "symmetry": {
+                "flip_x": true,
+                "rotate": true
+            }
         },
         {
-            "when": [
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [],
-                [
-                    1
-                ],
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255
-            ],
-            "bounds": [
-                -1,
-                1,
-                -1,
-                1
-            ],
-            "sym_x": true,
-            "sym_rot": true
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "symmetry": {
+                "flip_x": true,
+                "rotate": true
+            }
         },
         {
-            "when": [
-                [
-                    0
-                ],
-                [
-                    1
-                ],
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    1
-                ],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255
-            ],
-            "bounds": [
-                -1,
-                1,
-                -1,
-                1
-            ],
-            "sym_x": true,
-            "sym_rot": true
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "symmetry": {
+                "flip_x": true,
+                "rotate": true
+            }
         },
         {
-            "when": [
-                [
-                    0
-                ],
-                [
-                    1
-                ],
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    1
-                ]
-            ],
-            "then": [
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255
-            ],
-            "bounds": [
-                -1,
-                1,
-                -1,
-                1
-            ],
-            "sym_x": true,
-            "sym_rot": true
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                }
+            },
+            "symmetry": {
+                "flip_x": true,
+                "rotate": true
+            }
         },
         {
-            "when": [
-                [
-                    0
-                ],
-                [
-                    1
-                ],
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [],
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255
-            ],
-            "bounds": [
-                -1,
-                1,
-                -1,
-                1
-            ],
-            "sym_rot": true
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            }
         },
         {
-            "when": [
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [],
-                [
-                    0
-                ],
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [
-                    1
-                ]
-            ],
-            "then": [
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255
-            ],
-            "bounds": [
-                -1,
-                1,
-                -1,
-                1
-            ],
-            "sym_rot": true
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            }
         },
         {
-            "when": [
-                [
-                    0
-                ],
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [],
-                [
-                    1
-                ],
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255
-            ],
-            "bounds": [
-                -1,
-                1,
-                -1,
-                1
-            ],
-            "sym_rot": true
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            }
         },
         {
-            "when": [
-                [
-                    0
-                ],
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [],
-                [
-                    0
-                ],
-                [
-                    1
-                ],
-                [
-                    0
-                ],
-                [
-                    1
-                ]
-            ],
-            "then": [
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255,
-                255
-            ],
-            "bounds": [
-                -1,
-                1,
-                -1,
-                1
-            ],
-            "sym_rot": true
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            }
         },
         {
-            "when": [
-                []
-            ],
-            "then": [
-                0
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                0
-            ]
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 0
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty"
+                }
+            }
         }
     ]
 }

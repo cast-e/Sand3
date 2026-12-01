@@ -6,145 +6,111 @@
         39,
         39
     ],
-    "default_attributes": [
-        100.0,
-        0.0,
-        50.0
-    ],
-    "color_modifiers": [
-        {
-            "enabled": true,
-            "gradient": [
-                {
-                    "pos": 0.0,
-                    "color": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        0.4236453175544739
-                    ]
-                },
-                {
-                    "pos": 100.0,
-                    "color": [
-                        1.0,
-                        1.0,
-                        1.0,
-                        0.0
-                    ]
-                }
-            ]
-        },
-        {
-            "enabled": true,
-            "gradient": [
-                {
-                    "pos": 0.0,
-                    "color": [
-                        1.0,
-                        1.0,
-                        1.0,
-                        0.0
-                    ]
-                },
-                {
-                    "pos": 100.0,
-                    "color": [
-                        0.0,
-                        0.2758622169494629,
-                        1.0,
-                        1.0
-                    ]
-                }
-            ]
-        },
-        {
-            "enabled": false,
-            "gradient": [
-                {
-                    "pos": 0.0,
-                    "color": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ]
-                },
-                {
-                    "pos": 100.0,
-                    "color": [
-                        1.0,
-                        1.0,
-                        1.0,
-                        1.0
-                    ]
-                }
-            ]
-        }
-    ],
+    "default_attributes": {
+        "O2": 100,
+        "G": 50
+    },
+    "color_modifiers": {
+        "O2": [
+            {
+                "position": 0,
+                "color": [
+                    0,
+                    0,
+                    0,
+                    108
+                ]
+            },
+            {
+                "position": 100,
+                "color": [
+                    255,
+                    255,
+                    255,
+                    0
+                ]
+            }
+        ],
+        "CO2": [
+            {
+                "position": 0,
+                "color": [
+                    255,
+                    255,
+                    255,
+                    0
+                ]
+            },
+            {
+                "position": 100,
+                "color": [
+                    0,
+                    70,
+                    255,
+                    255
+                ]
+            }
+        ]
+    },
     "rules": [
         {
-            "when": [
-                [],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                0,
-                12
-            ],
-            "then_actions": [
-                null,
-                {
-                    "exprs": [
-                        "[0,0]",
-                        "[0,0]",
-                        "[0,0]"
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 1
+            },
+            "when": {
+                "[0,1]": {
+                    "materials": [
+                        "empty"
                     ]
                 }
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                1
-            ]
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty"
+                },
+                "[0,1]": {
+                    "material": "dead",
+                    "expressions": {
+                        "O2": "[0,0]",
+                        "CO2": "[0,0]",
+                        "G": "[0,0]"
+                    }
+                }
+            }
         },
         {
-            "when": [
-                [],
-                [],
-                [],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                0,
-                255,
-                255,
-                12
-            ],
-            "then_actions": [
-                null,
-                null,
-                null,
-                {
-                    "exprs": [
-                        "[0,0]",
-                        "[0,0]",
-                        "[0,0]"
+            "bounds": {
+                "left": 0,
+                "right": 1,
+                "top": 0,
+                "bottom": 1
+            },
+            "when": {
+                "[1,1]": {
+                    "materials": [
+                        "empty"
                     ]
                 }
-            ],
-            "bounds": [
-                0,
-                1,
-                0,
-                1
-            ],
-            "sym_x": true
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty"
+                },
+                "[1,1]": {
+                    "material": "dead",
+                    "expressions": {
+                        "O2": "[0,0]",
+                        "CO2": "[0,0]",
+                        "G": "[0,0]"
+                    }
+                }
+            },
+            "symmetry": {
+                "flip_x": true
+            }
         }
     ]
 }

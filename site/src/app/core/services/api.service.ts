@@ -241,8 +241,50 @@ export class ApiService {
     return `${this.baseUrl}/workshop/items/${id}/download`;
   }
 
-  getThumbnailUrl(id: string): string {
-    return `${this.baseUrl}/workshop/items/${id}/thumbnail`;
+  getThumbnailUrl(id: string, versionTag?: string): string {
+    const base = `${this.baseUrl}/workshop/items/${id}/thumbnail`;
+    return versionTag ? `${base}?v=${encodeURIComponent(versionTag)}` : base;
+  }
+
+  processThumbnailFile(file: File, maxDim = 512): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Failed to read image file'));
+      reader.onload = (e: ProgressEvent<FileReader>) => {
+        const dataUrl = e.target?.result as string;
+        if (!dataUrl) {
+          reject(new Error('Empty image data'));
+          return;
+        }
+        const img = new Image();
+        img.onerror = () => reject(new Error('Invalid or unsupported image file'));
+        img.onload = () => {
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          if (w <= 0 || h <= 0) {
+            reject(new Error('Invalid image dimensions'));
+            return;
+          }
+          if (w > maxDim || h > maxDim) {
+            const scale = Math.min(maxDim / w, maxDim / h);
+            w = Math.max(1, Math.round(w * scale));
+            h = Math.max(1, Math.round(h * scale));
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(dataUrl);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/png'));
+        };
+        img.src = dataUrl;
+      };
+      reader.readAsDataURL(file);
+    });
   }
 
   private getAdminHeaders(): HttpHeaders {

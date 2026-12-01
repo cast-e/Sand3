@@ -203,11 +203,10 @@ export class WorkshopComponent implements OnInit {
   onThumbnailSelected(event: Event) {
     const input = event.target as HTMLInputElement;
     if (input.files && input.files[0]) {
-      const reader = new FileReader();
-      reader.onload = (e: any) => {
-        this.editThumbnailData.set(e.target.result);
-      };
-      reader.readAsDataURL(input.files[0]);
+      this.api.processThumbnailFile(input.files[0]).then(
+        (pngDataUrl) => this.editThumbnailData.set(pngDataUrl),
+        () => this.editError.set('Could not process selected thumbnail image.')
+      );
     }
   }
 

@@ -68,9 +68,9 @@ struct UIConfig {
 struct Config {
 	int32_t window_x = -1;
 	int32_t window_y = -1;
-	uint32_t window_width = 1600;
-	uint32_t window_height = 900;
-	bool is_maximized = false;
+	uint32_t window_width = 1280;
+	uint32_t window_height = 720;
+	bool is_maximized = true;
 	bool is_fullscreen = false;
 
 	bool vsync = false;

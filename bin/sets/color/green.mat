@@ -8,65 +8,77 @@
     ],
     "rules": [
         {
-            "when": [
-                [],
-                [
-                    1
-                ]
-            ],
-            "then": [
-                255,
-                3
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                1
-            ],
-            "sym_rot": true,
-            "chance": 20.0
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 1
+            },
+            "when": {
+                "[0,1]": {
+                    "materials": [
+                        "red"
+                    ]
+                }
+            },
+            "then": {
+                "[0,1]": {
+                    "material": "green"
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            },
+            "chance": 20
         },
         {
-            "when": [
-                [],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                0,
-                3
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                1
-            ]
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 1
+            },
+            "when": {
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty"
+                },
+                "[0,1]": {
+                    "material": "green"
+                }
+            }
         },
         {
-            "when": [
-                [],
-                [],
-                [],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                0,
-                255,
-                255,
-                3
-            ],
-            "bounds": [
-                0,
-                1,
-                0,
-                1
-            ],
-            "sym_x": true
+            "bounds": {
+                "left": 0,
+                "right": 1,
+                "top": 0,
+                "bottom": 1
+            },
+            "when": {
+                "[1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty"
+                },
+                "[1,1]": {
+                    "material": "green"
+                }
+            },
+            "symmetry": {
+                "flip_x": true
+            }
         }
     ]
 }

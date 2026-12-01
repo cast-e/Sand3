@@ -30,12 +30,22 @@ uint32_t Window::target_fps = 500;
 bool Window::vsync_enabled = false;
 
 void Window::init(uint32_t t_width, uint32_t t_height) {
-	dst_rect = {0.0f, 0.0f, static_cast<float>(t_width), static_cast<float>(t_height)};
 	if (!SDL_Init(SDL_INIT_VIDEO)) {
 		fmt::print("SDL_Init failed: {}\n", SDL_GetError());
 	}
-	window = SDL_CreateWindow("Welcome to Sand3 (Paused)", static_cast<int>(t_width), static_cast<int>(t_height),
-							  SDL_WINDOW_RESIZABLE);
+
+	uint32_t init_w = t_width;
+	uint32_t init_h = t_height;
+	SDL_DisplayID primary = SDL_GetPrimaryDisplay();
+	SDL_Rect usable{0, 0, 0, 0};
+	if (primary != 0 && SDL_GetDisplayUsableBounds(primary, &usable) && usable.w > 200 && usable.h > 200) {
+		init_w = std::min(init_w, static_cast<uint32_t>(usable.w));
+		init_h = std::min(init_h, static_cast<uint32_t>(usable.h));
+	}
+	dst_rect = {0.0f, 0.0f, static_cast<float>(init_w), static_cast<float>(init_h)};
+
+	window = SDL_CreateWindow("Welcome to Sand3 (Paused)", static_cast<int>(init_w), static_cast<int>(init_h),
+							  SDL_WINDOW_RESIZABLE | SDL_WINDOW_MAXIMIZED);
 	if (window == nullptr) {
 		fmt::print("SDL_CreateWindow failed: {}\n", SDL_GetError());
 	}

@@ -8,181 +8,126 @@
     ],
     "rules": [
         {
-            "when": [
-                [],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                255,
-                1,
-                1,
-                1,
-                1,
-                1,
-                1,
-                1,
-                1,
-                1,
-                1
-            ],
-            "then_actions": [
-                null,
-                {
-                    "exprs": [
-                        "0",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        ""
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 10
+            },
+            "when": {
+                "[0,1]": {
+                    "materials": [
+                        "empty"
                     ]
                 },
-                {
-                    "exprs": [
-                        "1",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        ""
+                "[0,2]": {
+                    "materials": [
+                        "empty"
                     ]
                 },
-                {
-                    "exprs": [
-                        "2",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        ""
+                "[0,3]": {
+                    "materials": [
+                        "empty"
                     ]
                 },
-                {
-                    "exprs": [
-                        "3",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        ""
+                "[0,4]": {
+                    "materials": [
+                        "empty"
                     ]
                 },
-                {
-                    "exprs": [
-                        "4",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        ""
+                "[0,5]": {
+                    "materials": [
+                        "empty"
                     ]
                 },
-                {
-                    "exprs": [
-                        "5",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        ""
+                "[0,6]": {
+                    "materials": [
+                        "empty"
                     ]
                 },
-                {
-                    "exprs": [
-                        "6",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        ""
+                "[0,7]": {
+                    "materials": [
+                        "empty"
                     ]
                 },
-                {
-                    "exprs": [
-                        "7",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        ""
+                "[0,8]": {
+                    "materials": [
+                        "empty"
                     ]
                 },
-                {
-                    "exprs": [
-                        "8",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        ""
+                "[0,9]": {
+                    "materials": [
+                        "empty"
                     ]
                 },
-                {
-                    "exprs": [
-                        "9",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        ""
+                "[0,10]": {
+                    "materials": [
+                        "empty"
                     ]
                 }
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                10
-            ]
+            },
+            "then": {
+                "[0,1]": {
+                    "material": "powder",
+                    "expressions": {
+                        "density": "0"
+                    }
+                },
+                "[0,2]": {
+                    "material": "powder",
+                    "expressions": {
+                        "density": "1"
+                    }
+                },
+                "[0,3]": {
+                    "material": "powder",
+                    "expressions": {
+                        "density": "2"
+                    }
+                },
+                "[0,4]": {
+                    "material": "powder",
+                    "expressions": {
+                        "density": "3"
+                    }
+                },
+                "[0,5]": {
+                    "material": "powder",
+                    "expressions": {
+                        "density": "4"
+                    }
+                },
+                "[0,6]": {
+                    "material": "powder",
+                    "expressions": {
+                        "density": "5"
+                    }
+                },
+                "[0,7]": {
+                    "material": "powder",
+                    "expressions": {
+                        "density": "6"
+                    }
+                },
+                "[0,8]": {
+                    "material": "powder",
+                    "expressions": {
+                        "density": "7"
+                    }
+                },
+                "[0,9]": {
+                    "material": "powder",
+                    "expressions": {
+                        "density": "8"
+                    }
+                },
+                "[0,10]": {
+                    "material": "powder",
+                    "expressions": {
+                        "density": "9"
+                    }
+                }
+            }
         }
     ]
 }

@@ -8,164 +8,120 @@
     ],
     "rules": [
         {
-            "when": [
-                [
-                    5
-                ],
-                []
-            ],
-            "when_actions": [
-                {
-                    "exprs": [
-                        "",
-                        "",
-                        ""
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 1,
+                "bottom": 0
+            },
+            "when": {
+                "[0,-1]": {
+                    "materials": [
+                        "blood"
                     ]
                 },
-                {
-                    "exprs": [
-                        "==0",
-                        "",
-                        ""
-                    ]
+                "[0,0]": {
+                    "expressions": {
+                        "O2": "==0"
+                    }
                 }
-            ],
-            "then": [
-                255,
-                255
-            ],
-            "then_actions": [
-                null,
-                {
-                    "exprs": [
-                        "1",
-                        "",
-                        ""
-                    ]
+            },
+            "then": {
+                "[0,0]": {
+                    "expressions": {
+                        "O2": "1"
+                    }
                 }
-            ],
-            "bounds": [
-                0,
-                0,
-                -1,
-                0
-            ],
-            "sym_rot": true
+            },
+            "symmetry": {
+                "rotate": true
+            }
         },
         {
-            "when": [
-                [
-                    8
-                ],
-                []
-            ],
-            "when_actions": [
-                {
-                    "exprs": [
-                        "",
-                        "",
-                        ""
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 1,
+                "bottom": 0
+            },
+            "when": {
+                "[0,-1]": {
+                    "materials": [
+                        "food"
                     ]
                 },
-                {
-                    "exprs": [
-                        "==0",
-                        "",
-                        ""
-                    ]
+                "[0,0]": {
+                    "expressions": {
+                        "O2": "==0"
+                    }
                 }
-            ],
-            "then": [
-                255,
-                255
-            ],
-            "then_actions": [
-                null,
-                {
-                    "exprs": [
-                        "2",
-                        "",
-                        ""
-                    ]
+            },
+            "then": {
+                "[0,0]": {
+                    "expressions": {
+                        "O2": "2"
+                    }
                 }
-            ],
-            "bounds": [
-                0,
-                0,
-                -1,
-                0
-            ],
-            "sym_rot": true
+            },
+            "symmetry": {
+                "rotate": true
+            }
         },
         {
-            "when": [
-                [],
-                [
-                    0
-                ]
-            ],
-            "when_actions": [
-                {
-                    "exprs": [
-                        "==1",
-                        "",
-                        ""
-                    ]
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 1
+            },
+            "when": {
+                "[0,0]": {
+                    "expressions": {
+                        "O2": "==1"
+                    }
                 },
-                {
-                    "exprs": [
-                        "",
-                        "",
-                        ""
+                "[0,1]": {
+                    "materials": [
+                        "empty"
                     ]
                 }
-            ],
-            "then": [
-                255,
-                5
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                1
-            ],
-            "sym_rot": true
+            },
+            "then": {
+                "[0,1]": {
+                    "material": "blood"
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            }
         },
         {
-            "when": [
-                [],
-                [
-                    0
-                ]
-            ],
-            "when_actions": [
-                {
-                    "exprs": [
-                        "==2",
-                        "",
-                        ""
-                    ]
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 1
+            },
+            "when": {
+                "[0,0]": {
+                    "expressions": {
+                        "O2": "==2"
+                    }
                 },
-                {
-                    "exprs": [
-                        "",
-                        "",
-                        ""
+                "[0,1]": {
+                    "materials": [
+                        "empty"
                     ]
                 }
-            ],
-            "then": [
-                255,
-                8
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                1
-            ],
-            "sym_rot": true
+            },
+            "then": {
+                "[0,1]": {
+                    "material": "food"
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            }
         }
     ]
 }

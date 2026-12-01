@@ -1,0 +1,79 @@
+{
+    "name": "a",
+    "id": 1,
+    "color": [
+        255,
+        64,
+        0
+    ],
+    "default_attributes": {
+        "old": 512
+    },
+    "color_modifiers": {
+        "old": [
+            {
+                "position": 0,
+                "color": [
+                    255,
+                    255,
+                    255,
+                    128
+                ]
+            },
+            {
+                "position": 512,
+                "color": [
+                    255,
+                    255,
+                    255,
+                    0
+                ]
+            }
+        ]
+    },
+    "rules": [
+        {
+            "bounds": {
+                "left": 0,
+                "right": 1,
+                "top": 0,
+                "bottom": 0
+            },
+            "when": {
+                "[1,0]": {
+                    "materials": [
+                        "b"
+                    ]
+                }
+            },
+            "then": {
+                "[1,0]": {
+                    "material": "a",
+                    "expressions": {
+                        "old": "0"
+                    }
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            },
+            "chance": 50
+        },
+        {
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 0
+            },
+            "then": {
+                "[0,0]": {
+                    "expressions": {
+                        "old": "[0,0]+1"
+                    }
+                }
+            },
+            "chance": 33
+        }
+    ]
+}

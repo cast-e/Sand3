@@ -72,7 +72,7 @@ import { AuthService } from '../../core/services/auth.service.js';
 
               @if (item.thumbnail_path) {
                 <div class="card-thumb-container">
-                  <img [src]="api.getThumbnailUrl(item.id)" alt="{{ item.title }}" class="item-card-thumb" loading="lazy" />
+                  <img [src]="api.getThumbnailUrl(item.id, item.thumbnail_path)" alt="{{ item.title }}" class="item-card-thumb" loading="lazy" />
                 </div>
               }
 

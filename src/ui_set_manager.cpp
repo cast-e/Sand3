@@ -1,5 +1,7 @@
 #include "ui_set_manager.hpp"
 
+#include "imgui.h"
+
 #include <fmt/format.h>
 
 #include <algorithm>
@@ -276,6 +278,35 @@ void UISetManager::render(int forced_sidebar_tab) {
 			}
 		}
 
+		SetMetadata meta = SetManager::get_current_metadata();
+
+		static char s_set_rename_buf[64] = "";
+		static std::string s_last_current_set;
+		if (s_last_current_set != current_set) {
+			s_last_current_set = current_set;
+			std::strncpy(s_set_rename_buf, current_set.c_str(), sizeof(s_set_rename_buf));
+			s_set_rename_buf[sizeof(s_set_rename_buf) - 1] = '\0';
+		}
+
+		ImGui::SameLine(0.0f, set_spacing);
+		if (UIWidgets::button_with_icon("Save", IconManager::get(IconID::Save), ImVec2(80, set_btn_h))) {
+			std::string new_name = sanitize_name(s_set_rename_buf);
+			if (!new_name.empty() && new_name != current_set) {
+				if (std::filesystem::exists("./sets/" + new_name)) {
+					ToastManager::error("A set named '" + new_name + "' already exists. Could not rename.");
+				} else {
+					SetManager::rename_set(current_set, new_name);
+					s_last_current_set = new_name;
+				}
+			}
+			SetManager::update_current_metadata(meta);
+			SetManager::save_current_set();
+			ToastManager::success("Set '" + SetManager::get_current_set() + "' saved successfully!");
+		}
+		if (ImGui::IsItemHovered()) {
+			ImGui::SetTooltip("Saves all materials and set configuration.");
+		}
+
 		ImGui::SameLine(0.0f, set_spacing);
 		if (SetManager::get_sets().size() > 1) {
 			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.5f, 0.15f, 0.15f, 1.0f));
@@ -298,29 +329,9 @@ void UISetManager::render(int forced_sidebar_tab) {
 		}
 
 		ImGui::Separator();
-		SetMetadata meta = SetManager::get_current_metadata();
 
-		static char s_set_rename_buf[64] = "";
-		static std::string s_last_current_set;
-		if (s_last_current_set != current_set) {
-			s_last_current_set = current_set;
-			std::strncpy(s_set_rename_buf, current_set.c_str(), sizeof(s_set_rename_buf));
-			s_set_rename_buf[sizeof(s_set_rename_buf) - 1] = '\0';
-		}
-
-		float rename_btn_w = 75.0f;
-		float rename_btn_h = UITheme::get_button_height(-6.0f);
-		float rename_input_w = ImGui::GetContentRegionAvail().x - rename_btn_w - UITheme::get_spacing();
-		ImGui::SetNextItemWidth(std::max(100.0f, rename_input_w));
-		bool enter_pressed = ImGui::InputText("##set_rename_input", s_set_rename_buf, sizeof(s_set_rename_buf),
-											  ImGuiInputTextFlags_EnterReturnsTrue);
-		if (ImGui::IsItemHovered()) {
-			ImGui::SetTooltip("Name of this set. Click Rename or press Enter to apply.");
-		}
-		ImGui::SameLine(0.0f, UITheme::get_spacing());
-		bool rename_clicked =
-			UIWidgets::button_with_icon("Rename", IconManager::get(IconID::Save), ImVec2(rename_btn_w, rename_btn_h));
-		if (enter_pressed || rename_clicked) {
+		if (ImGui::InputText("Name", s_set_rename_buf, sizeof(s_set_rename_buf),
+							 ImGuiInputTextFlags_EnterReturnsTrue)) {
 			std::string new_name = sanitize_name(s_set_rename_buf);
 			if (!new_name.empty() && new_name != current_set) {
 				if (std::filesystem::exists("./sets/" + new_name)) {
@@ -333,6 +344,9 @@ void UISetManager::render(int forced_sidebar_tab) {
 					ToastManager::error("Failed to rename set.");
 				}
 			}
+		}
+		if (ImGui::IsItemHovered()) {
+			ImGui::SetTooltip("Name of this set. Press Enter to apply.");
 		}
 
 		char s_author[128];
@@ -577,26 +591,6 @@ void UISetManager::render(int forced_sidebar_tab) {
 				Grid::refresh_gpu_display();
 				UI::set_unsaved_changes(true);
 			}
-		}
-
-		ImGui::Spacing();
-		if (UIWidgets::button_with_icon("Save Current Set", IconManager::get(IconID::Save),
-										ImVec2(-1, UITheme::get_button_height(0.0f)))) {
-			std::string new_name = sanitize_name(s_set_rename_buf);
-			if (!new_name.empty() && new_name != current_set) {
-				if (std::filesystem::exists("./sets/" + new_name)) {
-					ToastManager::error("A set named '" + new_name + "' already exists. Could not rename.");
-				} else {
-					SetManager::rename_set(current_set, new_name);
-					s_last_current_set = new_name;
-				}
-			}
-			SetManager::update_current_metadata(meta);
-			SetManager::save_current_set();
-			ToastManager::success("Set '" + SetManager::get_current_set() + "' saved successfully!");
-		}
-		if (ImGui::IsItemHovered()) {
-			ImGui::SetTooltip("Saves all materials and set configuration.");
 		}
 
 		ImGui::EndTabItem();

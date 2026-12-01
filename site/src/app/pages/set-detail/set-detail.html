@@ -92,7 +92,7 @@
     <div class="side-by-side-container">
       @if (set.thumbnail_path) {
       <div class="set-thumb-banner">
-        <img [src]="api.getThumbnailUrl(set.id)" alt="{{ set.title }}" class="set-thumb-img" />
+        <img [src]="api.getThumbnailUrl(set.id, set.thumbnail_path)" alt="{{ set.title }}" class="set-thumb-img" />
       </div>
       }
 
@@ -163,7 +163,7 @@
       <div class="card item-card">
         @if (save.thumbnail_path) {
         <div class="item-thumb">
-          <img [src]="api.getThumbnailUrl(save.id)" alt="{{ save.title }}" />
+          <img [src]="api.getThumbnailUrl(save.id, save.thumbnail_path)" alt="{{ save.title }}" />
         </div>
         }
         <div class="card-header">
@@ -215,7 +215,7 @@
       <div class="card item-card">
         @if (stamp.thumbnail_path) {
         <div class="item-thumb">
-          <img [src]="api.getThumbnailUrl(stamp.id)" alt="{{ stamp.title }}" />
+          <img [src]="api.getThumbnailUrl(stamp.id, stamp.thumbnail_path)" alt="{{ stamp.title }}" />
         </div>
         }
         <div class="card-header">

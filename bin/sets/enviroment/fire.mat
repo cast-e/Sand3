@@ -8,100 +8,109 @@
     ],
     "rules": [
         {
-            "when": [
-                [],
-                [
-                    4,
-                    1,
-                    9
-                ]
-            ],
-            "then": [
-                255,
-                3
-            ],
-            "bounds": [
-                0,
-                1,
-                0,
-                0
-            ],
-            "sym_rot": true
+            "bounds": {
+                "left": 0,
+                "right": 1,
+                "top": 0,
+                "bottom": 0
+            },
+            "when": {
+                "[1,0]": {
+                    "materials": [
+                        "leaf",
+                        "bark"
+                    ]
+                }
+            },
+            "then": {
+                "[1,0]": {
+                    "material": "fire"
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            }
         },
         {
-            "when": [
-                [
-                    0
-                ],
-                [],
-                [],
-                []
-            ],
-            "then": [
-                3,
-                255,
-                255,
-                0
-            ],
-            "bounds": [
-                -1,
-                0,
-                -1,
-                0
-            ],
-            "sym_x": true
+            "bounds": {
+                "left": 1,
+                "right": 0,
+                "top": 1,
+                "bottom": 0
+            },
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[-1,-1]": {
+                    "material": "fire"
+                },
+                "[0,0]": {
+                    "material": "empty"
+                }
+            },
+            "symmetry": {
+                "flip_x": true
+            }
         },
         {
-            "when": [
-                [],
-                [
-                    0
-                ]
-            ],
-            "then": [
-                0,
-                3
-            ],
-            "bounds": [
-                0,
-                1,
-                0,
-                0
-            ],
-            "sym_x": true
+            "bounds": {
+                "left": 0,
+                "right": 1,
+                "top": 0,
+                "bottom": 0
+            },
+            "when": {
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty"
+                },
+                "[1,0]": {
+                    "material": "fire"
+                }
+            },
+            "symmetry": {
+                "flip_x": true
+            }
         },
         {
-            "when": [
-                [
-                    0
-                ],
-                []
-            ],
-            "then": [
-                255,
-                255
-            ],
-            "bounds": [
-                0,
-                0,
-                -1,
-                0
-            ]
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 1,
+                "bottom": 0
+            },
+            "when": {
+                "[0,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            }
         },
         {
-            "when": [
-                []
-            ],
-            "then": [
-                2
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                0
-            ],
-            "chance": 5.0
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 0
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "cloud"
+                }
+            },
+            "chance": 5
         }
     ]
 }

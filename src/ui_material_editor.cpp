@@ -381,14 +381,16 @@ void UIMaterialEditor::render(int forced_sidebar_tab) {
 
 		mat.sync_rule_order();
 
-		size_t effective_rule_count = 0;
-		for (size_t e_i = 0; e_i < mat.rule_order.size(); ++e_i) {
-			RuleEntry eff = mat.get_effective_entry(e_i);
-			effective_rule_count += eff.count_rules();
+		for (int e_id = 0; e_id < static_cast<int>(mat.rule_order.size()); ++e_id) {
+			RuleReference reference = mat.rule_order[e_id];
+			float btn_size = UITheme::get_button_height();
+			if (UIRuleEditor::render_rule_entry(e_id, reference, mat, materials, rebuild_needed, unsaved_changes,
+												btn_size)) {
+				break;
+			}
 		}
-		ImGui::Text("Rules (%zu)", effective_rule_count);
-		ImGui::SameLine(0.0f, UITheme::get_spacing());
 
+		ImGui::Spacing();
 		if (UIWidgets::button_with_icon("Add Rule", IconManager::get(IconID::Add))) {
 			if (selected_id == 0 && !mat.has_any_rules()) {
 				UIModals::open_empty_rule_warning(MATERIAL_NONE);
@@ -408,35 +410,20 @@ void UIMaterialEditor::render(int forced_sidebar_tab) {
 
 		ImGui::SameLine(0.0f, UITheme::get_spacing());
 		if (UIWidgets::button_with_icon("Add Group", IconManager::get(IconID::Branch))) {
-			if (selected_id == 0 && !mat.has_any_rules()) {
-				UIModals::open_empty_rule_warning(MATERIAL_NONE);
-			} else {
-				UndoManager::push_snapshot("Add Rule Group");
-				RuleGroupDefinition new_grp;
-				new_grp.name = "Rule Group";
-				new_grp.order = RuleGroupOrder::Random;
-				mat.rule_entries.emplace_back(RuleEntry::make_group(new_grp));
-				mat.rule_order.emplace_back(false, mat.rule_entries.size() - 1);
-				rebuild_needed = true;
-				unsaved_changes = true;
-			}
+			UndoManager::push_snapshot("Add Rule Group");
+			RuleGroupDefinition new_grp;
+			new_grp.name = "Rule Group";
+			new_grp.order = RuleGroupOrder::Random;
+			mat.rule_entries.emplace_back(RuleEntry::make_group(new_grp));
+			mat.rule_order.emplace_back(false, mat.rule_entries.size() - 1);
+			rebuild_needed = true;
+			unsaved_changes = true;
 		}
 		if (ImGui::IsItemHovered()) {
 			ImGui::SetTooltip("Create a Rule Group to run multiple rules in random order (or organize them together).");
 		}
 
-		ImGui::BeginChild("RulesScroll", ImVec2(0, 0), true);
-		for (int e_id = 0; e_id < static_cast<int>(mat.rule_order.size()); ++e_id) {
-			RuleReference reference = mat.rule_order[e_id];
-			float btn_size = UITheme::get_button_height();
-			if (UIRuleEditor::render_rule_entry(e_id, reference, mat, materials, rebuild_needed, unsaved_changes,
-												btn_size)) {
-				break;
-			}
-		}
-
 		UIRuleEditor::handle_bottom_drop_target(mat, rebuild_needed, unsaved_changes);
-		ImGui::EndChild();
 
 		if (rebuild_needed) {
 			MaterialManager::update_material_rules(selected_id, mat);

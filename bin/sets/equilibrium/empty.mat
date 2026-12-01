@@ -1,0 +1,43 @@
+{
+    "name": "empty",
+    "id": 0,
+    "color": [
+        64,
+        64,
+        64
+    ],
+    "rules": [
+        {
+            "group": "Rule Group",
+            "order": "random",
+            "rules": [
+                {
+                    "bounds": {
+                        "left": 0,
+                        "right": 0,
+                        "top": 0,
+                        "bottom": 0
+                    },
+                    "then": {
+                        "[0,0]": {
+                            "material": "a"
+                        }
+                    }
+                },
+                {
+                    "bounds": {
+                        "left": 0,
+                        "right": 0,
+                        "top": 0,
+                        "bottom": 0
+                    },
+                    "then": {
+                        "[0,0]": {
+                            "material": "b"
+                        }
+                    }
+                }
+            ]
+        }
+    ]
+}

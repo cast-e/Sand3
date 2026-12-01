@@ -861,7 +861,7 @@ void UIModals::render() {
 	if (ImGui::BeginPopupModal("Confirm Canvas Resize", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
 		uint64_t target_cells = static_cast<uint64_t>(s_resize_target_w) * s_resize_target_h;
 		ImGui::Text("Are you sure you want to resize the simulation canvas?");
-		ImGui::Text("Target size: %d x %d (%lu cells)", s_resize_target_w, s_resize_target_h, target_cells);
+		ImGui::Text("Target size: %d x %d (%llu cells)", s_resize_target_w, s_resize_target_h, target_cells);
 		ImGui::Spacing();
 		if (target_cells > 1024 * 1024) {
 			ImGui::TextColored(
@@ -995,16 +995,15 @@ void UIModals::render() {
 	if (ImGui::BeginPopupModal("Performance Warning##LargeNeighborhood", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
 		ImGui::Text("Warning: Expanding to Large Rule Neighborhood (>100 cells)");
 		ImGui::Spacing();
-		ImGui::TextWrapped(
-			"You are expanding the rule neighborhood beyond 100 cells.\n\n"
-			"Very large neighborhoods significantly increase the computational area checked per cell, "
-			"which can noticeably impact simulation performance.\n\n"
-			"Would you like to enable 'Allow Large Rule Neighborhoods' in Advanced Settings and expand this rule?");
+		ImGui::TextWrapped("You are expanding the rule neighborhood beyond 100 cells.\n\n"
+						   "Very large neighborhoods significantly increase the computational area checked per cell, "
+						   "which can noticeably impact simulation performance.\n\n"
+						   "Would you like to expand this rule?");
 		ImGui::Spacing();
 		ImGui::Separator();
 		ImGui::Spacing();
 
-		if (ImGui::Button("Enable & Expand", ImVec2(150, 30))) {
+		if (ImGui::Button("Expand Anyway", ImVec2(150, 30))) {
 			ConfigManager::get_config().allow_large_neighborhoods = true;
 			ConfigManager::save();
 			if (s_pending_expand_rule_idx >= 0) {

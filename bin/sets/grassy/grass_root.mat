@@ -8,46 +8,55 @@
     ],
     "rules": [
         {
-            "when": [
-                [],
-                [],
-                [],
-                [
-                    1
-                ],
-                [
-                    1
-                ],
-                [
-                    1
-                ],
-                [
-                    1
-                ],
-                [
-                    1
-                ],
-                [
-                    1
-                ]
-            ],
-            "then": [
-                255,
-                255,
-                255,
-                255,
-                4,
-                255,
-                4,
-                255,
-                4
-            ],
-            "bounds": [
-                -1,
-                1,
-                0,
-                2
-            ],
+            "bounds": {
+                "left": 1,
+                "right": 1,
+                "top": 0,
+                "bottom": 2
+            },
+            "when": {
+                "[-1,1]": {
+                    "materials": [
+                        "dirt"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "dirt"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "dirt"
+                    ]
+                },
+                "[-1,2]": {
+                    "materials": [
+                        "dirt"
+                    ]
+                },
+                "[0,2]": {
+                    "materials": [
+                        "dirt"
+                    ]
+                },
+                "[1,2]": {
+                    "materials": [
+                        "dirt"
+                    ]
+                }
+            },
+            "then": {
+                "[0,1]": {
+                    "material": "grass_root"
+                },
+                "[-1,2]": {
+                    "material": "grass_root"
+                },
+                "[1,2]": {
+                    "material": "grass_root"
+                }
+            },
             "chance": 0.009999999776482582
         }
     ]

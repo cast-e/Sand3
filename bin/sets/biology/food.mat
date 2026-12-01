@@ -6,45 +6,40 @@
         164,
         123
     ],
-    "default_attributes": [
-        0.0,
-        0.0,
-        100.0
-    ],
-    "inherits_from": 5,
+    "inherits_from": "blood",
     "last_synced_parent_rule_count": 3,
+    "default_attributes": {
+        "G": 100
+    },
     "rules": [
         {
-            "inherited_rule": 0
+            "inherited": 0
         },
         {
-            "inherited_rule": 1
+            "inherited": 1
         },
         {
-            "inherited_rule": 2
+            "inherited": 2
         },
         {
-            "when": [
-                []
-            ],
-            "when_actions": [
-                {
-                    "exprs": [
-                        "",
-                        "",
-                        "==0"
-                    ]
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 0
+            },
+            "when": {
+                "[0,0]": {
+                    "expressions": {
+                        "G": "==0"
+                    }
                 }
-            ],
-            "then": [
-                0
-            ],
-            "bounds": [
-                0,
-                0,
-                0,
-                0
-            ]
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "empty"
+                }
+            }
         }
     ]
 }

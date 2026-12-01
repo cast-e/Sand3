@@ -8,24 +8,28 @@
     ],
     "rules": [
         {
-            "when": [
-                [
-                    5,
-                    8
-                ],
-                []
-            ],
-            "then": [
-                0,
-                255
-            ],
-            "bounds": [
-                0,
-                0,
-                -1,
-                0
-            ],
-            "sym_rot": true
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 1,
+                "bottom": 0
+            },
+            "when": {
+                "[0,-1]": {
+                    "materials": [
+                        "blood",
+                        "food"
+                    ]
+                }
+            },
+            "then": {
+                "[0,-1]": {
+                    "material": "empty"
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            }
         }
     ]
 }

@@ -335,19 +335,28 @@ void UIWorkshop::check_item_existence(const std::string& item_id, const std::str
 SDL_Texture* UIWorkshop::get_or_load_thumbnail(const WorkshopItemClient& item) {
 	if (item.thumbnail_path.empty())
 		return nullptr;
-	auto it = s_workshop_textures.find(item.id);
+
+	std::string safe_tag = item.thumbnail_path;
+	for (char& c : safe_tag) {
+		if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_' && c != '-' && c != '.') {
+			c = '_';
+		}
+	}
+	std::string cache_key = item.id + "_" + safe_tag;
+
+	auto it = s_workshop_textures.find(cache_key);
 	if (it != s_workshop_textures.end())
 		return it->second;
 
-	if (s_thumbnails_downloading.find(item.id) == s_thumbnails_downloading.end()) {
-		s_thumbnails_downloading.insert(item.id);
+	if (s_thumbnails_downloading.find(cache_key) == s_thumbnails_downloading.end()) {
+		s_thumbnails_downloading.insert(cache_key);
 		std::string cache_dir = WorkshopCache::get_cache_root() + "thumbnails/";
 		std::filesystem::create_directories(cache_dir);
-		std::string dest_path = cache_dir + item.id + ".png";
+		std::string dest_path = cache_dir + cache_key + ".png";
 
 		WorkshopClient::download_thumbnail(
-			item.id, dest_path, [item_id = item.id](bool success, const std::string& path) {
-				s_thumbnails_downloading.erase(item_id);
+			item.id, dest_path, [cache_key](bool success, const std::string& path) {
+				s_thumbnails_downloading.erase(cache_key);
 				if (success && std::filesystem::exists(path)) {
 					SDL_IOStream* io = SDL_IOFromFile(path.c_str(), "rb");
 					if (io) {
@@ -356,7 +365,7 @@ SDL_Texture* UIWorkshop::get_or_load_thumbnail(const WorkshopItemClient& item) {
 							SDL_Texture* tex = SDL_CreateTextureFromSurface(Window::get_renderer(), surf);
 							SDL_DestroySurface(surf);
 							if (tex) {
-								s_workshop_textures[item_id] = tex;
+								s_workshop_textures[cache_key] = tex;
 							}
 						}
 					}
@@ -392,10 +401,29 @@ void render_workshop_item_card(const WorkshopItemClient& item) {
 					  ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
 
 	float card_top_y = ImGui::GetCursorPosY();
-	ImVec2 thumb_sz(62, 62);
+	float thumb_dim = std::round(62.0f * UITheme::get_ui_scale());
+	ImVec2 thumb_sz(thumb_dim, thumb_dim);
 	SDL_Texture* tex = UIWorkshop::get_or_load_thumbnail(item);
 	if (tex) {
-		ImGui::Image((ImTextureID)tex, thumb_sz);
+		ImDrawList* dl = ImGui::GetWindowDrawList();
+		ImVec2 p_min = ImGui::GetCursorScreenPos();
+		ImVec2 p_max(p_min.x + thumb_sz.x, p_min.y + thumb_sz.y);
+		dl->AddRectFilled(p_min, p_max, ImGui::GetColorU32(ImGuiCol_FrameBg), style.FrameRounding);
+
+		float tex_w = 0.0f, tex_h = 0.0f;
+		SDL_GetTextureSize(tex, &tex_w, &tex_h);
+		if (tex_w > 0.0f && tex_h > 0.0f) {
+			float scale_fit = std::min(thumb_sz.x / tex_w, thumb_sz.y / tex_h);
+			float draw_w = tex_w * scale_fit;
+			float draw_h = tex_h * scale_fit;
+			ImVec2 img_min(p_min.x + (thumb_sz.x - draw_w) * 0.5f, p_min.y + (thumb_sz.y - draw_h) * 0.5f);
+			ImVec2 img_max(img_min.x + draw_w, img_min.y + draw_h);
+			dl->AddImage((ImTextureID)tex, img_min, img_max);
+		} else {
+			dl->AddImage((ImTextureID)tex, p_min, p_max);
+		}
+		dl->AddRect(p_min, p_max, ImGui::GetColorU32(ImGuiCol_Border), style.FrameRounding);
+		ImGui::Dummy(thumb_sz);
 	} else {
 		ImDrawList* dl = ImGui::GetWindowDrawList();
 		ImVec2 p_min = ImGui::GetCursorScreenPos();
@@ -1188,7 +1216,16 @@ void UIWorkshop::render() {
 		if (WorkshopClient::is_logged_in()) {
 			SDL_Texture* u_icon = IconManager::get(IconID::User);
 			if (u_icon) {
-				ImGui::Image((ImTextureID)u_icon, ImVec2(140.0f, UITheme::get_button_height()));
+				float icon_sz =
+					((ConfigManager::get_config().ui.icon_size > 0)
+						 ? static_cast<float>(ConfigManager::get_config().ui.icon_size)
+						 : 16.0f) *
+					UITheme::get_ui_scale();
+				float text_h = ImGui::GetTextLineHeight();
+				if (text_h > icon_sz) {
+					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (text_h - icon_sz) * 0.5f);
+				}
+				ImGui::Image((ImTextureID)u_icon, ImVec2(icon_sz, icon_sz));
 				ImGui::SameLine(0.0f, UITheme::get_spacing());
 			}
 			ImGui::Text("User: %s", WorkshopClient::get_logged_in_username().c_str());

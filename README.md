@@ -14,6 +14,10 @@ Fast cellular automaton with fully customizable materials and rules.
   <a href="https://sand3.vercel.app/workshop">
     <img src="https://img.shields.io/badge/Open-Workshop-blue?style=for-the-badge">
   </a>
+
+  <a href="https://discord.gg/2bByEZw7KR">
+    <img src="https://img.shields.io/badge/Join-Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white">
+  </a>
 </p>
 
 ## Features

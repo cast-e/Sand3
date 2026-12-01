@@ -16,6 +16,7 @@
 #include "toast_manager.hpp"
 #include "ui.hpp"
 #include "ui_theme.hpp"
+#include "ui_widgets.hpp"
 #include "workshop_cache.hpp"
 #include "zip_util.hpp"
 
@@ -203,8 +204,8 @@ void WorkshopItemEditor::render_edit_modal() {
 								  ImGuiInputTextFlags_WordWrap | ImGuiInputTextFlags_CallbackCharFilter, filterNewline);
 
 		ImGui::Spacing();
-		UI::custom_checkbox("Private item (only visible to you)", &s_edit_private, IconID::Lock,
-							"Make this item private so only you can see and download it.");
+		UIWidgets::custom_checkbox("Private item (only visible to you)", &s_edit_private, IconID::Lock,
+								   "Make this item private so only you can see and download it.");
 
 		if (!s_edit_status.empty()) {
 			ImGui::Spacing();

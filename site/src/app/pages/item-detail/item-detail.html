@@ -110,7 +110,7 @@
     <div class="side-by-side-container">
       @if (it.thumbnail_path) {
       <div class="thumb-banner">
-        <img [src]="api.getThumbnailUrl(it.id)" alt="{{ it.title }}" class="thumb-img" />
+        <img [src]="api.getThumbnailUrl(it.id, it.thumbnail_path)" alt="{{ it.title }}" class="thumb-img" />
       </div>
       }
       <div class="card-body">

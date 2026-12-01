@@ -153,7 +153,7 @@
         <div class="report-header">
           <div class="item-summary">
             @if (rep.item_thumbnail_path) {
-            <img [src]="getThumbnailUrl(rep.item_id)" alt="{{ rep.item_title }}" class="item-thumb-tiny" />
+            <img [src]="getThumbnailUrl(rep.item_id, rep.item_thumbnail_path)" alt="{{ rep.item_title }}" class="item-thumb-tiny" />
             }
             <div>
               <div class="item-title-row">
@@ -282,7 +282,7 @@
             <td>
               <div class="item-cell">
                 @if (it.thumbnail_path) {
-                <img [src]="getThumbnailUrl(it.id)" alt="{{ it.title }}" class="item-thumb-tiny" />
+                <img [src]="getThumbnailUrl(it.id, it.thumbnail_path)" alt="{{ it.title }}" class="item-thumb-tiny" />
                 }
                 <div class="item-text">
                   <a [routerLink]="it.type === 'set' ? ['/workshop/sets', it.id] : ['/workshop/items', it.id]"

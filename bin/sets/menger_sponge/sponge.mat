@@ -1,12 +1,162 @@
 {
     "name": "sponge",
-    "id": 1,
+    "id": 2,
     "color": [
         0,
         0,
         0
     ],
     "default_attributes": {
-        "dist": 1
-    }
+        "dist": 3
+    },
+    "color_modifiers": {
+        "dist": [
+            {
+                "position": 0,
+                "color": [
+                    255,
+                    0,
+                    0,
+                    255
+                ]
+            },
+            {
+                "position": 6,
+                "color": [
+                    255,
+                    255,
+                    255,
+                    0
+                ]
+            }
+        ]
+    },
+    "rules": [
+        {
+            "bounds": {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 0
+            },
+            "expand": {
+                "left": {
+                    "formula": "3^dist",
+                    "max_distance": 729
+                },
+                "right": {
+                    "formula": "3^dist",
+                    "max_distance": 729
+                },
+                "top": {
+                    "formula": "3^dist",
+                    "max_distance": 729
+                },
+                "bottom": {
+                    "formula": "3^dist",
+                    "max_distance": 729
+                }
+            },
+            "when": {
+                "[L,T]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,T]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[R,T]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[L,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,0]": {
+                    "expressions": {
+                        "dist": "<max"
+                    }
+                },
+                "[R,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[L,B]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,B]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[R,B]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[L,T]": {
+                    "material": "sponge",
+                    "expressions": {
+                        "dist": "[0,0]+1"
+                    }
+                },
+                "[0,T]": {
+                    "material": "sponge",
+                    "expressions": {
+                        "dist": "[0,0]+1"
+                    }
+                },
+                "[R,T]": {
+                    "material": "sponge",
+                    "expressions": {
+                        "dist": "[0,0]+1"
+                    }
+                },
+                "[L,0]": {
+                    "material": "sponge",
+                    "expressions": {
+                        "dist": "[0,0]+1"
+                    }
+                },
+                "[0,0]": {
+                    "material": "empty"
+                },
+                "[R,0]": {
+                    "material": "sponge",
+                    "expressions": {
+                        "dist": "[0,0]+1"
+                    }
+                },
+                "[L,B]": {
+                    "material": "sponge",
+                    "expressions": {
+                        "dist": "[0,0]+1"
+                    }
+                },
+                "[0,B]": {
+                    "material": "sponge",
+                    "expressions": {
+                        "dist": "[0,0]+1"
+                    }
+                },
+                "[R,B]": {
+                    "material": "sponge",
+                    "expressions": {
+                        "dist": "[0,0]+1"
+                    }
+                }
+            }
+        }
+    ]
 }

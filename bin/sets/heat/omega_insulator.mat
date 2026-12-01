@@ -6,10 +6,7 @@
         90,
         90
     ],
-    "default_attributes": [
-        300.0,
-        0.0,
-        0.0
-    ],
-    "rules": []
+    "default_attributes": {
+        "temp": 300
+    }
 }

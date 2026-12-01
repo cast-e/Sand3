@@ -12,7 +12,6 @@
 #include <vector>
 
 #include "config_manager.hpp"
-#include "gradient.hpp"
 #include "grid.hpp"
 #include "icon_manager.hpp"
 #include "material_manager.hpp"
@@ -717,9 +716,7 @@ bool UI::has_attributes = false;
 void UI::update_attribute_status() {
 	has_attributes = SetManager::has_attributes();
 	const auto& attrs = SetManager::get_current_metadata().attributes;
-	if (attrs.empty()) {
-		attr_tool_target_index = 0;
-	} else if (attr_tool_target_index >= static_cast<int>(attrs.size())) {
+	if (attrs.empty() || attr_tool_target_index >= static_cast<int>(attrs.size())) {
 		attr_tool_target_index = 0;
 	}
 }
@@ -735,7 +732,7 @@ void UI::init() {
 	io.ConfigWindowsMoveFromTitleBarOnly = true;
 
 	const auto& cfg = ConfigManager::get_config();
-	float font_sz = std::clamp(cfg.ui.font_size, 10.0f, 48.0f);
+	float font_sz = std::clamp(cfg.ui.font_size * UITheme::get_ui_scale(), 10.0f, 64.0f);
 	ImFontConfig font_cfg;
 	font_cfg.FontDataOwnedByAtlas = false;
 	io.Fonts->AddFontFromMemoryTTF(const_cast<uint8_t*>(roboto_ttf), static_cast<int>(roboto_ttf_len), font_sz,
@@ -792,19 +789,20 @@ void UI::render() {
 	ImGuiIO& io = ImGui::GetIO();
 	auto& cfg = ConfigManager::get_config();
 
+	const float ui_scale = UITheme::get_ui_scale();
 	if (ui_compact) {
 		ImGui::SetNextWindowPos(ImVec2(static_cast<float>(cfg.ui.compact_x), static_cast<float>(cfg.ui.compact_y)),
 								ImGuiCond_Once);
-		ImGui::SetNextWindowSize(
-			ImVec2(static_cast<float>(cfg.ui.compact_width), static_cast<float>(cfg.ui.compact_height)),
-			ImGuiCond_Once);
+		ImGui::SetNextWindowSize(ImVec2(static_cast<float>(cfg.ui.compact_width) * ui_scale,
+										static_cast<float>(cfg.ui.compact_height) * ui_scale),
+								 ImGuiCond_Once);
 		if (ImGui::Begin("Sand3 - Simulation Controls")) {
 			ImVec2 pos = ImGui::GetWindowPos();
 			ImVec2 sz = ImGui::GetWindowSize();
 			cfg.ui.compact_x = static_cast<int>(pos.x);
 			cfg.ui.compact_y = static_cast<int>(pos.y);
-			cfg.ui.compact_width = static_cast<int>(sz.x);
-			cfg.ui.compact_height = static_cast<int>(sz.y);
+			cfg.ui.compact_width = static_cast<int>(sz.x / ui_scale);
+			cfg.ui.compact_height = static_cast<int>(sz.y / ui_scale);
 			render_sim_content();
 		}
 		ImGui::End();
@@ -815,10 +813,12 @@ void UI::render() {
 		float sidebar_x = (cfg.ui.sidebar_x <= 2) ? 0.0f : static_cast<float>(cfg.ui.sidebar_x);
 		float target_h = std::max(100.0f, screen_h - sidebar_y);
 
-		float max_sb_w = std::max(1200.0f, screen_w * 0.85f);
+		float min_sb_w = 260.0f * ui_scale;
+		float max_sb_w = std::max(min_sb_w, screen_w * 0.85f);
+		float scaled_sb_w = std::clamp(static_cast<float>(cfg.ui.sidebar_width) * ui_scale, min_sb_w, max_sb_w);
 		ImGui::SetNextWindowPos(ImVec2(sidebar_x, sidebar_y), ImGuiCond_Always);
-		ImGui::SetNextWindowSize(ImVec2(static_cast<float>(cfg.ui.sidebar_width), target_h), ImGuiCond_Always);
-		ImGui::SetNextWindowSizeConstraints(ImVec2(260.0f, target_h), ImVec2(max_sb_w, target_h));
+		ImGui::SetNextWindowSize(ImVec2(scaled_sb_w, target_h), ImGuiCond_Always);
+		ImGui::SetNextWindowSizeConstraints(ImVec2(min_sb_w, target_h), ImVec2(max_sb_w, target_h));
 		if (ImGui::Begin("##simulation_editor", nullptr,
 						 ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar |
 							 ImGuiWindowFlags_NoResize)) {
@@ -830,7 +830,6 @@ void UI::render() {
 			s_canvas_max = ImVec2(screen_w, screen_h);
 			cfg.ui.sidebar_x = static_cast<int>(pos.x);
 			cfg.ui.sidebar_y = static_cast<int>(pos.y);
-			cfg.ui.sidebar_width = static_cast<int>(sz.x);
 			render_header(io);
 
 			if (ImGui::BeginTabBar("SidebarTabs")) {
@@ -847,7 +846,7 @@ void UI::render() {
 			ImGui::End();
 		}
 
-		float bar_x = sidebar_x + static_cast<float>(cfg.ui.sidebar_width);
+		float bar_x = sidebar_x + scaled_sb_w;
 		float hit_w = 4.0f;
 
 		ImGui::SetNextWindowPos(ImVec2(bar_x - 3.0f, sidebar_y));
@@ -868,8 +867,8 @@ void UI::render() {
 				ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
 			}
 			if (bar_held && io.MouseDelta.x != 0.0f) {
-				cfg.ui.sidebar_width = std::clamp(cfg.ui.sidebar_width + static_cast<int>(io.MouseDelta.x), 260,
-												  static_cast<int>(screen_w * 0.85f));
+				cfg.ui.sidebar_width = std::clamp(cfg.ui.sidebar_width + static_cast<int>(io.MouseDelta.x / ui_scale),
+												  260, static_cast<int>((screen_w * 0.85f) / ui_scale));
 			}
 			if (ImGui::IsItemDeactivated()) {
 				ConfigManager::save();
@@ -1276,23 +1275,6 @@ void UI::drop_moving_selection() {
 	selection_state = SelectionState::Selected;
 }
 
-bool UI::button_with_icon(const char* label, SDL_Texture* icon, const ImVec2& size_arg) {
-	return UIWidgets::button_with_icon(label, icon, size_arg);
-}
-
-bool UI::selectable_with_color(const char* label, const ImVec4& color, bool selected, ImGuiSelectableFlags flags,
-							   const ImVec2& size_arg, bool show_checkbox) {
-	return UIWidgets::selectable_with_color(label, color, selected, flags, size_arg, show_checkbox);
-}
-
-bool UI::custom_checkbox(const char* label, bool* val, IconID icon_id, const char* tooltip, const ImVec2& size) {
-	return UIWidgets::custom_checkbox(label, val, icon_id, tooltip, size);
-}
-
-bool UI::gradient_editor(const char* label, ColorGradient& gradient, float min_val, float max_val, float width) {
-	return UIWidgets::gradient_editor(label, gradient, min_val, max_val, width);
-}
-
 void UI::render_floating_toolbar() {
 	ImGuiViewport* vp = ImGui::GetMainViewport();
 	float screen_w = vp->WorkSize.x;
@@ -1305,7 +1287,8 @@ void UI::render_floating_toolbar() {
 							 ImGuiWindowFlags_NoCollapse;
 
 	const auto& cfg = ConfigManager::get_config();
-	float btn_sz = (cfg.ui.button_size > 0) ? static_cast<float>(cfg.ui.button_size) : 32.0f;
+	float btn_sz =
+		((cfg.ui.button_size > 0) ? static_cast<float>(cfg.ui.button_size) : 32.0f) * UITheme::get_ui_scale();
 	bool has_attrs = UI::has_attributes;
 
 	if (current_tool == ToolMode::Attribute && !has_attrs) {
@@ -1333,7 +1316,7 @@ void UI::render_floating_toolbar() {
 			ImGui::PushStyleColor(ImGuiCol_Button, btn_active_col);
 			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, btn_active_hover);
 		}
-		if (button_with_icon("##BrushTool", IconManager::get(IconID::Brush), ImVec2(btn_sz, btn_sz))) {
+		if (UIWidgets::button_with_icon("##BrushTool", IconManager::get(IconID::Brush), ImVec2(btn_sz, btn_sz))) {
 			set_tool_mode(ToolMode::Brush);
 		}
 		if (is_brush) {
@@ -1350,7 +1333,7 @@ void UI::render_floating_toolbar() {
 			ImGui::PushStyleColor(ImGuiCol_Button, btn_active_col);
 			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, btn_active_hover);
 		}
-		if (button_with_icon("##SelectTool", IconManager::get(IconID::Select), ImVec2(btn_sz, btn_sz))) {
+		if (UIWidgets::button_with_icon("##SelectTool", IconManager::get(IconID::Select), ImVec2(btn_sz, btn_sz))) {
 			set_tool_mode(ToolMode::Select);
 		}
 		if (is_select) {
@@ -1370,7 +1353,7 @@ void UI::render_floating_toolbar() {
 			ImGui::PushStyleColor(ImGuiCol_Button, btn_active_col);
 			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, btn_active_hover);
 		}
-		if (button_with_icon("##AttrTool", IconManager::get(IconID::Edit), ImVec2(btn_sz, btn_sz))) {
+		if (UIWidgets::button_with_icon("##AttrTool", IconManager::get(IconID::Edit), ImVec2(btn_sz, btn_sz))) {
 			set_tool_mode(ToolMode::Attribute);
 		}
 		if (is_attr) {
@@ -1419,13 +1402,14 @@ void UI::render_floating_toolbar() {
 					fmt::format("When checked, painting or filling changes the attributes to that material's "
 								"default values. ({})",
 								ShortcutManager::get_key_string(ShortcutAction::ToggleBrushOption));
-				custom_checkbox("Overwrite##_ow_brush", &brush_overwrite_attributes, IconID::Cog, ow_tip.c_str());
+				UIWidgets::custom_checkbox("Overwrite##_ow_brush", &brush_overwrite_attributes, IconID::Cog,
+										   ow_tip.c_str());
 				ImGui::SameLine(0.0f, UITheme::get_spacing(2.0f));
 			}
 			std::string air_tip = fmt::format("When checked, painting only places material into empty air cells "
 											  "without replacing existing materials. ({})",
 											  ShortcutManager::get_key_string(ShortcutAction::ToggleAirMask));
-			custom_checkbox("Air Mask##_air_mask_brush", &brush_air_mask, IconID::Select, air_tip.c_str());
+			UIWidgets::custom_checkbox("Air Mask##_air_mask_brush", &brush_air_mask, IconID::Select, air_tip.c_str());
 		} else if (current_tool == ToolMode::Select) {
 			ImGui::TextDisabled("Selection Settings");
 			bool has_selection = (selection_state == SelectionState::Selected);
@@ -1437,7 +1421,7 @@ void UI::render_floating_toolbar() {
 
 			if (!has_selection)
 				ImGui::BeginDisabled();
-			if (button_with_icon("##CopySel", IconManager::get(IconID::Copy), act_btn_sz))
+			if (UIWidgets::button_with_icon("##CopySel", IconManager::get(IconID::Copy), act_btn_sz))
 				copy_selection();
 			if (!has_selection)
 				ImGui::EndDisabled();
@@ -1447,7 +1431,7 @@ void UI::render_floating_toolbar() {
 			ImGui::SameLine(0.0f, UITheme::get_spacing(-2.0f));
 			if (!has_selection)
 				ImGui::BeginDisabled();
-			if (button_with_icon("##CutSel", IconManager::get(IconID::Cut), act_btn_sz))
+			if (UIWidgets::button_with_icon("##CutSel", IconManager::get(IconID::Cut), act_btn_sz))
 				cut_selection();
 			if (!has_selection)
 				ImGui::EndDisabled();
@@ -1457,7 +1441,7 @@ void UI::render_floating_toolbar() {
 			ImGui::SameLine(0.0f, UITheme::get_spacing(-2.0f));
 			if (!has_clipboard)
 				ImGui::BeginDisabled();
-			if (button_with_icon("##PasteSel", IconManager::get(IconID::Paste), act_btn_sz))
+			if (UIWidgets::button_with_icon("##PasteSel", IconManager::get(IconID::Paste), act_btn_sz))
 				paste_clipboard();
 			if (!has_clipboard)
 				ImGui::EndDisabled();
@@ -1467,7 +1451,7 @@ void UI::render_floating_toolbar() {
 			ImGui::SameLine(0.0f, UITheme::get_spacing(-2.0f));
 			if (!has_selection)
 				ImGui::BeginDisabled();
-			if (button_with_icon("##DeleteSel", IconManager::get(IconID::Delete), act_btn_sz)) {
+			if (UIWidgets::button_with_icon("##DeleteSel", IconManager::get(IconID::Delete), act_btn_sz)) {
 				fill_selection(0);
 				deselect();
 			}
@@ -1478,7 +1462,7 @@ void UI::render_floating_toolbar() {
 
 			if (!has_selection)
 				ImGui::BeginDisabled();
-			if (button_with_icon("##FillSel", IconManager::get(IconID::Fill), act_btn_sz))
+			if (UIWidgets::button_with_icon("##FillSel", IconManager::get(IconID::Fill), act_btn_sz))
 				fill_selection(selected_id);
 			if (!has_selection)
 				ImGui::EndDisabled();
@@ -1488,7 +1472,7 @@ void UI::render_floating_toolbar() {
 			ImGui::SameLine(0.0f, UITheme::get_spacing(-2.0f));
 			if (!has_selection)
 				ImGui::BeginDisabled();
-			if (button_with_icon("##TransparentSel", IconManager::get(IconID::Select), act_btn_sz))
+			if (UIWidgets::button_with_icon("##TransparentSel", IconManager::get(IconID::Select), act_btn_sz))
 				transparent_mode = !transparent_mode;
 			if (!has_selection)
 				ImGui::EndDisabled();
@@ -1500,7 +1484,7 @@ void UI::render_floating_toolbar() {
 			ImGui::SameLine(0.0f, UITheme::get_spacing(-2.0f));
 			if (!can_rotate)
 				ImGui::BeginDisabled();
-			if (button_with_icon("##RotateCWSel", IconManager::get(IconID::RotateCW), act_btn_sz))
+			if (UIWidgets::button_with_icon("##RotateCWSel", IconManager::get(IconID::RotateCW), act_btn_sz))
 				rotate_selection(true);
 			if (!can_rotate)
 				ImGui::EndDisabled();
@@ -1510,7 +1494,7 @@ void UI::render_floating_toolbar() {
 			ImGui::SameLine(0.0f, UITheme::get_spacing(-2.0f));
 			if (!can_rotate)
 				ImGui::BeginDisabled();
-			if (button_with_icon("##RotateCCWSel", IconManager::get(IconID::RotateCCW), act_btn_sz))
+			if (UIWidgets::button_with_icon("##RotateCCWSel", IconManager::get(IconID::RotateCCW), act_btn_sz))
 				rotate_selection(false);
 			if (!can_rotate)
 				ImGui::EndDisabled();
@@ -1559,8 +1543,9 @@ void UI::render_floating_toolbar() {
 				ImGui::SetTooltip("%s", mode_tip.c_str());
 			}
 
-			custom_checkbox("Continuous##_attr_cont", &attr_brush_continuous, IconID::Cog,
-							"When enabled, holding the mouse button continuously applies attribute values each frame.");
+			UIWidgets::custom_checkbox(
+				"Continuous##_attr_cont", &attr_brush_continuous, IconID::Cog,
+				"When enabled, holding the mouse button continuously applies attribute values each frame.");
 
 			ImGui::SetNextItemWidth(150.0f);
 			ImGui::InputFloat(attr_tool_mode == 0 ? "Delta##_val" : "Value##_val", &attr_tool_value, 1.0f, 10.0f,
@@ -1867,6 +1852,14 @@ void UI::handle_zoom_and_pan(ImGuiIO& io) {
 		target_w = rem_h * sim_aspect;
 	}
 
+	static ImVec2 s_last_valid_zoom_mouse(0.0f, 0.0f);
+	static bool s_has_valid_zoom_mouse = false;
+	if (ImGui::IsMousePosValid(&io.MousePos) && io.MousePos.x >= 0.0f && io.MousePos.x <= rem_w &&
+		io.MousePos.y >= 0.0f && io.MousePos.y <= rem_h) {
+		s_last_valid_zoom_mouse = io.MousePos;
+		s_has_valid_zoom_mouse = true;
+	}
+
 	if (!io.WantCaptureMouse && io.MouseWheel != 0.0f && io.KeyShift) {
 		target_zoom += io.MouseWheel * 0.2f * target_zoom;
 		target_zoom = std::clamp(target_zoom, 0.05f, 100.0f);
@@ -1881,9 +1874,9 @@ void UI::handle_zoom_and_pan(ImGuiIO& io) {
 	zoom = zoom + (target_zoom - zoom) * t;
 
 	const auto& cfg = ConfigManager::get_config();
-	if (cfg.ui.zoom_to_cursor && prev_zoom > 0.0f && zoom > 0.0f && prev_zoom != zoom && target_w > 0.0f &&
-		target_h > 0.0f) {
-		ImVec2 mouse_pos = io.MousePos;
+	if (cfg.ui.zoom_to_cursor && s_has_valid_zoom_mouse && prev_zoom > 0.0f && zoom > 0.0f && prev_zoom != zoom &&
+		target_w > 0.0f && target_h > 0.0f) {
+		ImVec2 mouse_pos = s_last_valid_zoom_mouse;
 		float zoom_ratio = (1.0f / prev_zoom) - (1.0f / zoom);
 		float grid_w = static_cast<float>(Grid::get_width());
 		float grid_h = static_cast<float>(Grid::get_height());
@@ -2788,7 +2781,8 @@ void UI::render_header(ImGuiIO& io) {
 	} else {
 		ImGui::SameLine(0.0f, UITheme::get_spacing());
 	}
-	if (button_with_icon("##OpenHelpHeader", IconManager::get(IconID::Information), ImVec2(help_btn_sz, help_btn_sz))) {
+	if (UIWidgets::button_with_icon("##OpenHelpHeader", IconManager::get(IconID::Information),
+									ImVec2(help_btn_sz, help_btn_sz))) {
 		UIOnboarding::open();
 	}
 	if (ImGui::IsItemHovered()) {
@@ -2804,12 +2798,13 @@ void UI::render_sim_content() {
 	float avail_w = ImGui::GetContentRegionAvail().x;
 	float spacing_x = ImGui::GetStyle().ItemSpacing.x;
 	float sim_col_w = (avail_w - spacing_x * 2.0f) / 3.0f;
-	float btn_sz = (cfg.ui.button_size > 0) ? static_cast<float>(cfg.ui.button_size) : 30.0f;
+	float btn_sz =
+		((cfg.ui.button_size > 0) ? static_cast<float>(cfg.ui.button_size) : 30.0f) * UITheme::get_ui_scale();
 	ImVec2 sim_btn_sz(sim_col_w, btn_sz);
 
 	ImGui::Spacing();
 	if (update) {
-		if (button_with_icon("##SimPause", IconManager::get(IconID::Pause), sim_btn_sz)) {
+		if (UIWidgets::button_with_icon("##SimPause", IconManager::get(IconID::Pause), sim_btn_sz)) {
 			update = false;
 			Window::set_window_title("Sand3 (Paused)");
 		}
@@ -2818,7 +2813,7 @@ void UI::render_sim_content() {
 							  ShortcutManager::get_key_string(ShortcutAction::ToggleSimulation).c_str());
 		}
 	} else {
-		if (button_with_icon("##SimResume", IconManager::get(IconID::Play), sim_btn_sz)) {
+		if (UIWidgets::button_with_icon("##SimResume", IconManager::get(IconID::Play), sim_btn_sz)) {
 			update = true;
 			Window::set_window_title("Sand3");
 		}
@@ -2832,7 +2827,7 @@ void UI::render_sim_content() {
 	if (update) {
 		ImGui::BeginDisabled();
 	}
-	if (button_with_icon("##SimStep", IconManager::get(IconID::Step), sim_btn_sz)) {
+	if (UIWidgets::button_with_icon("##SimStep", IconManager::get(IconID::Step), sim_btn_sz)) {
 		step_frame = true;
 	}
 	if (ImGui::IsItemHovered()) {
@@ -2844,7 +2839,7 @@ void UI::render_sim_content() {
 	}
 
 	ImGui::SameLine(0.0f, UITheme::get_spacing());
-	if (button_with_icon("##SimClear", IconManager::get(IconID::Clear), sim_btn_sz)) {
+	if (UIWidgets::button_with_icon("##SimClear", IconManager::get(IconID::Clear), sim_btn_sz)) {
 		Grid::clear();
 		UndoManager::push_snapshot("Clear Grid");
 	}
@@ -2865,8 +2860,8 @@ void UI::render_sim_content() {
 		ImVec4 color =
 			ImVec4(static_cast<float>(materials[i].color[0]) / 255.f, static_cast<float>(materials[i].color[1]) / 255.f,
 				   static_cast<float>(materials[i].color[2]) / 255.f, 1.f);
-		if (UI::selectable_with_color((label + "##sim_" + std::to_string(i)).c_str(), color,
-									  selected_id == materials[i].id)) {
+		if (UIWidgets::selectable_with_color((label + "##sim_" + std::to_string(i)).c_str(), color,
+											 selected_id == materials[i].id)) {
 			selected_id = materials[i].id;
 		}
 		if (ImGui::IsItemHovered()) {
@@ -2879,7 +2874,7 @@ void UI::render_sim_content() {
 	ImVec4 color =
 		ImVec4(static_cast<float>(materials[0].color[0]) / 255.f, static_cast<float>(materials[0].color[1]) / 255.f,
 			   static_cast<float>(materials[0].color[2]) / 255.f, 1.f);
-	if (UI::selectable_with_color((materials[0].name + "##sim_0").c_str(), color, selected_id == 0)) {
+	if (UIWidgets::selectable_with_color((materials[0].name + "##sim_0").c_str(), color, selected_id == 0)) {
 		selected_id = 0;
 	}
 	if (ImGui::IsItemHovered()) {

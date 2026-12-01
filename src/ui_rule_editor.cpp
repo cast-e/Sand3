@@ -367,25 +367,6 @@ static void render_dyn_side_formula_section(const char* side_name, int side_id, 
 	const auto& style = ImGui::GetStyle();
 	ImGui::PushID(side_id + 9000);
 
-	ImGui::TextColored(style.Colors[ImGuiCol_CheckMark], "%s Expansion Formula", side_name);
-	float remove_w = ImGui::CalcTextSize("Remove").x + style.FramePadding.x * 2.0f;
-	float avail = ImGui::GetContentRegionAvail().x;
-	if (avail > remove_w + 8.0f) {
-		ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - remove_w);
-	} else {
-		ImGui::SameLine(0.0f, UITheme::get_spacing());
-	}
-	ImGui::PushStyleColor(ImGuiCol_Button, color_with_alpha(style.Colors[ImGuiCol_PlotLinesHovered], 0.35f));
-	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, color_with_alpha(style.Colors[ImGuiCol_PlotLinesHovered], 0.65f));
-	ImGui::PushStyleColor(ImGuiCol_ButtonActive, style.Colors[ImGuiCol_PlotLinesHovered]);
-	if (ImGui::SmallButton("Remove")) {
-		remove_side_request = side_id;
-	}
-	ImGui::PopStyleColor(3);
-	if (ImGui::IsItemHovered()) {
-		ImGui::SetTooltip("Disable dynamic expansion on the %s side", side_name);
-	}
-
 	char expr_buf[256];
 	std::strncpy(expr_buf, side.expr.c_str(), sizeof(expr_buf));
 	expr_buf[sizeof(expr_buf) - 1] = '\0';
@@ -443,8 +424,6 @@ static void render_dyn_side_formula_section(const char* side_name, int side_id, 
 				ImGui::PopID();
 			}
 		}
-	} else {
-		ImGui::TextDisabled("Tip: Add attributes in the Sets tab to expand by attributes.");
 	}
 
 	ImGui::AlignTextToFramePadding();
@@ -931,7 +910,7 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 	};
 
 	const float content_max_x = ImGui::GetWindowContentRegionMax().x;
-	const float right_cluster_w = can_delete ? (hdr_btn * 2.0f + hdr_gap) : hdr_btn;
+	const float right_cluster_w = can_delete ? (hdr_btn * 3.0f + hdr_gap * 2.0f) : (hdr_btn * 2.0f + hdr_gap);
 	const float right_cluster_x = content_max_x - right_cluster_w;
 
 	if (is_inherited) {
@@ -943,37 +922,59 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 		rebuild_needed = true;
 		unsaved_changes = true;
 	}
+	attach_rule_drag_source();
+
+	ImGui::SameLine(0.0f, hdr_gap);
+	ImGui::SetNextItemWidth(std::round(140.0f * scale));
+	char hdr_chance_fmt[32];
+	if (std::abs(rule.chance) < 0.01f && rule.chance != 0.0f) {
+		snprintf(hdr_chance_fmt, sizeof(hdr_chance_fmt), "%%.6f%%%%");
+	} else {
+		snprintf(hdr_chance_fmt, sizeof(hdr_chance_fmt), "%%.2f%%%%");
+	}
+	float chance_pad_y = std::max(0.0f, (hdr_btn - ImGui::GetTextLineHeight()) * 0.5f);
+	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(style.FramePadding.x * 0.7f, chance_pad_y));
+	if (ImGui::InputFloat("##hdr_chance", &rule.chance, 1.0f, 10.0f, hdr_chance_fmt)) {
+		UndoManager::push_snapshot("Edit Rule Chance");
+		rule.chance = std::clamp(rule.chance, 0.000001f, 100.0f);
+		rebuild_needed = true;
+		unsaved_changes = true;
+	}
+	ImGui::PopStyleVar();
+	if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+		ImGui::SetTooltip("Probability (0%%..100%%) that this rule is evaluated.");
+	}
+
+	ImGui::SameLine(0.0f, hdr_gap);
+	if (UIWidgets::custom_checkbox("##hdr_x_sym", &rule.symmetry.flip_x, IconID::FlipHorizontal,
+								   "Match left-right mirror image.", ImVec2(hdr_btn, hdr_btn))) {
+		UndoManager::push_snapshot("Edit Rule Symmetry");
+		rebuild_needed = true;
+		unsaved_changes = true;
+	}
+	ImGui::SameLine(0.0f, hdr_gap);
+	if (UIWidgets::custom_checkbox("##hdr_y_sym", &rule.symmetry.flip_y, IconID::FlipVertical,
+								   "Match top-bottom mirror image.", ImVec2(hdr_btn, hdr_btn))) {
+		UndoManager::push_snapshot("Edit Rule Symmetry");
+		rebuild_needed = true;
+		unsaved_changes = true;
+	}
+	ImGui::SameLine(0.0f, hdr_gap);
+	if (UIWidgets::custom_checkbox("##hdr_rot_sym", &rule.symmetry.rotate, IconID::RotateCW,
+								   "Match 90-degree rotations.", ImVec2(hdr_btn, hdr_btn))) {
+		UndoManager::push_snapshot("Edit Rule Symmetry");
+		rebuild_needed = true;
+		unsaved_changes = true;
+	}
 	if (is_inherited) {
 		ImGui::EndDisabled();
 	}
 
-	attach_rule_drag_source();
-
 	const std::string opt_popup_id = "rule_options_" + std::to_string(r_id);
-	const bool has_non_default_opts = (rule.chance < 99.9999f) || rule.symmetry.flip_x || rule.symmetry.flip_y ||
-									  rule.symmetry.rotate || rule.continue_to_next || rule.multi_apply;
+	const bool has_non_default_opts = rule.continue_to_next || rule.multi_apply;
 
 	const float win_left_x = ImGui::GetWindowPos().x - ImGui::GetScrollX();
 	const float pills_limit_x = win_left_x + right_cluster_x - hdr_gap;
-	auto render_header_pill = [&](const std::string& label, const ImVec4& tint_bg, const char* tip) {
-		float pill_w = ImGui::CalcTextSize(label.c_str()).x + style.FramePadding.x * 2.0f;
-		float next_x = ImGui::GetItemRectMax().x + hdr_gap + pill_w;
-		if (next_x >= pills_limit_x) {
-			return;
-		}
-		ImGui::SameLine(0.0f, hdr_gap);
-		ImGui::AlignTextToFramePadding();
-		ImGui::PushStyleColor(ImGuiCol_Button, tint_bg);
-		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, style.Colors[ImGuiCol_HeaderHovered]);
-		ImGui::PushStyleColor(ImGuiCol_ButtonActive, style.Colors[ImGuiCol_HeaderActive]);
-		if (ImGui::SmallButton((label + "##pill_" + label).c_str())) {
-			ImGui::OpenPopup(opt_popup_id.c_str());
-		}
-		ImGui::PopStyleColor(3);
-		if (tip && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-			ImGui::SetTooltip("%s", tip);
-		}
-	};
 
 	if (is_inherited) {
 		float tag_w = ImGui::CalcTextSize("Inherited").x + hdr_gap;
@@ -983,42 +984,22 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 			ImGui::TextDisabled("Inherited");
 		}
 	}
-	if (rule.chance < 99.9999f) {
-		render_header_pill(format_compact_chance(rule.chance), vec4_with_alpha(style.Colors[ImGuiCol_Header], 0.85f),
-						   "Rule probability (click to edit options)");
-	}
-	if (rule.symmetry.flip_x || rule.symmetry.flip_y || rule.symmetry.rotate) {
-		render_header_pill("Sym:" + format_symmetry_badge(rule.symmetry),
-						   vec4_with_alpha(style.Colors[ImGuiCol_ButtonActive], 0.55f),
-						   "Active symmetries (click to edit options)");
-	}
-	if (rule.continue_to_next) {
-		render_header_pill("Keep", vec4_with_alpha(style.Colors[ImGuiCol_PlotHistogram], 0.35f),
-						   "Continues to next rule after matching (click to edit)");
-	}
-	if (rule.multi_apply) {
-		render_header_pill("Multi", vec4_with_alpha(style.Colors[ImGuiCol_CheckMark], 0.35f),
-						   "Applies all matching symmetries in one step (click to edit)");
-	}
 
 	float cur_right_rel = ImGui::GetItemRectMax().x - win_left_x;
-	float avail_hdr_w = right_cluster_x - cur_right_rel - hdr_gap;
-	if (can_reorder && avail_hdr_w > 8.0f) {
-		ImGui::SameLine(0.0f, hdr_gap);
-		ImGui::InvisibleButton("##RuleHdrDrag", ImVec2(avail_hdr_w, hdr_btn));
-		if (ImGui::IsItemHovered()) {
-			ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
-			ImGui::SetTooltip("Drag header to reorder rule (or drop into/out of groups)");
-		}
-		attach_rule_drag_source();
-		cur_right_rel = ImGui::GetItemRectMax().x - win_left_x;
-	}
 	if (right_cluster_x > cur_right_rel + hdr_gap) {
 		ImGui::SameLine(right_cluster_x, 0.0f);
 	} else {
 		ImGui::SameLine(0.0f, hdr_gap);
 	}
 
+	if (UIWidgets::button_with_icon("##DuplicateRule", IconManager::get(IconID::Copy), ImVec2(hdr_btn, hdr_btn))) {
+		deferred_card_action = RuleCardAction::Duplicate;
+	}
+	if (ImGui::IsItemHovered()) {
+		ImGui::SetTooltip("Duplicate this rule.");
+	}
+
+	ImGui::SameLine(0.0f, hdr_gap);
 	if (has_non_default_opts) {
 		ImGui::PushStyleColor(ImGuiCol_Button, vec4_with_alpha(style.Colors[ImGuiCol_Header], 0.90f));
 	}
@@ -1029,17 +1010,7 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 		ImGui::PopStyleColor();
 	}
 	if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-		std::string opt_tip = fmt::format("Rule Options\nChance: {}", format_compact_chance(rule.chance));
-		if (rule.symmetry.flip_x || rule.symmetry.flip_y || rule.symmetry.rotate) {
-			opt_tip += "\nSymmetry: " + format_symmetry_badge(rule.symmetry);
-		}
-		if (rule.continue_to_next) {
-			opt_tip += "\nContinue to next: On";
-		}
-		if (rule.multi_apply) {
-			opt_tip += "\nMulti-apply: On";
-		}
-		ImGui::SetTooltip("%s", opt_tip.c_str());
+		ImGui::SetTooltip("Rule Options");
 	}
 
 	if (can_delete) {
@@ -1064,69 +1035,24 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 		if (is_inherited)
 			ImGui::BeginDisabled(true);
 
-		draw_inline_icon(IconID::Lightning);
-		ImGui::AlignTextToFramePadding();
-		ImGui::TextUnformatted("Chance");
-		ImGui::SameLine(0.0f, UITheme::get_spacing());
-		ImGui::SetNextItemWidth(-1.0f);
-		char format_buf[32];
-		if (std::abs(rule.chance) < 0.01f && rule.chance != 0.0f) {
-			snprintf(format_buf, sizeof(format_buf), "%%.6f%%%%");
-		} else {
-			snprintf(format_buf, sizeof(format_buf), "%%.2f%%%%");
-		}
-		if (ImGui::InputFloat("##chance_input", &rule.chance, 1.0f, 10.0f, format_buf)) {
-			UndoManager::push_snapshot("Edit Rule Chance");
-			rule.chance = std::clamp(rule.chance, 0.000001f, 100.0f);
-			rebuild_needed = true;
-			unsaved_changes = true;
-		}
-		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-			ImGui::SetTooltip("Probability (0%%..100%%) that this rule is evaluated.");
-		}
-
-		if (icon_checkbox(IconID::Step, "Continue to next rule", &rule.continue_to_next)) {
+		if (UIWidgets::custom_checkbox("Continue to next rule", &rule.continue_to_next, IconID::Step,
+									   "Keep evaluating subsequent rules even if this rule matches.")) {
 			UndoManager::push_snapshot("Toggle Continue Rule");
 			rebuild_needed = true;
 			unsaved_changes = true;
 		}
-		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-			ImGui::SetTooltip("Keep evaluating subsequent rules even if this rule matches.");
-		}
 
-		if (icon_checkbox(IconID::MultiApply, "Multi-apply symmetries", &rule.multi_apply)) {
+		if (UIWidgets::custom_checkbox(
+				"Multi-apply symmetries", &rule.multi_apply, IconID::MultiApply,
+				"Allow all matching mirror/rotated variants of this rule to run in the same step.")) {
 			UndoManager::push_snapshot("Toggle Multi-Apply Rule");
 			rebuild_needed = true;
 			unsaved_changes = true;
 		}
-		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-			ImGui::SetTooltip("Allow all matching mirror/rotated variants of this rule to run in the same step.");
-		}
 
-		ImGui::SeparatorText("Symmetry");
-		const float sym_h = std::round(std::clamp(btn_size * 0.9f, 22.0f, 34.0f));
-		if (UIWidgets::custom_checkbox("Flip X##x_sym", &rule.symmetry.flip_x, IconID::FlipHorizontal,
-									   "Match left-right mirror image.", ImVec2(0.0f, sym_h))) {
-			UndoManager::push_snapshot("Edit Rule Symmetry");
-			rebuild_needed = true;
-			unsaved_changes = true;
-		}
-		ImGui::SameLine(0.0f, hdr_gap);
-		if (UIWidgets::custom_checkbox("Flip Y##y_sym", &rule.symmetry.flip_y, IconID::FlipVertical,
-									   "Match top-bottom mirror image.", ImVec2(0.0f, sym_h))) {
-			UndoManager::push_snapshot("Edit Rule Symmetry");
-			rebuild_needed = true;
-			unsaved_changes = true;
-		}
-		ImGui::SameLine(0.0f, hdr_gap);
-		if (UIWidgets::custom_checkbox("Rotate##rot_sym", &rule.symmetry.rotate, IconID::RotateCW,
-									   "Match 90-degree rotations.", ImVec2(0.0f, sym_h))) {
-			UndoManager::push_snapshot("Edit Rule Symmetry");
-			rebuild_needed = true;
-			unsaved_changes = true;
-		}
-
+		ImGui::Spacing();
 		ImGui::SeparatorText("Transform Grid");
+		const float sym_h = std::round(std::clamp(btn_size * 0.9f, 22.0f, 34.0f));
 		if (UIWidgets::button_with_icon("##rcw", IconManager::get(IconID::RotateCW), ImVec2(sym_h, sym_h))) {
 			UndoManager::push_snapshot("Rotate Rule Grid");
 			rule.rotate_cw();
@@ -1168,37 +1094,6 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 
 		if (is_inherited)
 			ImGui::EndDisabled();
-
-		ImGui::SeparatorText("Rule Actions");
-		if (icon_menu_item(IconID::Copy, "Duplicate Rule")) {
-			deferred_card_action = RuleCardAction::Duplicate;
-			ImGui::CloseCurrentPopup();
-		}
-
-		if (!is_inherited) {
-			if (ctx.path.depth < MAX_GROUP_NESTING_DEPTH) {
-				if (icon_menu_item(IconID::FolderAdd, "Wrap in New Random Group")) {
-					deferred_card_action = RuleCardAction::WrapInGroup;
-					ImGui::CloseCurrentPopup();
-				}
-			}
-			if (in_group) {
-				if (icon_menu_item(IconID::FolderGo, "Move Out of Group")) {
-					deferred_card_action = RuleCardAction::MoveOutOfGroup;
-					ImGui::CloseCurrentPopup();
-				}
-			}
-		}
-
-		if (can_delete) {
-			ImGui::Separator();
-			ImGui::PushStyleColor(ImGuiCol_Text, style.Colors[ImGuiCol_PlotLinesHovered]);
-			if (icon_menu_item(IconID::Delete, is_inherited ? "Remove Inherited Rule" : "Delete Rule")) {
-				deferred_card_action = RuleCardAction::Delete;
-				ImGui::CloseCurrentPopup();
-			}
-			ImGui::PopStyleColor();
-		}
 
 		ImGui::EndPopup();
 	}
@@ -1725,7 +1620,7 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 						rebuild_needed = true;
 						unsaved_changes = true;
 					}
-				} else if (btn_clicked && io.KeyShift) {
+				} else if (io.KeyShift && (btn_clicked || (in_cell && ImGui::IsMouseDown(ImGuiMouseButton_Left)))) {
 					WhenCellAction shifted_action;
 					bool has_copied_wa = false;
 					if (s_copied_rule_cell.type == CopiedRuleCell::Type::When) {
@@ -2015,7 +1910,7 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 			}
 
 			if (vcol < grid_cols - 1) {
-				ImGui::SameLine(0.0f, UITheme::get_spacing());
+				ImGui::SameLine(0.0f, cell_gap);
 			}
 			ImGui::PopID();
 		}
@@ -2255,7 +2150,7 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 						rebuild_needed = true;
 						unsaved_changes = true;
 					}
-				} else if (btn_clicked && io.KeyShift) {
+				} else if (io.KeyShift && (btn_clicked || (in_cell && ImGui::IsMouseDown(ImGuiMouseButton_Left)))) {
 					if (s_copied_rule_cell.can_paste_as_then()) {
 						MaterialID target_then = s_copied_rule_cell.get_as_then();
 						ThenCellAction shifted_action;
@@ -2520,7 +2415,7 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 			}
 
 			if (vcol < grid_cols - 1) {
-				ImGui::SameLine(0.0f, UITheme::get_spacing());
+				ImGui::SameLine(0.0f, cell_gap);
 			}
 			ImGui::PopID();
 		}
@@ -2611,8 +2506,9 @@ static bool render_single_rule_card(const RuleCardContext& ctx, RuleDefinition& 
 		ImGuiIO& io = ImGui::GetIO();
 		ImGuiContext& g = *GImGui;
 		ImGuiWindow* cur_win = ImGui::GetCurrentWindow();
-		if (can_reorder && !g.DragDropActive && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) &&
-			io.MouseDown[0] && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 6.0f)) {
+		if (can_reorder && !io.KeyShift && !g.DragDropActive &&
+			!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) && io.MouseDown[0] &&
+			ImGui::IsMouseDragging(ImGuiMouseButton_Left, 6.0f)) {
 			if (io.MouseClickedPos[0].x >= card_min.x && io.MouseClickedPos[0].x <= card_max.x &&
 				io.MouseClickedPos[0].y >= card_min.y && io.MouseClickedPos[0].y <= card_max.y) {
 				if (g.ActiveId == 0 || g.ActiveId == cur_win->MoveId ||
@@ -2805,7 +2701,7 @@ static bool render_group_card(const RuleNodePath& path, int grp_uid, RuleGroupDe
 	};
 
 	const float content_max_x = ImGui::GetWindowContentRegionMax().x;
-	const float right_btns = (is_inherited ? 0.0f : (can_nest ? 2.0f : 1.0f)) + (can_delete ? 2.0f : 1.0f);
+	const float right_btns = 1.0f + (can_delete ? 2.0f : 1.0f);
 	const float right_cluster_w = hdr_btn * right_btns + hdr_gap * std::max(0.0f, right_btns - 1.0f);
 	const float right_cluster_x = content_max_x - right_cluster_w;
 	const float win_left_x = ImGui::GetWindowPos().x - ImGui::GetScrollX();
@@ -2831,47 +2727,53 @@ static bool render_group_card(const RuleNodePath& path, int grp_uid, RuleGroupDe
 		ImGui::EndDisabled();
 
 	ImGui::SameLine(0.0f, hdr_gap);
-	if (!can_reorder)
-		ImGui::BeginDisabled(true);
-	UIWidgets::button_with_icon("##GrpDrag", IconManager::get(IconID::ArrowInOut), ImVec2(hdr_btn, hdr_btn));
-	if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-		ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
-		ImGui::SetTooltip("Drag header to reorder group (or drop inside another group)");
-	}
-	attach_grp_drag_source();
-	if (!can_reorder)
-		ImGui::EndDisabled();
 
 	const std::string grp_opt_popup = "grp_options_" + std::to_string(grp_uid);
 	const bool is_random = (group.order == RuleGroupOrder::Random);
 
 	ImGui::SameLine(0.0f, hdr_gap);
 	ImGui::AlignTextToFramePadding();
-	std::string title_txt =
-		fmt::format("{} ({})", group.name.empty() ? "Rule Group" : group.name, group.entries.size());
-	ImGui::TextUnformatted(title_txt.c_str());
+	ImGui::TextUnformatted(group.name.empty() ? "Rule Group" : group.name.c_str());
 
 	const float pills_limit_x = win_left_x + right_cluster_x - hdr_gap;
-	const char* order_lbl = is_random ? "Random" : "Sequential";
-	float ord_w = ImGui::CalcTextSize(order_lbl).x + style.FramePadding.x * 2.0f;
-	if (ImGui::GetItemRectMax().x + hdr_gap + ord_w < pills_limit_x) {
+
+	if (is_inherited)
+		ImGui::BeginDisabled(true);
+
+	const float grp_chance_w = std::round(140.0f * scale);
+	if (ImGui::GetItemRectMax().x + hdr_gap + grp_chance_w < pills_limit_x) {
 		ImGui::SameLine(0.0f, hdr_gap);
-		ImVec4 ord_bg = is_random ? vec4_with_alpha(style.Colors[ImGuiCol_CheckMark], 0.35f)
-								  : vec4_with_alpha(style.Colors[ImGuiCol_Header], 0.85f);
-		if (is_inherited)
-			ImGui::BeginDisabled(true);
-		ImGui::PushStyleColor(ImGuiCol_Button, ord_bg);
-		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, style.Colors[ImGuiCol_HeaderHovered]);
-		ImGui::PushStyleColor(ImGuiCol_ButtonActive, style.Colors[ImGuiCol_HeaderActive]);
-		if (ImGui::SmallButton((std::string(order_lbl) + "##grp_ord_btn").c_str())) {
+		ImGui::SetNextItemWidth(grp_chance_w);
+		char grp_chance_fmt[32];
+		if (std::abs(group.chance) < 0.01f && group.chance != 0.0f) {
+			snprintf(grp_chance_fmt, sizeof(grp_chance_fmt), "%%.6f%%%%");
+		} else {
+			snprintf(grp_chance_fmt, sizeof(grp_chance_fmt), "%%.2f%%%%");
+		}
+		float chance_pad_y = std::max(0.0f, (hdr_btn - ImGui::GetTextLineHeight()) * 0.5f);
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(style.FramePadding.x * 0.7f, chance_pad_y));
+		if (ImGui::InputFloat("##grp_hdr_chance", &group.chance, 1.0f, 10.0f, grp_chance_fmt)) {
+			UndoManager::push_snapshot("Edit Group Chance");
+			group.chance = std::clamp(group.chance, 0.000001f, 100.0f);
+			rebuild_needed = true;
+			unsaved_changes = true;
+		}
+		ImGui::PopStyleVar();
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+			ImGui::SetTooltip("Probability (0%%..100%%) that this group is evaluated.");
+		}
+	}
+
+	if (ImGui::GetItemRectMax().x + hdr_gap + hdr_btn < pills_limit_x) {
+		ImGui::SameLine(0.0f, hdr_gap);
+		if (UIWidgets::button_with_icon("##grp_ord_btn",
+										IconManager::get(is_random ? IconID::ArrowSwitch : IconID::ListNumbers),
+										ImVec2(hdr_btn, hdr_btn))) {
 			UndoManager::push_snapshot("Toggle Group Execution Order");
 			group.order = is_random ? RuleGroupOrder::Sequential : RuleGroupOrder::Random;
 			rebuild_needed = true;
 			unsaved_changes = true;
 		}
-		ImGui::PopStyleColor(3);
-		if (is_inherited)
-			ImGui::EndDisabled();
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
 			ImGui::SetTooltip(
 				is_random
@@ -2880,86 +2782,35 @@ static bool render_group_card(const RuleNodePath& path, int grp_uid, RuleGroupDe
 		}
 	}
 
-	auto render_grp_pill = [&](const std::string& lbl, const ImVec4& bg, const char* tip) {
-		float w = ImGui::CalcTextSize(lbl.c_str()).x + style.FramePadding.x * 2.0f;
-		if (ImGui::GetItemRectMax().x + hdr_gap + w >= pills_limit_x)
-			return;
-		ImGui::SameLine(0.0f, hdr_gap);
-		ImGui::PushStyleColor(ImGuiCol_Button, bg);
-		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, style.Colors[ImGuiCol_HeaderHovered]);
-		ImGui::PushStyleColor(ImGuiCol_ButtonActive, style.Colors[ImGuiCol_HeaderActive]);
-		if (ImGui::SmallButton((lbl + "##gpill_" + lbl).c_str())) {
-			ImGui::OpenPopup(grp_opt_popup.c_str());
-		}
-		ImGui::PopStyleColor(3);
-		if (tip && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-			ImGui::SetTooltip("%s", tip);
-		}
-	};
+	if (is_inherited)
+		ImGui::EndDisabled();
 
-	if (group.run_all) {
-		render_grp_pill("All", vec4_with_alpha(style.Colors[ImGuiCol_ButtonActive], 0.55f),
-						"Runs all matching rules/sub-groups in this group");
-	}
-	if (group.continue_to_next) {
-		render_grp_pill("Keep", vec4_with_alpha(style.Colors[ImGuiCol_PlotHistogram], 0.35f),
-						"Continues to rules/groups below after matching");
-	}
-	if (group.chance < 99.9999f) {
-		render_grp_pill(format_compact_chance(group.chance), vec4_with_alpha(style.Colors[ImGuiCol_Header], 0.85f),
-						"Group probability");
-	}
 	if (is_inherited && ImGui::GetItemRectMax().x + ImGui::CalcTextSize("Inherited").x + hdr_gap < pills_limit_x) {
 		ImGui::SameLine(0.0f, hdr_gap);
+		ImGui::AlignTextToFramePadding();
 		ImGui::TextDisabled("Inherited");
 	}
 
 	float cur_right_rel = ImGui::GetItemRectMax().x - win_left_x;
-	float avail_hdr_w = right_cluster_x - cur_right_rel - hdr_gap;
-	if (can_reorder && avail_hdr_w > 8.0f) {
-		ImGui::SameLine(0.0f, hdr_gap);
-		ImGui::InvisibleButton("##GrpHdrDrag", ImVec2(avail_hdr_w, hdr_btn));
-		if (ImGui::IsItemHovered()) {
-			ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
-			ImGui::SetTooltip("Drag header to reorder group (or drop inside another group)");
-		}
-		attach_grp_drag_source();
-		cur_right_rel = ImGui::GetItemRectMax().x - win_left_x;
-	}
 	if (right_cluster_x > cur_right_rel + hdr_gap) {
 		ImGui::SameLine(right_cluster_x, 0.0f);
 	} else {
 		ImGui::SameLine(0.0f, hdr_gap);
 	}
 
-	if (!is_inherited) {
-		if (UIWidgets::button_with_icon("##GrpAddRule", IconManager::get(IconID::Add), ImVec2(hdr_btn, hdr_btn))) {
-			deferred_grp_action = GroupCardAction::AddRule;
-		}
-		if (ImGui::IsItemHovered()) {
-			ImGui::SetTooltip("Add a new rule inside this group");
-		}
-		ImGui::SameLine(0.0f, hdr_gap);
-
-		if (can_nest) {
-			if (UIWidgets::button_with_icon("##GrpAddSubGrp", IconManager::get(IconID::FolderAdd),
-											ImVec2(hdr_btn, hdr_btn))) {
-				deferred_grp_action = GroupCardAction::AddSubGroup;
-			}
-			if (ImGui::IsItemHovered()) {
-				ImGui::SetTooltip("Add a nested sub-group inside this group");
-			}
-			ImGui::SameLine(0.0f, hdr_gap);
-		}
+	if (UIWidgets::button_with_icon("##DuplicateGrp", IconManager::get(IconID::Copy), ImVec2(hdr_btn, hdr_btn))) {
+		deferred_grp_action = GroupCardAction::Duplicate;
 	}
+	if (ImGui::IsItemHovered()) {
+		ImGui::SetTooltip("Duplicate this group");
+	}
+	ImGui::SameLine(0.0f, hdr_gap);
 
 	if (UIWidgets::button_with_icon("##GrpOpts", IconManager::get(IconID::Cog), ImVec2(hdr_btn, hdr_btn))) {
 		ImGui::OpenPopup(grp_opt_popup.c_str());
 	}
 	if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-		ImGui::SetTooltip(
-			"Group Options\nOrder: %s\nMatch: %s\nChance: %s", is_random ? "Random (shuffled)" : "Sequential",
-			group.run_all ? "Run all matching" : "Stop on first match", format_compact_chance(group.chance).c_str());
+		ImGui::SetTooltip("Group Options");
 	}
 
 	if (can_delete) {
@@ -3006,23 +2857,7 @@ static bool render_group_card(const RuleNodePath& path, int grp_uid, RuleGroupDe
 		}
 
 		ImGui::Spacing();
-		ImGui::TextUnformatted("Execution Order:");
-		int ord_val = (group.order == RuleGroupOrder::Random) ? 0 : 1;
-		if (icon_radio_button(IconID::ArrowSwitch, "Random (shuffle each step)", &ord_val, 0)) {
-			UndoManager::push_snapshot("Set Group Order Random");
-			group.order = RuleGroupOrder::Random;
-			rebuild_needed = true;
-			unsaved_changes = true;
-		}
-		if (icon_radio_button(IconID::ListNumbers, "Sequential (top to bottom)", &ord_val, 1)) {
-			UndoManager::push_snapshot("Set Group Order Sequential");
-			group.order = RuleGroupOrder::Sequential;
-			rebuild_needed = true;
-			unsaved_changes = true;
-		}
-
-		ImGui::Spacing();
-		ImGui::TextUnformatted("On Match:");
+		ImGui::SeparatorText("Match Behavior");
 		int match_val = group.run_all ? 1 : 0;
 		if (icon_radio_button(IconID::Stop, "Stop on first match", &match_val, 0)) {
 			UndoManager::push_snapshot("Set Group Match Mode");
@@ -3047,58 +2882,21 @@ static bool render_group_card(const RuleNodePath& path, int grp_uid, RuleGroupDe
 			ImGui::SetTooltip("If anything in this group matches, keep evaluating rules/groups below it.");
 		}
 
-		draw_inline_icon(IconID::Lightning);
-		ImGui::AlignTextToFramePadding();
-		ImGui::TextUnformatted("Chance");
-		ImGui::SameLine(0.0f, UITheme::get_spacing());
-		ImGui::SetNextItemWidth(-1.0f);
-		char g_fmt[32];
-		if (std::abs(group.chance) < 0.01f && group.chance != 0.0f) {
-			snprintf(g_fmt, sizeof(g_fmt), "%%.6f%%%%");
-		} else {
-			snprintf(g_fmt, sizeof(g_fmt), "%%.2f%%%%");
-		}
-		if (ImGui::InputFloat("##grp_chance", &group.chance, 1.0f, 10.0f, g_fmt)) {
-			UndoManager::push_snapshot("Edit Group Chance");
-			group.chance = std::clamp(group.chance, 0.000001f, 100.0f);
-			rebuild_needed = true;
-			unsaved_changes = true;
-		}
-
 		if (is_inherited)
 			ImGui::EndDisabled();
 
-		ImGui::SeparatorText("Group Actions");
-		if (!is_inherited) {
-			if (icon_menu_item(IconID::Add, "Add Rule Inside")) {
-				deferred_grp_action = GroupCardAction::AddRule;
+		if (!is_inherited && !group.entries.empty()) {
+			ImGui::Spacing();
+			ImGui::SeparatorText("Group Actions");
+			const float btn_h = std::round(std::clamp(btn_size * 0.9f, 22.0f, 34.0f));
+			if (UIWidgets::button_with_icon("##grp_ungroup", IconManager::get(IconID::FolderGo),
+											ImVec2(btn_h, btn_h))) {
+				deferred_grp_action = GroupCardAction::Ungroup;
 				ImGui::CloseCurrentPopup();
 			}
-			if (can_nest && icon_menu_item(IconID::FolderAdd, "Add Sub-Group Inside")) {
-				deferred_grp_action = GroupCardAction::AddSubGroup;
-				ImGui::CloseCurrentPopup();
+			if (ImGui::IsItemHovered()) {
+				ImGui::SetTooltip("Remove the group but keep the contents.");
 			}
-		}
-		if (icon_menu_item(IconID::Copy, "Duplicate Group")) {
-			deferred_grp_action = GroupCardAction::Duplicate;
-			ImGui::CloseCurrentPopup();
-		}
-		if (!is_inherited && icon_menu_item(IconID::FolderGo, "Ungroup (Keep Contents)")) {
-			deferred_grp_action = GroupCardAction::Ungroup;
-			ImGui::CloseCurrentPopup();
-		}
-		if (!is_inherited && in_parent_group && icon_menu_item(IconID::ArrowInOut, "Move Out of Parent Group")) {
-			deferred_grp_action = GroupCardAction::MoveOutOfGroup;
-			ImGui::CloseCurrentPopup();
-		}
-		if (can_delete) {
-			ImGui::Separator();
-			ImGui::PushStyleColor(ImGuiCol_Text, style.Colors[ImGuiCol_PlotLinesHovered]);
-			if (icon_menu_item(IconID::Delete, is_inherited ? "Remove Inherited Group" : "Delete Group")) {
-				deferred_grp_action = GroupCardAction::Delete;
-				ImGui::CloseCurrentPopup();
-			}
-			ImGui::PopStyleColor();
 		}
 
 		ImGui::EndPopup();
@@ -3108,71 +2906,51 @@ static bool render_group_card(const RuleNodePath& path, int grp_uid, RuleGroupDe
 	if (!collapsed_ref) {
 		ImGui::Separator();
 		ImGui::Spacing();
-		if (group.entries.empty()) {
-			ImGui::TextDisabled("No rules in this group yet. Drag rules or groups here.");
-			if (!is_inherited) {
-				ImGui::SameLine(0.0f, UITheme::get_spacing());
-				if (ImGui::SmallButton("+ Add Rule")) {
-					deferred_grp_action = GroupCardAction::AddRule;
-				}
-				if (can_nest) {
-					ImGui::SameLine(0.0f, UITheme::get_spacing());
-					if (ImGui::SmallButton("+ Sub-Group")) {
-						deferred_grp_action = GroupCardAction::AddSubGroup;
-					}
-				}
 
-				ImGui::Dummy(ImVec2(ImGui::GetContentRegionAvail().x, 26.0f));
-				if (ImGui::BeginDragDropTarget()) {
-					const ImGuiPayload* raw_payload = ImGui::AcceptDragDropPayload(
-						UIRuleEditor::DND_PAYLOAD_TYPE, ImGuiDragDropFlags_AcceptBeforeDelivery);
-					if (raw_payload && raw_payload->DataSize == sizeof(DndRulePayload)) {
-						const auto* p = static_cast<const DndRulePayload*>(raw_payload->Data);
-						if (can_drop_rule_node(mat, *p, path, true)) {
-							ImVec2 dmin = ImGui::GetItemRectMin();
-							ImVec2 dmax = ImGui::GetItemRectMax();
-							draw_dnd_insertion_line(dmin, dmax, true);
-							if (raw_payload->IsDelivery()) {
-								if (move_rule_node(mat, *p, path, false, true)) {
-									rebuild_needed = true;
-									unsaved_changes = true;
-									child_struct_changed = true;
-								}
-							}
-						}
-					}
-					ImGui::EndDragDropTarget();
+		float indent_px = std::round(6.0f * scale);
+		ImGui::Indent(indent_px);
+		const int sub_count = static_cast<int>(group.entries.size());
+		for (int sub_i = 0; sub_i < sub_count; ++sub_i) {
+			RuleEntry sub_entry = group.entries[sub_i];
+			RuleNodePath sub_path = path.child(sub_i, sub_entry.is_group);
+			int sub_uid = grp_uid * 37 + sub_i + 1;
+			if (sub_entry.is_group) {
+				if (render_group_card(sub_path, sub_uid, sub_entry.group, mat, materials, rebuild_needed,
+									  unsaved_changes, btn_size)) {
+					child_struct_changed = true;
+					break;
+				}
+			} else {
+				RuleCardContext sub_ctx;
+				sub_ctx.rule_uid = sub_uid;
+				sub_ctx.path = sub_path;
+				sub_ctx.order_idx = sub_i;
+				sub_ctx.sibling_count = sub_count;
+				if (render_single_rule_card(sub_ctx, sub_entry.rule, mat, materials, rebuild_needed, unsaved_changes,
+											btn_size)) {
+					child_struct_changed = true;
+					break;
 				}
 			}
-		} else {
-			float indent_px = std::round(6.0f * scale);
-			ImGui::Indent(indent_px);
-			const int sub_count = static_cast<int>(group.entries.size());
-			for (int sub_i = 0; sub_i < sub_count; ++sub_i) {
-				RuleEntry sub_entry = group.entries[sub_i];
-				RuleNodePath sub_path = path.child(sub_i, sub_entry.is_group);
-				int sub_uid = grp_uid * 37 + sub_i + 1;
-				if (sub_entry.is_group) {
-					if (render_group_card(sub_path, sub_uid, sub_entry.group, mat, materials, rebuild_needed,
-										  unsaved_changes, btn_size)) {
-						child_struct_changed = true;
-						break;
-					}
-				} else {
-					RuleCardContext sub_ctx;
-					sub_ctx.rule_uid = sub_uid;
-					sub_ctx.path = sub_path;
-					sub_ctx.order_idx = sub_i;
-					sub_ctx.sibling_count = sub_count;
-					if (render_single_rule_card(sub_ctx, sub_entry.rule, mat, materials, rebuild_needed,
-												unsaved_changes, btn_size)) {
-						child_struct_changed = true;
-						break;
-					}
-				}
-			}
-			ImGui::Unindent(indent_px);
 		}
+		if (!is_inherited) {
+			if (UIWidgets::button_with_icon("Add Rule##GrpBottomAddRule", IconManager::get(IconID::Add))) {
+				deferred_grp_action = GroupCardAction::AddRule;
+			}
+			if (ImGui::IsItemHovered()) {
+				ImGui::SetTooltip("Add a new rule inside this group");
+			}
+			if (can_nest) {
+				ImGui::SameLine(0.0f, UITheme::get_spacing());
+				if (UIWidgets::button_with_icon("Add Group##GrpBottomAddSubGrp", IconManager::get(IconID::Branch))) {
+					deferred_grp_action = GroupCardAction::AddSubGroup;
+				}
+				if (ImGui::IsItemHovered()) {
+					ImGui::SetTooltip("Add a nested sub-group inside this group");
+				}
+			}
+		}
+		ImGui::Unindent(indent_px);
 	}
 
 	if (!is_inherited && !child_struct_changed) {
@@ -3202,7 +2980,7 @@ static bool render_group_card(const RuleNodePath& path, int grp_uid, RuleGroupDe
 	ImGuiIO& io = ImGui::GetIO();
 	ImGuiContext& g = *GImGui;
 	ImGuiWindow* cur_win = ImGui::GetCurrentWindow();
-	if (can_reorder && !g.DragDropActive && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) &&
+	if (can_reorder && !io.KeyShift && !g.DragDropActive && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) &&
 		io.MouseDown[0] && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 6.0f)) {
 		if (io.MouseClickedPos[0].x >= card_min.x && io.MouseClickedPos[0].x <= card_max.x &&
 			io.MouseClickedPos[0].y >= card_min.y && io.MouseClickedPos[0].y <= card_max.y) {

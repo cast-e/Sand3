@@ -29,6 +29,7 @@ public:
 
 	static void init_style();
 	static void apply_theme_style(ImGuiStyle& style, const UIConfig& cfg);
+	[[nodiscard]] static float get_ui_scale();
 	[[nodiscard]] static float get_spacing(float offset = 0.0f);
 	[[nodiscard]] static float get_button_height(float offset = 0.0f);
 	[[nodiscard]] static const ImVec4* get_default_colors();

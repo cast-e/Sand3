@@ -1,0 +1,589 @@
+{
+    "name": "empty",
+    "id": 0,
+    "color": [
+        255,
+        255,
+        255
+    ],
+    "rules": [
+        {
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "alive"
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            }
+        },
+        {
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "alive"
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            }
+        },
+        {
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "alive"
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            }
+        },
+        {
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "alive"
+                }
+            },
+            "symmetry": {
+                "flip_x": true,
+                "rotate": true
+            }
+        },
+        {
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "alive"
+                }
+            },
+            "symmetry": {
+                "flip_x": true,
+                "rotate": true
+            }
+        },
+        {
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "alive"
+                }
+            },
+            "symmetry": {
+                "flip_x": true,
+                "rotate": true
+            }
+        },
+        {
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "alive"
+                }
+            },
+            "symmetry": {
+                "flip_x": true,
+                "rotate": true
+            }
+        },
+        {
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "alive"
+                }
+            },
+            "symmetry": {
+                "flip_x": true,
+                "rotate": true
+            }
+        },
+        {
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "alive"
+                }
+            },
+            "symmetry": {
+                "flip_x": true,
+                "rotate": true
+            }
+        },
+        {
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "alive"
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            }
+        },
+        {
+            "when": {
+                "[-1,-1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[0,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,-1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,0]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[-1,1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                },
+                "[0,1]": {
+                    "materials": [
+                        "empty"
+                    ]
+                },
+                "[1,1]": {
+                    "materials": [
+                        "alive"
+                    ]
+                }
+            },
+            "then": {
+                "[0,0]": {
+                    "material": "alive"
+                }
+            },
+            "symmetry": {
+                "rotate": true
+            }
+        }
+    ]
+}

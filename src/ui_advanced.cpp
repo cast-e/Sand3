@@ -17,10 +17,7 @@
 
 void UIAdvanced::render() {
 	if (ImGui::BeginTabItem("Advanced")) {
-		ImGui::Spacing();
-		ImGui::Text("Advanced Options");
-		ImGui::Separator();
-		ImGui::Spacing();
+		ImGui::SeparatorText("Advanced Options");
 
 		bool vsync_enabled = Window::get_vsync();
 		if (UIWidgets::custom_checkbox("VSync", &vsync_enabled, IconID::Monitor,
@@ -56,10 +53,7 @@ void UIAdvanced::render() {
 		}
 
 		ImGui::Spacing();
-		ImGui::Separator();
-		ImGui::Spacing();
-
-		ImGui::Text("Simulation Engine");
+		ImGui::SeparatorText("Simulation Engine");
 		ProcessingMode q = Grid::get_processing_mode();
 
 		if (ImGui::RadioButton("CPU (Multithreaded)", q == ProcessingMode::CPU)) {
@@ -92,7 +86,6 @@ void UIAdvanced::render() {
 		if (q == ProcessingMode::CPU) {
 			ImGui::Spacing();
 			ImGui::Separator();
-			ImGui::Spacing();
 
 			int thread_count = static_cast<int>(Grid::get_thread_count());
 			int max_threads = std::max(1, static_cast<int>(Grid::get_num_strips_y() / 2));
@@ -111,7 +104,6 @@ void UIAdvanced::render() {
 		if (q == ProcessingMode::GPU && gpu_avail) {
 			ImGui::Spacing();
 			ImGui::Separator();
-			ImGui::Spacing();
 
 			bool prevent_downclock = Vulkan::is_prevent_downclock_enabled();
 			if (UIWidgets::custom_checkbox(
@@ -124,14 +116,11 @@ void UIAdvanced::render() {
 		}
 
 		ImGui::Spacing();
-		ImGui::Separator();
-		ImGui::Spacing();
-
-		ImGui::Text("Simulation Canvas Size");
+		ImGui::SeparatorText("Simulation Canvas Size");
 		uint32_t current_w = Grid::get_width();
 		uint32_t current_h = Grid::get_height();
 		uint64_t current_cells = static_cast<uint64_t>(current_w) * current_h;
-		ImGui::TextDisabled("Current Size: %u x %u (%lu cells)", current_w, current_h, current_cells);
+		ImGui::TextDisabled("Current Size: %u x %u (%llu cells)", current_w, current_h, current_cells);
 
 		static int target_sim_w = static_cast<int>(current_w);
 		static int target_sim_h = static_cast<int>(current_h);
@@ -176,28 +165,7 @@ void UIAdvanced::render() {
 			ImGui::EndDisabled();
 
 		ImGui::Spacing();
-		ImGui::Separator();
-		ImGui::Spacing();
-
-		ImGui::Text("Rule Neighborhoods");
-		bool allow_large = ConfigManager::get_config().allow_large_neighborhoods;
-		if (UIWidgets::custom_checkbox(
-				"Large Neighborhoods", &allow_large, IconID::Zoom,
-				"Allows rule neighborhoods to exceed 100 cells.\nWarning: Very large neighborhoods can "
-				"significantly impact simulation performance.")) {
-			ConfigManager::get_config().allow_large_neighborhoods = allow_large;
-			ConfigManager::save();
-		}
-		if (ImGui::IsItemHovered()) {
-			ImGui::SetTooltip("Allows rule neighborhoods to exceed 100 cells.\n"
-							  "Warning: Very large neighborhoods can significantly impact simulation performance.");
-		}
-
-		ImGui::Spacing();
-		ImGui::Separator();
-		ImGui::Spacing();
-
-		ImGui::Text("Onboarding & Guide");
+		ImGui::SeparatorText("Onboarding & Guide");
 		if (UIWidgets::button_with_icon("Open Onboarding & Workshop Sets Menu", IconManager::get(IconID::Package),
 										ImVec2(-1, adv_btn_h))) {
 			UIOnboarding::open();
