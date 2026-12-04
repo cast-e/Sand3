@@ -86,6 +86,9 @@ int main(int argc, char* argv[]) {
 		SDL_Event event;
 		while (SDL_PollEvent(&event)) {
 			ImGui_ImplSDL3_ProcessEvent(&event);
+			if (event.type == SDL_EVENT_WINDOW_MOUSE_LEAVE || event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+				UI::cancel_canvas_drag();
+			}
 			if (event.type == SDL_EVENT_QUIT) {
 				IPC::cleanup();
 				UI::trigger_exit();

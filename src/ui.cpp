@@ -741,6 +741,10 @@ void UI::init() {
 	UITheme::init_style();
 
 	ImGui_ImplSDL3_InitForSDLRenderer(Window::get_window(), Window::get_renderer());
+	const char* video_driver = SDL_GetCurrentVideoDriver();
+	if (video_driver && std::strcmp(video_driver, "wayland") == 0) {
+		ImGui_ImplSDL3_SetMouseCaptureMode(ImGui_ImplSDL3_MouseCaptureMode_Disabled);
+	}
 	ImGui_ImplSDLRenderer3_Init(Window::get_renderer());
 
 	UndoManager::init();
@@ -2220,6 +2224,12 @@ static void finalize_canvas_drag() {
 																								: "Paint Brush");
 	}
 	s_line_brush_active = false;
+}
+
+void UI::cancel_canvas_drag() {
+	finalize_canvas_drag();
+	UndoManager::commit_grid_snapshot_if_changed("Paint Brush");
+	reset_freehand_stroke_state();
 }
 
 template <typename StampAtFunc, typename PaintSpansFunc>

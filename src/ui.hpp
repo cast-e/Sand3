@@ -74,6 +74,7 @@ public:
 
 	static void render();
 	static void handle_interaction();
+	static void cancel_canvas_drag();
 
 	static void trigger_exit();
 	static bool has_unsaved_changes() { return unsaved_changes; }
